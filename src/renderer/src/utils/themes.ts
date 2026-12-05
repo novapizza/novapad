@@ -176,9 +176,11 @@ export function presetOf(mode: ThemeMode, id: PresetId): EditorPreset {
   return EDITOR_PRESETS[mode].find((p) => p.id === id) ?? EDITOR_PRESETS[mode][0]
 }
 
-/** The content role for a mode under the theme picks (the editor's fill). */
+/** The editor's fill for a mode under the theme picks: the toolbar role,
+ *  one layer above content (Jasper, 2026-12-05). Text styles are held to
+ *  4.5:1 on it. */
 export function contentFor(mode: ThemeMode, picks: ThemePicks): string {
-  return deriveRoles(picks, mode, { neutrals: true }).content ?? DEFAULTS[mode].content
+  return deriveRoles(picks, mode, { neutrals: true }).toolbar ?? DEFAULTS[mode].toolbar
 }
 
 /** A text colour held to `min`:1 on `bg` (WCAG 2): its lightness moves away

@@ -206,7 +206,7 @@ export const TabBar: React.FC<TabBarProps> = ({ onClose, onNewFile, onReload, vi
 
   return (
     <div
-      className="relative h-[41px] pb-px px-2.5 shrink-0 flex items-center gap-2 bg-toolbar edge-b"
+      className="relative h-[41px] pb-px px-2.5 shrink-0 flex items-center gap-2 bg-content edge-b"
       data-testid={isSub ? 'tabbar-sub' : 'tabbar'}
       data-view={view}
       onDoubleClick={handleBarDoubleClick}

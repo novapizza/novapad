@@ -24,11 +24,11 @@ Over these: Settings, the command palette (files, commands, go to line), the Fin
 
 | Level | Fill | Surfaces |
 |---|---|---|
-| Lowest | `content` | The editor, previews, Welcome, the Settings page |
-| Bars | `toolbar` | Top bar, toolbar, tab bar, sidebar, side panels, the bottom panel, status bar |
+| Lowest | `content` | The tab bar, previews, Welcome, the Settings page |
+| Bars | `toolbar` | Top bar, toolbar, sidebar, side panels, the bottom panel, status bar, and the editor (the `editor` role) |
 | Top | `elevated` | Controls on the bars, tabs, menus, callouts, the Find panel, dialogs, toasts, the bottom bar |
 
-Monaco's `editor.background` takes `content` in both modes (Jasper, 2026-12-05). Resize handles between panels are a 1px `line` with the resize pointer and no hover colour (today they turn purple and animate).
+Monaco's `editor.background` takes the `editor` role, which is `toolbar`: one layer above `content` (Jasper, 2026-12-05, after trying `content`). The selection and match tints mix into it, and text styles are held to 4.5:1 on it. Resize handles between panels are a 1px `line` with the resize pointer and no hover colour (today they turn purple and animate).
 
 ### Top bar
 
@@ -45,8 +45,8 @@ Nova's top bar, 53px, the traffic lights at (20, 19). Replaces today's 44px Quic
 Nova has no second bar. Every one of today's 25 buttons stays (Jasper, 2026-12-05), in a reduced button style NovaPad tries out here (see Differs):
 
 - **`TOOL_BUTTON`** (in NovaPad's `button-classes.ts`): `w-7 h-7 rounded-md`, no fill or edge at rest, a 14px icon in `fg-secondary`. Under the pointer the `toolbar-hover` fill and an `fg` icon, like Nova's bare row actions. On state: the on strip along its bottom edge. Disabled: `fg-disabled`, no hover.
-- **Bar:** 33px including its `edge-b` (the 28px buttons 2px from each edge), `bg-toolbar` (Jasper, 2026-12-05: thinner). Buttons `gap-1` inside a group, groups `gap-6`, no divider lines.
-- **Groups:** Files (the File browser, first at the left so it folds last; Jasper, 2026-12-05), File (New, Open, Save, Save all, Close), Edit (Undo, Redo), Clipboard (Cut, Copy, Paste), Search (Find, Replace), Zoom (In, Out, Reset), Format (Indent, Outdent, Comment), Lines (Sort, Trim), Panels (Symbols, Map, Notes). All of them fit from about 1,060px.
+- **Bar:** 33px including its `edge-b` (the 28px buttons 2px from each edge), `bg-toolbar` (Jasper, 2026-12-05: thinner). Buttons in a group touch, so their hover fills meet; groups `gap-3` (Jasper, 2026-12-05), no divider lines.
+- **Groups:** Files (the File browser, first at the left so it folds last; Jasper, 2026-12-05), File (New, Open, Save, Save all, Close), Edit (Undo, Redo), Clipboard (Cut, Copy, Paste), Search (Find, Replace), Zoom (In, Out, Reset), Format (Indent, Outdent, Comment), Lines (Sort, Trim), Panels (Symbols, Map, Notes). All of them fit from about 830px.
 - **Folding:** below that, groups fold into a More button (`TOOL_BUTTON`, the `ellipsis` icon) from the right, measured at every width, never by breakpoints. More opens a menu callout, one section per folded group, so every action stays one click away at the window's 600px minimum.
 - **Panels group:** each button shows the on strip while its panel is open.
 - **Ask AI** at the right end: `TOOL_BUTTON`'s look with a label (`h-7 px-2`), the 14px sparkles icon and "Ask AI" at the Control rank. Today it's accent text on the bar, which Nova keeps for "selected".
@@ -55,7 +55,7 @@ Nova has no second bar. Every one of today's 25 buttons stays (Jasper, 2026-12-0
 
 NovaFinder's tab look at the toolbar's compact size (Jasper, 2026-12-05: thinner).
 
-- 41px including its `edge-b`, `bg-toolbar`, `px-2.5`, tabs `gap-2`.
+- 41px including its `edge-b`, `bg-content` (Jasper, 2026-12-05: a layer below the editor, so the tabs stand out), `px-2.5`, tabs `gap-2`.
 - **A tab** is a framed button on a div: 28px (`h-7`), `rounded-md`, `bg-elevated border-line`, Control rank, up to 220px, the name truncated. The current tab: name in `fg` and the on strip. Others: `fg-secondary`, `fg` under the pointer.
 - **Close:** a bare 20px × inside the tab, shown on the current tab and under the pointer.
 - **Unsaved:** a 6px `fg-secondary` dot where the × sits; the × replaces it under the pointer. Today's red "*" goes: red means danger.
@@ -81,7 +81,7 @@ Copies NovaGitX's side panels and NovaFinder's sidebar.
 
 Monaco keeps its own drawing. NovaPad sets its theme from the roles at runtime (Nova › One source per app: code outside CSS reads the roles).
 
-- **Fills:** background `content`, gutter `content`, current line `hover-overlay`, line numbers `fg-tertiary` (the current one `fg-secondary`), indentation guides `line-subtle`, the active guide `line`.
+- **Fills:** background and gutter the `editor` role (`toolbar`), current line `hover-overlay`, line numbers `fg-tertiary` (the current one `fg-secondary`), indentation guides `line-subtle`, the active guide `line`.
 - **Cursor** `accent`. **Selection** an accent tint, solid, derived like the status pairs (see Extra colours).
 - **Syntax colours:** content colours, one set per mode (see Extra colours).
 - **Monaco's own widgets** (suggestions, hover, parameter hints, peek): `elevated`, `line` edges, no shadow (`widget.shadow` transparent). Their layout stays Monaco's (see Differs).
@@ -155,7 +155,7 @@ An empty state, as NovaGitX's Welcome: centred, the logo at 48px, "NovaPad" at t
 
 A page in place of everything under the top bar, sidebar included, built like Lumia's and NovaFinder's. The gear and ⌘, open it. Settings stops being a tab; an old session that restores a Settings tab opens the page instead and drops the tab (as `ShortcutsTab` does today).
 
-The nav column (`w-48 bg-toolbar`, `px-3 pt-3`, 32px rows with a 16px icon, the current one `bg-accent text-on-accent`) jumps to a section and marks the one in view. Every section sits on one page in a centred `max-w-xl` column, `px-5 pt-5 pb-8`, sections `space-y-6`, each headed at the Section rank. Toggles replace every checkbox; number fields are Nova's text field, 64px wide, with the unit at the Meta rank after it.
+The nav column (`w-48 bg-toolbar`, `px-3 pt-3`, 32px rows with a 16px icon, the current one `bg-accent text-on-accent`) jumps to a section and marks the one in view. Every section sits on one page in a centred `max-w-xl` column, `px-5 pt-5 pb-8`, sections `space-y-6`, each headed at the Section rank. Toggles replace every checkbox; number fields are Nova's text field, 64px wide, with the unit at the Meta rank after it. A row changed from its default gets a reset left of its control: a framed icon button (`ICON_BUTTON`) with the 16px rotate-back icon (Lucide `RotateCcw`, Lumia's `restart_alt`), tooltip "Reset", never a text button (Jasper, 2026-12-05).
 
 Sections, in nav order, with today's settings renamed to start with a verb:
 
@@ -233,7 +233,7 @@ All written once in `tailwind.css` for both modes, read at runtime where code dr
 | The editor, previews' code, the Find panel's fields and result lines use the editor font: JetBrains Mono (bundled) or the user's pick in Settings › Editor › Choose font | Manrope only; mono for count badges | Code needs fixed-width columns, and JetBrains Mono is the one mono font every platform has. UI text that shows code today in mono (paths, key caps, counts) moves to Manrope. |
 | Syntax colours in the editor and previews | Greyscale plus one accent | They colour the user's text (content). |
 | A toolbar under the top bar, hideable (Jasper, 2026-12-05) | Tools sit in the top bar | NovaPad's 25 tools don't fit beside the logo and search; Notepad++ users expect the row. |
-| The toolbar's buttons are `TOOL_BUTTON`: 28px, bare, 14px icons, groups `gap-6`; the toolbar is 33px and the tab bar 41px with 28px tabs (Jasper, 2026-12-05, a trial) | One button size, 32px framed on bars, 16px icons; bars 53px, groups `gap-10` | 25 framed 32px buttons need 1,400px and read as a wall. If the trial holds, the class may move to Nova. |
+| The toolbar's buttons are `TOOL_BUTTON`: 28px, bare, 14px icons, buttons touching, groups `gap-3`; the toolbar is 33px and the tab bar 41px with 28px tabs (Jasper, 2026-12-05, a trial) | One button size, 32px framed on bars, 16px icons; bars 53px, groups `gap-10` | 25 framed 32px buttons need 1,400px and read as a wall. If the trial holds, the class may move to Nova. |
 | Settings › Editor colours lets the user change every text colour (Jasper, 2026-12-05) | An app's extra roles stay fixed whatever the picks | These roles colour the user's text, and Notepad++ users expect a style configurator. |
 | Status bar over the bottom bar | Bottom bar holds only the sign-off | Same as NovaFinder and NovaGitX: line, column, encoding and language at a glance. |
 | The Find panel floats without a scrim and stays open while you type in the editor | Dialogs sit on a scrim | You search, edit, and search again, as in Notepad++. |
@@ -248,6 +248,7 @@ All written once in `tailwind.css` for both modes, read at runtime where code dr
 | TableLens's toolbar wraps onto more rows in a narrow side pane | A bar folds into callouts, measured | Its controls are many and grouped by task; folding is left for later. |
 | The Tools' counts (UUIDs, words, paragraphs) are number fields | Sliders for ranges | Exact counts; Nova's slider has no typed value. |
 | ⌘G opens Monaco's own go-to-line box, themed from the roles; the status bar's Ln / Col opens Nova's callout | One look for one action | Monaco's box is its built-in widget; replacing it is out of scope. |
+| The editor sits on `toolbar` (the `editor` role), the same layer as the bars around it, and the tab bar on `content` below it (Jasper, 2026-12-05) | The content area is the lowest layer, `content` | The editor read too dark and sunken below the bars; one layer up it reads as part of the window. Lines still split it from the bars. |
 | A file tab's tooltip, and the status bar path's, show the file's full path | Tooltips are one word | The path tells two `index.ts` tabs apart; the tooltip names the thing under the pointer. |
 | On Windows and Linux the top bar carries the menus as text buttons (Jasper, 2026-12-05) | The top bar holds the logo, the page's controls and the app's buttons | Those platforms have no global menu bar, and File, Edit, Search… is how Notepad++ users find commands. |
 

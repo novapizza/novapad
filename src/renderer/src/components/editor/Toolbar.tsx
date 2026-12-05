@@ -76,14 +76,14 @@ function editorCommand(command: string) {
 
 // Sizes from TOOL_BUTTON and the bar's classes, for the fold.
 const BUTTON_W = 28
-const BUTTON_GAP = 4 // gap-1
-const GROUP_GAP = 24 // gap-6
+const BUTTON_GAP = 0 // buttons touch, so their hover fills meet
+const GROUP_GAP = 12 // gap-3
 const PAD_X = 10 // px-2.5
 const groupWidth = (n: number) => n * BUTTON_W + (n - 1) * BUTTON_GAP
 
 /**
  * The toolbar under the top bar (design/STYLEGUIDE.md › Toolbar): NovaPad's
- * reduced TOOL_BUTTONs, 33px, groups gap-6. Every button stays reachable:
+ * reduced TOOL_BUTTONs, 33px, groups gap-3. Every button stays reachable:
  * when the bar runs short of room, groups fold into More from the right,
  * measured at every width.
  */
@@ -179,11 +179,11 @@ export function Toolbar({ onNew, onOpen, onSave, onSaveAll, onFind, onReplace, o
   return (
     <div
       ref={barRef}
-      className="h-[33px] pb-px px-2.5 shrink-0 flex items-center gap-6 bg-toolbar edge-b overflow-hidden"
+      className="h-[33px] pb-px px-2.5 shrink-0 flex items-center gap-3 bg-toolbar edge-b overflow-hidden"
       data-testid="toolbar"
     >
       {shown.map((group, gi) => (
-        <div key={gi} className="flex items-center gap-1">
+        <div key={gi} className="flex items-center">
           {group.map((item) => (
             <button
               key={item.tip}

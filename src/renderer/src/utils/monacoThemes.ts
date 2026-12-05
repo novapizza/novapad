@@ -173,7 +173,8 @@ export function readRole(name: string, fallback?: string): string {
 function novaColors(): { rules: monaco.editor.ITokenThemeRule[]; colors: monaco.editor.IColors } {
   const r = (n: string) => readRole(n)
   const bare = (n: string) => r(n).slice(1, 7)
-  const content = r('content')
+  // The editor's fill: the editor role (toolbar, one layer above content).
+  const content = r('editor')
   const rules = novaRules({
     ink: bare('fg'),
     k: bare('syn-keyword'),

@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
 import { Group, Row, Toggle } from '../nova/SettingsRows'
 import { Icon } from '../nova/Icon'
-import { BUTTON, TEXT_FIELD } from '../nova/button-classes'
+import { BUTTON, ICON_BUTTON, TEXT_FIELD } from '../nova/button-classes'
 
 /* Small parts the Settings sections share (Nova › Settings). */
 
@@ -11,12 +11,13 @@ export function Controls({ children }: { children: ReactNode }) {
   return <div className="flex items-center gap-3 flex-shrink-0">{children}</div>
 }
 
-/** The framed Reset button a row gets once it differs from its default
- *  (copied from NovaFinder's SettingsPage). */
+/** The reset a row gets once it differs from its default: a framed icon
+ *  button with the rotate-back icon, as Lumia's Settings have it (Lumia's
+ *  `restart_alt` is Lucide's RotateCcw; Jasper, 2026-12-05). */
 export function ResetButton({ onClick, label }: { onClick: () => void; label: string }) {
   return (
-    <button type="button" onClick={onClick} className={BUTTON} aria-label={`Reset ${label}`}>
-      Reset
+    <button type="button" onClick={onClick} className={ICON_BUTTON} data-tip="Reset" aria-label={`Reset ${label} to default`}>
+      <Icon icon={RotateCcw} size={16} />
     </button>
   )
 }

@@ -72,9 +72,13 @@
   --color-syn-punctuation: #5b5672;
 
   /* NovaPad: editor marks, solid, in the accent's hue */
-  --color-editor-selection: color-mix(in oklab, var(--color-content), var(--color-accent) 18%);
-  --color-find-match: color-mix(in oklab, var(--color-content), var(--color-accent) 28%);
-  --color-find-match-current: color-mix(in oklab, var(--color-content), var(--color-accent) 45%);
+  --color-editor-selection: color-mix(in oklab, var(--color-editor), var(--color-accent) 18%);
+  --color-find-match: color-mix(in oklab, var(--color-editor), var(--color-accent) 28%);
+  --color-find-match-current: color-mix(in oklab, var(--color-editor), var(--color-accent) 45%);
+
+  /* NovaPad: the editor's fill, one layer above content (Jasper,
+     2026-12-05); the selection and match tints mix into it. */
+  --color-editor: var(--color-toolbar);
 
   /* NovaPad: current line and bookmarks (Settings › Editor colours can
      override them per mode) */
@@ -158,9 +162,9 @@
   --color-syn-function: #93c5fd;
   --color-syn-punctuation: #a9a3bf;
 
-  --color-editor-selection: color-mix(in oklab, var(--color-content), var(--color-accent) 35%);
-  --color-find-match: color-mix(in oklab, var(--color-content), var(--color-accent) 50%);
-  --color-find-match-current: color-mix(in oklab, var(--color-content), var(--color-accent) 75%);
+  --color-editor-selection: color-mix(in oklab, var(--color-editor), var(--color-accent) 35%);
+  --color-find-match: color-mix(in oklab, var(--color-editor), var(--color-accent) 50%);
+  --color-find-match-current: color-mix(in oklab, var(--color-editor), var(--color-accent) 75%);
 
   --tag-mix: 20%;
   --selection-ring: 1px;

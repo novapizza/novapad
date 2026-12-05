@@ -1094,14 +1094,14 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
       <div ref={containerRef} className="flex-1 h-full w-full" />
       {/* Waits: the grey 16px spinner with a label, centred (Nova › Dialogs › Waits). */}
       {loading && (
-        <div className="absolute inset-0 flex items-center justify-center gap-2 text-xs font-medium text-fg-secondary bg-content pointer-events-none z-[1]">
+        <div className="absolute inset-0 flex items-center justify-center gap-2 text-xs font-medium text-fg-secondary bg-toolbar pointer-events-none z-[1]">
           <Icon icon={LoaderCircle} size={16} className="animate-spin" />
           Loading…{loadingSize ? ` (${(loadingSize / 1024 / 1024).toFixed(1)} MB)` : ''}
         </div>
       )}
       {/* Empty state: a bare 24px icon 8px above the message (Nova › Cards, lists and empty states). */}
       {missingFile && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs font-medium text-fg-secondary bg-content pointer-events-none z-[1]">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs font-medium text-fg-secondary bg-toolbar pointer-events-none z-[1]">
           <Icon icon={FileX} size={24} className="text-fg-tertiary" />
           Couldn't find {missingFile}
         </div>
