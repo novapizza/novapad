@@ -111,7 +111,7 @@ Find results. `bg-toolbar`, a 53px header with its `edge-b`: the results' name a
 
 ### Status bar and bottom bar
 
-As NovaFinder and NovaGitX. The status bar: `bg-toolbar`, `edge-t`, Meta rank, `tabular-nums`.
+As NovaFinder and NovaGitX. The status bar: 24px including its `edge-t` (Jasper, 2026-12-05: thinner than NovaFinder's 28px), `bg-toolbar`, Meta rank, `tabular-nums`; its picker buttons 18px.
 
 - **Left:** the file's path (or the link it came from), truncated, `fg-secondary`.
 - **Right:** Ln / Col, line ending, encoding, language, state. The first four open a picker, so they're controls: bare text buttons at the Meta rank with the `toolbar-hover` fill and `fg` under the pointer. Their pickers open as menu callouts above the button instead of today's palette at the top of the window. Go to line opens the palette's line mode, as today.

@@ -81,12 +81,12 @@ export const StatusBar: React.FC = () => {
   // button shows the on strip (Nova › Callouts and menus › Closing; the
   // toolbar's More button does the same) and no tooltip (aria-expanded).
   const itemClass =
-    'relative group/on h-5 px-1.5 inline-flex items-center rounded-md hover:bg-toolbar-hover hover:text-fg data-[state=open]:text-fg'
+    'relative group/on h-[18px] px-1.5 inline-flex items-center rounded-md hover:bg-toolbar-hover hover:text-fg data-[state=open]:text-fg'
   const onStrip = <span className="hidden group-data-[state=open]/on:contents"><OnStrip rounded="rounded-md" /></span>
 
   return (
     <div
-      className="h-7 pt-px px-2.5 shrink-0 flex items-center gap-3 bg-toolbar edge-t text-[10px] font-medium text-fg-secondary tabular-nums"
+      className="h-6 pt-px px-2.5 shrink-0 flex items-center gap-3 bg-toolbar edge-t text-[10px] font-medium text-fg-secondary tabular-nums"
       data-testid="statusbar"
     >
       {/* Left: the file's path (or the remote source URL for deeplink tabs) */}
