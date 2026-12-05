@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef } from 'react'
-import { Plus, Search } from 'lucide-react'
-import { toast } from '../ui/sonner'
+import { Plus, Search, SearchX, StickyNote, X } from 'lucide-react'
 import {
   displayTitle,
   sortNotes,
@@ -9,6 +8,12 @@ import {
   SOFT_MAX_NOTES,
   type Note
 } from '../../store/notesStore'
+import { useUIStore } from '../../store/uiStore'
+import { cn } from '../../lib/utils'
+import { Icon } from '../nova/Icon'
+import { PanelHeader } from '../nova/PanelHeader'
+import { EmptyState } from '../nova/Feedback'
+import { BARE_ICON_BUTTON, TEXT_FIELD } from '../nova/button-classes'
 import { NoteCard } from './NoteCard'
 
 function matches(note: Note, query: string): boolean {
@@ -17,19 +22,59 @@ function matches(note: Note, query: string): boolean {
   return displayTitle(note).toLowerCase().includes(q) || note.body.toLowerCase().includes(q)
 }
 
-/** A note the user created but never typed into (BR-010) — dropped on blur. */
+/** A note the user created but never typed into (BR-010): dropped on blur. */
 function isUntouched(note: Note | undefined): boolean {
   return !!note && note.body.trim() === '' && note.title.trim() === ''
 }
 
-export function NotesPanel() {
+/** Nova's search field: the framed text field, its 16px icon 7px in, a bare
+ *  20px × that clears it. Copied from NovaGitX's BranchBar SearchField. */
+function SearchField({ value, onChange, placeholder, label, testId }: {
+  value: string
+  onChange: (v: string) => void
+  placeholder: string
+  label: string
+  testId?: string
+}) {
+  return (
+    <div className="relative">
+      <Icon icon={Search} size={16} className="absolute left-[7px] top-1/2 -translate-y-1/2 text-fg-tertiary pointer-events-none" />
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Escape' && value) { e.preventDefault(); e.stopPropagation(); onChange('') } }}
+        placeholder={placeholder}
+        aria-label={label}
+        data-testid={testId}
+        className={cn(TEXT_FIELD, 'w-full pl-[30px]', value && 'pr-7')}
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange('')}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 inline-flex items-center justify-center rounded-md text-fg-tertiary hover:text-fg"
+          data-tip="Clear"
+          aria-label="Clear"
+        >
+          <Icon icon={X} size={14} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Notes (design/STYLEGUIDE.md › Sidebar › Notes): stacked under the open
+ *  sidebar panel, its own header with New and close, Nova's search field,
+ *  then the note cards. */
+export function NotesPanel({ onClose }: { onClose: () => void }) {
   const notes = useNotesStore((s) => s.notes)
   const filter = useNotesStore((s) => s.filter)
   const editingId = useNotesStore((s) => s.editingId)
   const setFilter = useNotesStore((s) => s.setFilter)
   const setEditingId = useNotesStore((s) => s.setEditingId)
 
-  // The panel is the only place that toasts — the store stays UI-free. The soft
+  // The panel is the only place that toasts; the store stays UI-free. The soft
   // caps fire once per session so a user past 500 notes isn't nagged every edit.
   const softCapWarnedRef = useRef(false)
 
@@ -42,7 +87,9 @@ export function NotesPanel() {
     const store = useNotesStore.getState()
     const id = store.createNote()
     if (!id) {
-      toast.error(`A note cannot exceed ${MAX_NOTE_CHARS.toLocaleString()} characters.`)
+      useUIStore.getState().addToast('Note is too long', 'error', {
+        detail: `Notes hold up to ${MAX_NOTE_CHARS.toLocaleString('en-US')} characters`
+      })
       return
     }
     // Clear the filter, or the brand-new empty note would be filtered out of the
@@ -54,10 +101,14 @@ export function NotesPanel() {
       const cap = useNotesStore.getState().getCapWarning()
       if (cap.tooMany || cap.tooLarge) {
         softCapWarnedRef.current = true
-        toast.warning(
-          cap.tooMany
-            ? `You have over ${SOFT_MAX_NOTES} notes. Notes still work, but the panel gets slow to scan.`
-            : 'Your notes file is over 5 MB. Consider moving long notes into real files with Open as Tab.'
+        useUIStore.getState().addToast(
+          cap.tooMany ? `Over ${SOFT_MAX_NOTES} notes` : 'Notes are over 5 MB',
+          'warn',
+          {
+            detail: cap.tooMany
+              ? 'Notes still work, but the list gets slow to scan'
+              : 'Move long notes into files with Open as tab'
+          }
         )
       }
     }
@@ -78,43 +129,36 @@ export function NotesPanel() {
   )
 
   return (
-    <div className="flex flex-col h-full overflow-hidden text-foreground" data-testid="notes-panel">
-      <div className="flex items-center gap-1.5 px-2 py-1.5 shrink-0 border-b border-border bg-explorer">
-        <div className="relative flex-1 min-w-0">
-          <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-          <input
-            type="text"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filter notes…"
-            data-testid="notes-filter"
-            className="w-full rounded border border-input bg-background pl-7 pr-2 py-1 text-base outline-none focus:border-primary"
-          />
-        </div>
+    <div className="flex flex-col h-full overflow-hidden" data-testid="notes-panel">
+      <PanelHeader title="Notes" onClose={onClose}>
         <button
           type="button"
           onClick={handleNew}
           data-testid="notes-new"
-          title="New note"
-          className="flex items-center gap-1 shrink-0 rounded border border-border px-1.5 py-1 text-sm text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+          className={BARE_ICON_BUTTON}
+          data-tip="New"
+          aria-label="New note"
         >
-          <Plus size={14} />
-          New
+          <Icon icon={Plus} size={16} />
         </button>
+      </PanelHeader>
+
+      <div className="shrink-0 px-2.5 pt-2.5">
+        <SearchField value={filter} onChange={setFilter} placeholder="Search notes" label="Search notes" testId="notes-filter" />
       </div>
 
-      <div className="flex-1 overflow-y-auto editor-scrollbar p-2 flex flex-col gap-1.5">
+      <div className="flex-1 min-h-0 overflow-y-auto p-2.5 flex flex-col gap-2">
         {notes.length === 0 ? (
-          <div className="p-3 text-center text-sm text-muted-foreground">
-            <div className="text-base text-foreground">No notes yet</div>
-            <div className="mt-1.5">
-              Notes are scratch text that never becomes a tab. They&apos;re saved as plain,
-              unencrypted text in <span className="font-mono">notes.json</span> inside the app&apos;s
-              config folder — don&apos;t put passwords or API keys here.
-            </div>
+          <div className="flex flex-col items-center gap-2 py-6">
+            <EmptyState icon={StickyNote} label="No notes yet" className="py-0" />
+            {/* Notes sit unencrypted in notes.json: say so where people
+                start writing them. */}
+            <p className="max-w-[220px] text-center text-xs text-fg-tertiary">
+              Notes are saved unencrypted in notes.json. Keep passwords and API keys out of them.
+            </p>
           </div>
         ) : visible.length === 0 ? (
-          <div className="p-3 text-center text-sm text-muted-foreground">No matching notes</div>
+          <EmptyState icon={SearchX} label="No matching notes" />
         ) : (
           visible.map((note) => (
             <NoteCard

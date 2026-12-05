@@ -38,7 +38,7 @@ function languageLabel(page: Page): Promise<string> {
 }
 
 test.describe('Markdown language detection (1k-line file)', () => {
-  test('open .md detects Markdown; saving a Plain Text untitled buffer as .md switches to Markdown', async ({
+  test('open .md detects Markdown; saving a Plain text untitled buffer as .md switches to Markdown', async ({
     electronApp,
     page,
   }) => {
@@ -67,7 +67,7 @@ test.describe('Markdown language detection (1k-line file)', () => {
         await page.evaluate(() => {
           window.dispatchEvent(new CustomEvent('editor:set-language-local', { detail: 'plaintext' }))
         })
-        await expect.poll(() => languageLabel(page), { timeout: 5_000 }).toBe('Plain Text')
+        await expect.poll(() => languageLabel(page), { timeout: 5_000 }).toBe('Plain text')
 
         // Stub the native Save dialog to land at our temp .md path.
         await electronApp.evaluate(({ dialog }, p) => {

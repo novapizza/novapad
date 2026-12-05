@@ -1,20 +1,29 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Search, Terminal } from 'lucide-react'
+import { FileText, FolderOpen, Terminal } from 'lucide-react'
 import { useUIStore } from '../../store/uiStore'
 import { useConfigStore } from '../../store/configStore'
 import { useFileOps } from '../../hooks/useFileOps'
 import { fuzzyFilter } from '../../utils/fuzzyFilter'
-import { bindingDisplay } from '../../utils/shortcutCatalog'
 import { availableCommands, recentCommandIds, runCommand } from '../../commands/registry'
 import type { CommandDef } from '../../commands/types'
+import { Icon } from '../nova/Icon'
+import { BUTTON } from '../nova/button-classes'
+import { EmptyState, Wait } from '../nova/Feedback'
+import { SearchField } from '../QuickPick/SearchField'
+import { KeyCaps, bindingKeys } from './KeyCaps'
 
 /**
  * One overlay, two modes. A leading `>` searches commands; anything else
- * searches files in the open workspace — the behaviour the old
+ * searches files in the open workspace, the behaviour the old
  * `QuickOpenPalette` provided, carried over unchanged (BR-011).
  *
  * `Mod+Shift+P` opens command mode, `Mod+E` file mode, and editing the `>`
  * switches between them live without closing the overlay.
+ *
+ * Look (design/STYLEGUIDE.md › Command palette), as NovaGitX's
+ * CommandPalette: Nova's dialog box near the top over the scrim, the search
+ * field, then 28px menu rows under captions; the row under the pointer or
+ * the arrow keys is elevated-hover with fg text, its key as key caps.
  */
 
 interface FileEntry {
@@ -37,13 +46,14 @@ interface CommandSearchItem {
 
 const toSearchItem = (c: CommandDef): CommandSearchItem => ({
   name: c.label,
-  // Section and keywords ride along in `path`, which scores below a name hit —
+  // Section and keywords ride along in `path`, which scores below a name hit,
   // so a label match outranks a section/keyword match for free.
   path: `${c.section} ${c.label} ${c.keywords ?? ''}`,
   cmd: c
 })
 
-/** Render text with the fuzzy-matched character indices highlighted. */
+/** Text with the fuzzy-matched characters in fg semibold (not the accent:
+ *  accent means selected). */
 function Highlighted({ text, ranges }: { text: string; ranges: number[] }): React.ReactElement {
   if (!ranges.length) return <>{text}</>
   const hit = new Set(ranges)
@@ -51,7 +61,7 @@ function Highlighted({ text, ranges }: { text: string; ranges: number[] }): Reac
     <>
       {Array.from(text).map((ch, i) =>
         hit.has(i) ? (
-          <span key={i} className="text-primary font-semibold">
+          <span key={i} className="text-fg font-semibold">
             {ch}
           </span>
         ) : (
@@ -61,6 +71,9 @@ function Highlighted({ text, ranges }: { text: string; ranges: number[] }): Reac
     </>
   )
 }
+
+/** A group caption: Caption rank in fg-tertiary, as tall as a row. */
+const CAPTION = 'h-7 px-2.5 flex items-center text-xs font-medium text-fg-tertiary'
 
 export function CommandPalette(): React.ReactElement | null {
   const mode0 = useUIStore((s) => s.commandPaletteMode)
@@ -131,23 +144,38 @@ export function CommandPalette(): React.ReactElement | null {
     if (open) inputRef.current?.focus()
   }, [open])
 
-  const commandResults = useMemo(() => {
+  type CommandMatch = { item: CommandSearchItem; score: number; matchRanges: number[] }
+
+  /** Captioned groups in display order. Empty query: most-recently-run first
+   *  ("Recent"), then everything else in declaration order under its
+   *  section. A typed query ranks purely by fuzzy score (US-015), so its
+   *  results stay in one group. */
+  const commandGroups = useMemo((): { caption: string; matches: CommandMatch[] }[] => {
     if (mode !== 'commands') return []
     if (!term.trim()) {
-      // Empty query only: most-recently-run first, then everything else in
-      // declaration order. A typed query ranks purely by fuzzy score (US-015).
       const recent = recentCommandIds()
       const recentSet = new Set(recent)
       const mru = recent
         .map((id) => commandItems.find((i) => i.cmd.id === id))
         .filter((i): i is CommandSearchItem => !!i)
       const rest = commandItems.filter((i) => !recentSet.has(i.cmd.id))
-      return [...mru, ...rest]
-        .slice(0, MAX_RESULTS)
-        .map((item) => ({ item, score: 0, matchRanges: [] as number[] }))
+      const shown = [...mru, ...rest].slice(0, MAX_RESULTS)
+      const groups: { caption: string; matches: CommandMatch[] }[] = []
+      shown.forEach((item, i) => {
+        const caption = i < mru.length ? 'Recent' : item.cmd.section
+        const last = groups[groups.length - 1]
+        const match = { item, score: 0, matchRanges: [] as number[] }
+        if (last && last.caption === caption) last.matches.push(match)
+        else groups.push({ caption, matches: [match] })
+      })
+      return groups
     }
-    return fuzzyFilter(term, commandItems, MAX_RESULTS)
+    const ranked = fuzzyFilter(term, commandItems, MAX_RESULTS)
+    return ranked.length ? [{ caption: 'Commands', matches: ranked }] : []
   }, [mode, term, commandItems])
+
+  /** The commands in display order, for the arrow keys and Enter. */
+  const commandResults = useMemo(() => commandGroups.flatMap((g) => g.matches), [commandGroups])
 
   const fileResults = useMemo(
     () => (mode === 'files' ? fuzzyFilter(term, allFiles, MAX_RESULTS) : []),
@@ -179,7 +207,7 @@ export function CommandPalette(): React.ReactElement | null {
       const match = commandResults[idx]
       if (!match) return
       // Close BEFORE running (BR-006): many commands open an overlay of their
-      // own, and the palette's teardown spreads CLOSE_TOP_OVERLAYS — running
+      // own, and the palette's teardown spreads CLOSE_TOP_OVERLAYS, so running
       // first would have the palette immediately close what it just opened.
       close()
       runCommand(match.item.cmd.id)
@@ -207,6 +235,7 @@ export function CommandPalette(): React.ReactElement | null {
     }
   }
 
+
   if (!open) return null
 
   const rootPrefix = workspaceFolder ? norm(workspaceFolder) + '/' : ''
@@ -217,147 +246,133 @@ export function CommandPalette(): React.ReactElement | null {
     return slash >= 0 ? rel.slice(0, slash) : ''
   }
 
-  const placeholder =
-    mode === 'commands'
-      ? "Type a command name…  (delete '>' to search files)"
-      : workspaceFolder
-        ? "Search files by name…  (type '>' for commands)"
-        : "Open a folder to search files  (type '>' for commands)"
+  const placeholder = mode === 'commands' ? 'Search commands' : 'Search files, > for commands'
 
+  // A menu row (Nova › Callouts and menus): 28px, Control rank, 16px icon.
   const rowCls = (idx: number): string =>
-    'flex items-center gap-2 px-3 py-1.5 cursor-pointer text-base ' +
-    (idx === selected ? 'bg-accent text-accent-foreground' : 'text-foreground hover:bg-explorer-hover')
+    'w-full h-7 px-2.5 flex items-center gap-2 rounded-md text-left text-xs font-medium ' +
+    (idx === selected ? 'bg-elevated-hover text-fg' : 'text-fg-secondary')
 
   return (
     <div
       data-testid="command-palette"
       data-mode={mode}
-      className="fixed inset-0 z-[9000] flex items-start justify-center bg-black/40 pt-[12vh]"
+      className="fixed inset-0 z-[60] flex items-start justify-center pt-[12vh] bg-scrim"
       onClick={close}
     >
       <div
-        className="fixed z-[9001] w-[600px] max-w-[90vw] bg-popover border border-border rounded-lg shadow-2xl flex flex-col overflow-hidden"
+        role="dialog"
+        aria-label={mode === 'commands' ? 'Commands' : 'Files'}
+        className="w-[min(640px,calc(100vw-32px))] max-h-[60vh] flex flex-col gap-3 p-3 rounded-lg bg-elevated border border-line"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
-          {mode === 'commands' ? (
-            <Terminal size={16} className="shrink-0 text-muted-foreground" />
-          ) : (
-            <Search size={16} className="shrink-0 text-muted-foreground" />
-          )}
-          <input
-            ref={inputRef}
-            data-testid="command-palette-input"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder={placeholder}
-            className="flex-1 bg-transparent border-none outline-none text-base text-foreground placeholder:text-muted-foreground"
-            spellCheck={false}
-            autoComplete="off"
-          />
-        </div>
+        <SearchField
+          ref={inputRef}
+          data-testid="command-palette-input"
+          aria-label={placeholder}
+          value={query}
+          onChange={(next) => {
+            setQuery(next)
+            inputRef.current?.focus()
+          }}
+          onKeyDown={onKeyDown}
+          placeholder={placeholder}
+        />
 
-        <div
-          ref={listRef}
-          data-testid="command-palette-list"
-          className="max-h-[50vh] overflow-y-auto py-1"
-        >
+        <div ref={listRef} data-testid="command-palette-list" className="flex-1 min-h-0 overflow-y-auto">
           {mode === 'commands' ? (
             commandResults.length === 0 ? (
-              <div className="px-3 py-6 text-center text-base text-muted-foreground">
-                No matching commands
-              </div>
+              <p className="py-6 text-center text-xs font-medium text-fg-secondary">No matches</p>
             ) : (
-              commandResults.map((m, idx) => {
-                const cmd = m.item.cmd
-                const binding = bindingDisplay(cmd.id, overrides)
+              (() => {
+                let idx = 0
+                return commandGroups.map((g) => (
+                  <div key={g.caption} className="mb-2 last:mb-0">
+                    <div className={CAPTION}>{g.caption}</div>
+                    {g.matches.map((m) => {
+                      const i = idx++
+                      const cmd = m.item.cmd
+                      return (
+                        <button
+                          type="button"
+                          key={cmd.id}
+                          tabIndex={-1}
+                          data-idx={i}
+                          data-testid="command-palette-command"
+                          onClick={() => invokeAt(i)}
+                          onMouseMove={() => setSelected(i)}
+                          className={rowCls(i)}
+                        >
+                          <Icon icon={Terminal} size={16} />
+                          <span className="truncate">
+                            <Highlighted text={cmd.label} ranges={m.matchRanges} />
+                          </span>
+                          <KeyCaps keys={bindingKeys(cmd.id, overrides)} />
+                        </button>
+                      )
+                    })}
+                  </div>
+                ))
+              })()
+            )
+          ) : !workspaceFolder ? (
+            <EmptyState icon={FolderOpen} label="Open a folder to search its files" />
+          ) : loading ? (
+            <Wait label="Indexing…" />
+          ) : fileResults.length === 0 ? (
+            <p className="py-6 text-center text-xs font-medium text-fg-secondary">No matches</p>
+          ) : (
+            <>
+              <div className={CAPTION}>Files</div>
+              {fileResults.map((m, idx) => {
+                const dir = relDir(m.item.path)
                 return (
-                  <div
-                    key={cmd.id}
+                  <button
+                    type="button"
+                    key={m.item.path}
+                    tabIndex={-1}
                     data-idx={idx}
-                    data-testid="command-palette-command"
+                    data-testid="command-palette-file"
                     onClick={() => invokeAt(idx)}
                     onMouseMove={() => setSelected(idx)}
                     className={rowCls(idx)}
-                    title={cmd.id}
                   >
-                    <Terminal size={16} className="shrink-0 text-tab-muted" />
-                    <span className="shrink-0 text-sm text-muted-foreground">{cmd.section}:</span>
-                    <span className="truncate">
-                      <Highlighted text={cmd.label} ranges={m.matchRanges} />
+                    <Icon icon={FileText} size={16} />
+                    <span className="shrink-0 max-w-[60%] truncate">
+                      <Highlighted text={m.item.name} ranges={m.matchRanges} />
                     </span>
-                    <span className="flex-1" />
-                    {binding && (
-                      <span className="shrink-0 text-sm text-muted-foreground font-mono tabular-nums">
-                        {binding}
-                      </span>
-                    )}
-                  </div>
+                    {dir && <span className="min-w-0 truncate text-[10px] font-medium text-fg-tertiary">{dir}</span>}
+                  </button>
                 )
-              })
-            )
-          ) : !workspaceFolder ? (
-            <div className="px-3 py-6 text-center text-base text-muted-foreground">
-              No folder is open. Use <span className="font-mono text-sm">File → Open Folder…</span> first.
-            </div>
-          ) : loading ? (
-            <div className="px-3 py-6 text-center text-base text-muted-foreground">Indexing files…</div>
-          ) : fileResults.length === 0 ? (
-            <div className="px-3 py-6 text-center text-base text-muted-foreground">No matching files</div>
-          ) : (
-            fileResults.map((m, idx) => {
-              const dir = relDir(m.item.path)
-              return (
-                <div
-                  key={m.item.path}
-                  data-idx={idx}
-                  data-testid="command-palette-file"
-                  onClick={() => invokeAt(idx)}
-                  onMouseMove={() => setSelected(idx)}
-                  className={rowCls(idx)}
-                  title={m.item.path}
-                >
-                  <FileText size={16} className="shrink-0 text-tab-muted" />
-                  <span className="truncate">
-                    <Highlighted text={m.item.name} ranges={m.matchRanges} />
-                  </span>
-                  {dir && <span className="truncate text-sm text-muted-foreground">{dir}</span>}
-                </div>
-              )
-            })
+              })}
+            </>
           )}
         </div>
 
-        {mode === 'files' && truncated && (
-          <div className="px-3 py-1.5 border-t border-border text-sm text-muted-foreground">
-            Showing the first {allFiles.length.toLocaleString()} files — narrow your search to find more.
-          </div>
-        )}
         {/* Scope line: the folder may have been restored from the last session,
             so always say where results come from and offer a way out. */}
         {mode === 'files' && workspaceFolder && (
-          <div
-            data-testid="command-palette-scope"
-            className="flex items-center gap-2 px-3 py-1.5 border-t border-border text-sm text-muted-foreground"
-          >
-            <span className="truncate" title={workspaceFolder}>
-              in: <span className="text-foreground">{folderName(workspaceFolder)}</span>
-            </span>
-            <span className="flex-1" />
+          <div data-testid="command-palette-scope" className="shrink-0 flex items-center gap-3">
+            <p className="flex-1 min-w-0 truncate text-[10px] font-medium text-fg-secondary" data-tip={workspaceFolder}>
+              {truncated
+                ? `First ${allFiles.length.toLocaleString()} files in ${folderName(workspaceFolder)}. Type more to find the rest.`
+                : <>In <span className="text-fg">{folderName(workspaceFolder)}</span></>}
+            </p>
             <button
+              type="button"
               data-testid="command-palette-change-folder"
               onClick={() => { close(); runCommand('file.openFolder') }}
-              className="shrink-0 hover:text-foreground hover:underline"
+              className={BUTTON}
             >
-              Change…
+              Change folder…
             </button>
             <button
+              type="button"
               data-testid="command-palette-close-folder"
               onClick={() => runCommand('file.closeFolder')}
-              className="shrink-0 hover:text-foreground hover:underline"
+              className={BUTTON}
             >
-              Close Folder
+              Close folder
             </button>
           </div>
         )}

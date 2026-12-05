@@ -4,7 +4,20 @@
 // See .docs/features/table-lens-sync.
 import React, { useState, useCallback, useRef, useMemo, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Upload, Trash2, Download, Search, ChevronDown, X, Loader2, ArrowUp, ArrowDown, ArrowUpDown, Copy, MoreHorizontal, Paintbrush, WrapText, Pin, PinOff, EyeOff, Eye, Undo2, Redo2, Replace, Sigma, Plus, Pencil, ArrowLeftToLine, ArrowRightToLine, ClipboardPaste, Save } from 'lucide-react';
+import { Upload, Trash2, Download, Search, ChevronDown, X, ArrowUp, ArrowDown, ArrowUpDown, Copy, MoreHorizontal, Paintbrush, WrapText, Pin, PinOff, EyeOff, Eye, Undo2, Redo2, Replace, Sigma, Plus, Pencil, ArrowLeftToLine, ArrowRightToLine, ClipboardPaste, Save, Check, FolderOpen } from 'lucide-react';
+import { Icon } from '../nova/Icon';
+import { OnStrip } from '../nova/OnStrip';
+import { Segmented } from '../nova/Segmented';
+import { Select } from '../nova/SettingsRows';
+import { EmptyState, MessageBox, Wait } from '../nova/Feedback';
+import { CALLOUT_GAP, CalloutArrow } from '../nova/CalloutArrow';
+import {
+  ACCENT_BUTTON, BARE_DANGER_ICON_BUTTON, BARE_ICON_BUTTON, BUTTON, DANGER_BUTTON, ICON_BUTTON, MENU_BOX, MENU_ROW, TEXT_FIELD,
+} from '../nova/button-classes';
+import { MENU_LABEL } from '../ui/menu-look';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu';
+import { swatchClass, swatchFill, SWATCH_ROW } from '../../lib/swatch';
+import { cn } from '../../lib/utils';
 import TableLensCellEditor, { type CommitMove } from './TableLensCellEditor';
 import TableLensFillOptions from './TableLensFillOptions';
 import TableLensPasteDialog, { type PasteDialogResult } from './TableLensPasteDialog';
@@ -27,7 +40,8 @@ import { parseClipboardGrid, planPaste, applyPaste, toClipboardCell } from '../.
 import { getSaveFormat, getSaveWarning, serializeTable, type SaveSource } from '../../utils/tableLensSave';
 import { useHistory } from '../../utils/tableLensHistory';
 
-const ROW_H = 33;
+/** Nova › Dense lists and tables: 28px rows */
+const ROW_H = 28;
 const OVERSCAN = 25;
 /** Width of the sticky checkbox + row-number columns */
 const ROW_GUTTER_W = 36 + 40;
@@ -42,7 +56,7 @@ type CellRef = { row: number; col: string };
 /** Ambiguous slash dates (3/4/2024) follow the browser locale, as Excel does */
 const FILL_OPTS = { dayFirst: isDayFirstLocale() };
 
-/** The fill just applied — kept so Auto Fill Options can redo it in the other mode */
+/** The fill just applied: kept so Auto Fill Options can redo it in the other mode */
 interface LastFill {
   col: string;
   targets: number[];
@@ -56,22 +70,45 @@ interface LastFill {
 const fillLabel = (mode: FillMode, count: number, col: string) =>
   mode === 'series' ? `Fill series (${count} cells) in "${col}"` : `Fill ${count} cells in "${col}"`;
 
+/** Bars inside the table (toolbar, find, batch edit, formatting): the toolbar
+ *  layer with a line edge under it, p-2.5, the edge's 1px added below. */
+const BAR = 'shrink-0 flex flex-wrap items-center gap-3 px-2.5 pt-2.5 pb-[11px] bg-toolbar edge-b';
+
+/** A framed toggle button: BUTTON with the on strip (Nova › Buttons and controls › On state) */
+const TOGGLE_BUTTON = `${BUTTON} relative group/on`;
+
+/** A 24px bare button for a header's or row's own action (Nova › Dense lists) */
+const SMALL_BARE_BUTTON = cn(BARE_ICON_BUTTON, 'w-6 h-6 rounded-md');
+
+/** The row hover layer (Nova › Hover › Rows) as a child of each cell, so sticky cells keep their solid fill under it */
+const RowHover = () => <span aria-hidden className="absolute inset-0 pointer-events-none hidden group-hover/row:block bg-hover-overlay" />;
+
+/** The selection ring (Nova › Colour) on one cell of a selected row: top and bottom, plus the row's outer ends */
+function rowRingStyle(first: boolean, last: boolean): React.CSSProperties {
+  const w = 'var(--selection-ring)';
+  const c = 'var(--color-accent)';
+  const parts = [`inset 0 ${w} 0 ${c}`, `inset 0 calc(-1 * ${w}) 0 ${c}`];
+  if (first) parts.push(`inset ${w} 0 0 ${c}`);
+  if (last) parts.push(`inset calc(-1 * ${w}) 0 0 ${c}`);
+  return { boxShadow: parts.join(', ') };
+}
+
 /** Short message shown in the table footer (save results, paste summaries, validation errors) */
 type Notice = { text: string; tone: 'info' | 'error' };
 const NOTICE_MS = 6000;
 
-// ── Host contract — NovaPad saves through whoever embeds the table ──
+// ── Host contract: NovaPad saves through whoever embeds the table ──
 /** Serializes the table for the host; `markSaved` clears "Unsaved" once the host has stored the text */
 export interface TableWriter {
   serialize(newline?: string): Promise<{ text: string; markSaved: () => void }>;
-  /** Why saving can't round-trip the opened text exactly — confirm with the user first — or null */
+  /** Why saving can't round-trip the opened text exactly: confirm with the user first: or null */
   saveWarning(): string | null;
 }
 
 /** Combos the table handles itself; the app-wide shortcut dispatcher skips them inside the table */
 const OWN_SHORTCUTS = 'Mod+S Mod+Shift+S Mod+F Mod+Z Mod+Y Mod+Shift+Z F2';
 
-/** Native prompt — window.confirm() would freeze the renderer's message loop in Electron */
+/** Native prompt: window.confirm() would freeze the renderer's message loop in Electron */
 const confirmDialog = (message: string, detail: string, confirmLabel: string): Promise<boolean> =>
   window.api.dialog.confirm(message, detail, confirmLabel);
 
@@ -107,7 +144,7 @@ async function parseDelimited(input: string | File, name: string): Promise<Parse
 const isEditableTarget = (target: EventTarget | null) =>
   !!(target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
 
-// ── HeaderNameInput — inline column rename ───────────────────────
+// ── HeaderNameInput: inline column rename ───────────────────────
 interface HeaderNameInputProps {
   initial: string;
   /** Returns false when the name is rejected (editing stays open) */
@@ -144,9 +181,7 @@ const HeaderNameInput: React.FC<HeaderNameInputProps> = ({ initial, onCommit, on
       onClick={e => e.stopPropagation()}
       aria-label="Column name"
       aria-invalid={invalid}
-      className={`flex-1 min-w-0 font-bold text-[11px] bg-white dark:bg-slate-900 border rounded px-1.5 py-0.5 outline-none text-slate-700 dark:text-slate-200 ${
-        invalid ? 'border-red-400' : 'border-blue-400'
-      }`}
+      className={cn(TEXT_FIELD, 'flex-1 min-w-0', invalid && 'border-danger-text focus:border-danger-text')}
     />
   );
 };
@@ -218,6 +253,9 @@ const FilterCell: React.FC<FilterCellProps> = ({ value, onChange, getOptions, ac
     return () => window.removeEventListener('scroll', close, true);
   }, [open]);
 
+  // The list opens as a menu callout under the field (Nova › Callouts and
+  // menus): 12px below, its triangle at the field's middle.
+  const dropW = dropRect ? Math.max(dropRect.width, 180) : 0;
   return (
     <div className="relative">
       <div className="relative flex items-center">
@@ -228,35 +266,35 @@ const FilterCell: React.FC<FilterCellProps> = ({ value, onChange, getOptions, ac
           onChange={e => onChange(e.target.value)}
           onFocus={openDrop}
           onClick={e => { e.stopPropagation(); openDrop(); }}
-          placeholder="Filter..."
-          className={`w-full font-normal bg-white dark:bg-slate-900 border rounded px-2 py-1 pr-6 text-[11px] placeholder-slate-300 dark:placeholder-slate-600 focus:outline-none transition-colors ${
-            active
-              ? 'border-blue-400 text-blue-700 dark:text-blue-300'
-              : 'border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 focus:border-blue-400'
-          }`}
+          placeholder="Filter"
+          aria-label="Filter"
+          className={cn(TEXT_FIELD, 'w-full pr-7', active && 'border-accent')}
         />
         {value ? (
           <button
+            type="button"
             onMouseDown={e => { e.preventDefault(); onChange(''); setOpen(false); }}
-            aria-label="Clear"
-            className="absolute right-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+            aria-label="Clear filter"
+            data-tip="Clear"
+            className="absolute right-1.5 w-5 h-5 inline-flex items-center justify-center rounded-md text-fg-secondary hover:text-fg"
           >
-            <X size={10} />
+            <Icon icon={X} size={14} />
           </button>
         ) : (
-          <ChevronDown size={10} className={`absolute right-1.5 pointer-events-none transition-transform ${open ? 'rotate-180' : ''} text-slate-300 dark:text-slate-600`} />
+          <Icon icon={ChevronDown} size={14} className="absolute right-2 pointer-events-none text-fg-tertiary" />
         )}
       </div>
 
       {open && dropRect && filtered.length > 0 && createPortal(
         <div
           ref={dropRef}
-          style={{ position: 'fixed', top: dropRect.bottom + 2, left: dropRect.left, width: Math.max(dropRect.width, 180), zIndex: 9999 }}
-          className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-52 overflow-y-auto py-1"
+          style={{ position: 'fixed', top: dropRect.bottom + CALLOUT_GAP, left: dropRect.left, width: dropW }}
+          className="z-[100]"
         >
+          <div className={cn(MENU_BOX, 'max-h-52 overflow-y-auto')}>
           {value && !options.includes(value) && (
-            <div className="px-3 py-1.5 text-[11px] text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-700 italic">
-              Freetext: "{value}"
+            <div className={cn(MENU_LABEL, 'truncate')}>
+              Contains "{value}"
             </div>
           )}
           {visible.map((v: string) => {
@@ -268,26 +306,26 @@ const FilterCell: React.FC<FilterCellProps> = ({ value, onChange, getOptions, ac
             return (
               <button
                 key={v}
+                type="button"
                 onMouseDown={e => { e.preventDefault(); onChange(next); setOpen(false); }}
-                className={`w-full text-left px-3 py-1.5 text-xs cursor-pointer truncate transition-colors ${
-                  selected
-                    ? 'bg-blue-50 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 font-semibold'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
-                }`}
-                title={v}
+                className={cn(MENU_ROW, selected && 'text-fg')}
               >
-                {isEmptyOpt ? <span className="italic text-slate-400 dark:text-slate-500">(empty)</span> : v}
+                <span className={cn('truncate', isEmptyOpt && 'text-fg-tertiary')}>{isEmptyOpt ? '(empty)' : v}</span>
+                {selected && <Icon icon={Check} size={16} className="ml-auto" />}
               </button>
             );
           })}
           {hasMore && (
             <button
+              type="button"
               onMouseDown={e => { e.preventDefault(); setPage(p => p + 1); }}
-              className="w-full px-3 py-2 text-[11px] font-bold text-blue-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10 cursor-pointer border-t border-slate-100 dark:border-slate-700 transition-colors"
+              className={MENU_ROW}
             >
-              Load {Math.min(PAGE, filtered.length - visible.length)} more ({filtered.length - visible.length} remaining)
+              Show {Math.min(PAGE, filtered.length - visible.length)} more ({filtered.length - visible.length} left)
             </button>
           )}
+          </div>
+          <CalloutArrow side="top" centre={Math.min(dropRect.width, dropW) / 2} />
         </div>,
         document.body
       )}
@@ -300,7 +338,7 @@ function findCellEl(container: HTMLElement, pos: number, col: string): HTMLEleme
   return container.querySelector<HTMLElement>(`tr[data-pos="${pos}"] > td[data-col="${CSS.escape(col)}"]`);
 }
 
-/** Viewport bounds of the scrollable body area — excludes sticky header/footer and scrollbars */
+/** Viewport bounds of the scrollable body area: excludes sticky header/footer and scrollbars */
 function getBodyBounds(container: HTMLElement) {
   const rect = container.getBoundingClientRect();
   const head = container.querySelector('thead')?.getBoundingClientRect();
@@ -344,7 +382,7 @@ function scrollCellIntoView(container: HTMLElement, cell: HTMLElement, stickyLef
 /**
  * Keys reach the grid only when focus is on a non-form element inside the table. NovaPad: the
  * focusable table root takes focus on cell click, so `document.body` (devtool's fallback) is not
- * accepted — there it would steal keys from the editor beside the preview.
+ * accepted: there it would steal keys from the editor beside the preview.
  */
 function isGridKeyTarget(target: EventTarget | null, root: HTMLElement | null): boolean {
   const el = target as HTMLElement | null;
@@ -352,8 +390,8 @@ function isGridKeyTarget(target: EventTarget | null, root: HTMLElement | null): 
   return !!root?.contains(el);
 }
 
-// ── useFillHandle — Excel-style drag-to-fill down a column ──────
-/** `toggled`: Ctrl (Win) / Option (Mac) held — flips between copy and series, like Excel */
+// ── useFillHandle: Excel-style drag-to-fill down a column ──────
+/** `toggled`: Ctrl (Win) / Option (Mac) held: flips between copy and series, like Excel */
 interface FillDrag { src: number; to: number; toggled: boolean; x: number; y: number }
 
 const isFillToggle = (ev: { ctrlKey: boolean; altKey: boolean }) => ev.ctrlKey || ev.altKey;
@@ -448,7 +486,6 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
 
   const [filterInputs, setFilterInputs] = useState<Record<string, string>>({});
   const debouncedFilters = useDebounce(filterInputs, 300);
-  const isFiltering = JSON.stringify(filterInputs) !== JSON.stringify(debouncedFilters);
 
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [activeCell, setActiveCell] = useState<CellRef | null>(null);
@@ -482,8 +519,6 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
   const [colWidths, setColWidths] = useState<Record<string, number>>({});
   const resizeRef = useRef<{ col: string; startX: number; startW: number } | null>(null);
   const [colMenuCol, setColMenuCol] = useState<string | null>(null);
-  const [colMenuRect, setColMenuRect] = useState<DOMRect | null>(null);
-  const colMenuRef = useRef<HTMLDivElement>(null);
   const [cfRules, setCFRules] = useState<CFRule[]>([]);
   const [showCFPanel, setShowCFPanel] = useState(false);
   const [wrapText, setWrapText] = useState(false);
@@ -522,7 +557,7 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
   // Summary footer (P0)
   const [showSummary, setShowSummary] = useState(false);
 
-  // Undo/Redo (P1) — each step restores rows, the as-loaded baseline and the column list together
+  // Undo/Redo (P1): each step restores rows, the as-loaded baseline and the column list together
   const history = useHistory<TableSnapshot>(50);
 
   const hasData = data.length > 0;
@@ -571,7 +606,7 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
     return () => clearTimeout(t);
   }, [notice]);
 
-  // NovaPad: no beforeunload guard (in Electron it silently blocks closing the window) — unsaved
+  // NovaPad: no beforeunload guard (in Electron it silently blocks closing the window): unsaved
   // edits are reported to the host, which marks the editor tab dirty instead.
   const colOrderRef = useRef(colOrder);
   colOrderRef.current = colOrder;
@@ -627,7 +662,7 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
     setScrollTop(0);
   }, [debouncedFilters, sortKeys, debouncedGlobalSearch]);
 
-  // Filtered rows — column filters + global search + hidden rows
+  // Filtered rows: column filters + global search + hidden rows
   const filteredRows = useMemo(() => {
     const gq = debouncedGlobalSearch.toLowerCase();
     return data
@@ -724,7 +759,7 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
     [data, rawData, columns]
   );
 
-  // Find & Replace — match set
+  // Find & Replace: match set
   const findOpts: FindOptions = useMemo(() => ({
     isRegex: findIsRegex,
     caseSensitive: findCaseSensitive,
@@ -805,11 +840,11 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
   /** Parse and show delimited text; `unsaved` when it replaces what the host already has */
   const loadTable = useCallback(async (input: string | File, name: string, unsaved = false) => {
     setLoading(true);
-    setLoadMsg(/\.(tsv|tab)$/i.test(name) ? 'Parsing TSV...' : 'Parsing CSV...');
+    setLoadMsg(/\.(tsv|tab)$/i.test(name) ? 'Reading TSV…' : 'Reading CSV…');
     await new Promise(r => setTimeout(r, 16));
     try {
       const { cols, rows, source } = await parseDelimited(input, name);
-      setLoadMsg(`Loading ${rows.length.toLocaleString()} rows...`);
+      setLoadMsg(`Loading ${rows.length.toLocaleString()} rows…`);
       await new Promise(r => setTimeout(r, 16));
       loadParsed(cols, rows, name, { source, unsaved });
     } catch (e) {
@@ -857,7 +892,7 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
     if (!container) return;
     const cell = findCellEl(container, pos, col);
     if (!cell) {
-      // Row is outside the virtualized window — jump to it
+      // Row is outside the virtualized window: jump to it
       container.scrollTop = Math.max(0, pos * ROW_H - containerH / 2);
       return;
     }
@@ -948,7 +983,7 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
   const { fillDrag, startFill } = useFillHandle(scrollRef, handleFill);
   const fillBounds = fillDrag ? [Math.min(fillDrag.src, fillDrag.to), Math.max(fillDrag.src, fillDrag.to)] : null;
 
-  // Value the last cell under the drag will get — shown next to the pointer like Excel
+  // Value the last cell under the drag will get: shown next to the pointer like Excel
   const fillPreview = useMemo(() => {
     if (!fillDrag || !activeCell || fillDrag.to === fillDrag.src || !sortedRows[fillDrag.src]) return null;
     const value = data[sortedRows[fillDrag.src].idx]?.[activeCell.col] ?? '';
@@ -973,7 +1008,7 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
   }, [activeCell, editCell, moveActive, clearActiveCell, openActiveEditor]);
 
   // NovaPad: closing the cell editor, rename box or paste dialog drops focus to <body>, outside the
-  // table root that scopes keys — take it back. Focus that moved somewhere real (the editor) stays.
+  // table root that scopes keys: take it back. Focus that moved somewhere real (the editor) stays.
   useEffect(() => {
     if (editCell || renamingCol !== null || pasteDialogCol !== null) return;
     const t = setTimeout(() => {
@@ -1105,7 +1140,7 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
     return true;
   }, [commitTable, remapColumnState, notify]);
 
-  // Header name: click sorts, double-click renames — the sort waits briefly so a double-click doesn't also sort
+  // Header name: click sorts, double-click renames: the sort waits briefly so a double-click doesn't also sort
   const handleHeaderClick = useCallback((col: string, additive: boolean) => {
     if (sortClickTimerRef.current) clearTimeout(sortClickTimerRef.current);
     sortClickTimerRef.current = window.setTimeout(() => {
@@ -1119,15 +1154,6 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
     sortClickTimerRef.current = null;
     setRenamingCol(col);
   }, []);
-
-  useEffect(() => {
-    if (!colMenuCol) return;
-    const close = (e: MouseEvent) => {
-      if (!colMenuRef.current?.contains(e.target as Node)) setColMenuCol(null);
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [colMenuCol]);
 
   const hideSelectedRows = useCallback(() => {
     setHiddenRows((prev: Set<number>) => new Set([...Array.from(prev as Set<number>), ...Array.from(selected as Set<number>)]));
@@ -1207,10 +1233,10 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
     commitTable(() => next, `Paste ${cells} cells${opts.newColumn ? ` into new column "${opts.newColumn}"` : ''}`);
     const extra = [
       plan.newRows > 0 && `added ${plan.newRows.toLocaleString()} rows`,
-      plan.skippedRows > 0 && `${plan.skippedRows.toLocaleString()} lines didn't fit — use Paste values… in the column menu to add rows`,
+      plan.skippedRows > 0 && `${plan.skippedRows.toLocaleString()} lines didn't fit (Paste values… in the column menu adds rows)`,
       plan.skippedCols > 0 && `${plan.skippedCols} column${plan.skippedCols > 1 ? 's' : ''} didn't fit`,
-    ].filter(Boolean).join(' · ');
-    notify(`Pasted ${grid.length.toLocaleString()} line${grid.length > 1 ? 's' : ''}${extra ? ` · ${extra}` : ''}`);
+    ].filter(Boolean).join(', ');
+    notify(`Pasted ${grid.length.toLocaleString()} line${grid.length > 1 ? 's' : ''}${extra ? `, ${extra}` : ''}`);
   }, [currentSnapshot, visibleColumns, sortedRows, commitTable, notify]);
 
   const applyPasteDialog = useCallback((result: PasteDialogResult) => {
@@ -1249,7 +1275,7 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
 
   // ── Save ───────────────────────────────────────────────────────
   // NovaPad: the host stores the text (the editor buffer, or a Save dialog for plugin data) and
-  // confirms writer.saveWarning() first — the editor's own Save reaches the table without this button
+  // confirms writer.saveWarning() first: the editor's own Save reaches the table without this button
   const saveTable = useCallback(async (saveAs: boolean) => {
     if (saving || !hasData || !onSave) return;
     setSaving(true);
@@ -1263,7 +1289,7 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
   }, [saving, hasData, onSave, writer, notify]);
 
   const clearTable = useCallback(async () => {
-    if (isDirty && !(await confirmDialog('Discard unsaved table changes?', 'Edits not yet saved to the file will be lost.', 'Discard'))) return;
+    if (isDirty && !(await confirmDialog('Clear the table without saving?', 'Edits not saved to the file will be lost.', 'Clear table'))) return;
     applySnapshot({ rows: [], raw: [], columns: [] });
     setSavedSnapshot(null);
     setFileName('');
@@ -1272,7 +1298,7 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
     setActiveCell(null);
   }, [isDirty, applySnapshot]);
 
-  // Keyboard shortcuts: Ctrl+Z, Ctrl+Y, Ctrl+F, Ctrl+S (Save), Ctrl+Shift+S (Save as) —
+  // Keyboard shortcuts: Ctrl+Z, Ctrl+Y, Ctrl+F, Ctrl+S (Save), Ctrl+Shift+S (Save as) :
   // NovaPad: only while focus is in the table (or its cell editor), never the editor beside it
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -1307,57 +1333,32 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
 
   // ── Drop zone (no data loaded yet) ────────────────────────────
   if (!hasData) {
+    // An empty state (Nova › Cards, lists and empty states) that takes a
+    // dropped file; while a file is over it, the selection ring.
     return (
-      <div className="max-w-2xl mx-auto">
-        <div className="mb-8">
-          <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">Table Lens</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Import a CSV or TSV — filter, edit cells, batch edit, and export your data. Fully local, nothing uploaded.
-          </p>
-        </div>
-
-        <div
-          onDrop={handleDrop}
-          onDragOver={e => { e.preventDefault(); setDragging(true); }}
-          onDragLeave={() => setDragging(false)}
-          onClick={openFile}
-          className={`border-2 border-dashed rounded-2xl p-16 flex flex-col items-center gap-4 transition-all ${
-            loading
-              ? 'border-blue-300 bg-blue-50 dark:bg-blue-500/10 cursor-default'
-              : dragging
-              ? 'border-blue-400 bg-blue-50 dark:bg-blue-500/10 cursor-copy'
-              : 'border-slate-200 dark:border-slate-700 hover:border-blue-300 hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer'
-          }`}
-        >
-          {loading ? (
-            <>
-              <Loader2 size={32} className="text-blue-500 animate-spin" />
-              <p className="text-sm font-bold text-blue-600 dark:text-blue-400">{loadMsg || 'Loading...'}</p>
-            </>
-          ) : (
-            <>
-              <div className="w-16 h-16 bg-blue-50 dark:bg-blue-500/10 rounded-2xl flex items-center justify-center">
-                <Upload size={28} className="text-blue-500" />
-              </div>
-              <div className="text-center">
-                <p className="text-base font-bold text-slate-700 dark:text-slate-200">Drop a CSV or TSV file here</p>
-                <p className="text-sm text-slate-400 dark:text-slate-500 mt-1">or click to browse</p>
-              </div>
-              <div className="flex gap-2 mt-2">
-                {['CSV', 'TSV'].map(f => (
-                  <span key={f} className="px-3 py-1 bg-slate-100 dark:bg-slate-800 rounded-full text-xs font-bold text-slate-500 dark:text-slate-400">{f}</span>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
+      <div
+        onDrop={handleDrop}
+        onDragOver={e => { e.preventDefault(); setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        className={cn('h-full flex flex-col items-center justify-center gap-3 p-5', dragging && !loading && 'selection-ring')}
+      >
+        {loading ? (
+          <Wait label={loadMsg || 'Loading…'} />
+        ) : (
+          <>
+            <EmptyState icon={Upload} label="Drop a CSV or TSV file here" className="py-0" />
+            <button type="button" onClick={openFile} className={BUTTON}>
+              <Icon icon={FolderOpen} size={16} /> Open file…
+            </button>
+          </>
+        )}
         <input ref={fileRef} type="file" accept=".csv,.tsv,.tab" className="hidden"
           onChange={e => { e.target.files?.[0] && loadFile(e.target.files[0]); e.target.value = ''; }}
         />
         {notice && (
-          <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`mt-3 text-xs font-semibold text-center ${notice.tone === 'error' ? 'text-red-500 dark:text-red-400' : 'text-blue-600 dark:text-blue-400'}`}>
-            {notice.text}
-          </p>
+          notice.tone === 'error'
+            ? <MessageBox kind="error" title={notice.text} className="max-w-md" />
+            : <p role="status" className="text-xs text-fg-secondary">{notice.text}</p>
         )}
       </div>
     );
@@ -1369,6 +1370,8 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
   const getSortKeyIndex = (col: string) => sortKeys.findIndex(k => k.col === col);
 
   // ── Main table view ────────────────────────────────────────────
+  const undoTip = history.canUndo ? `Undo ${history.undoLabel}` : 'Nothing to undo';
+  const redoTip = history.canRedo ? `Redo ${history.redoLabel}` : 'Nothing to redo';
   return (
     // NovaPad: h-full so the table fits both the full-window overlay and the (shorter) preview pane;
     // focusable root so clicking a cell scopes keyboard + clipboard to the table
@@ -1376,356 +1379,276 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
       ref={rootRef}
       tabIndex={-1}
       data-own-shortcuts={OWN_SHORTCUTS}
-      className="flex flex-col gap-3 h-full min-h-0 p-3 outline-none"
+      className="flex flex-col h-full min-h-0 bg-content outline-none"
     >
 
-      {/* Toolbar */}
-      <div className="flex items-center justify-between gap-3 flex-wrap shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <h2 className="text-lg font-black text-slate-800 dark:text-slate-100 tracking-tight shrink-0">Table Lens</h2>
-          <span className="text-xs font-medium text-slate-400 dark:text-slate-500 truncate">{fileName}</span>
-          {isDirty && (
-            <span title="Unsaved changes — Ctrl+S to save" className="text-[10px] font-bold text-amber-600 dark:text-amber-400 shrink-0">
-              ● Unsaved
-            </span>
-          )}
-          {activeFilters.length > 0 && (
-            <>
-              <span className="text-[10px] font-bold bg-blue-100 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded-full shrink-0">
-                {activeFilters.length} filter{activeFilters.length > 1 ? 's' : ''} active
-              </span>
-              <button
-                onClick={() => setFilterInputs({})}
-                className="flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-red-500 dark:hover:text-red-400 transition-colors cursor-pointer shrink-0"
-              >
-                <X size={11} /> Clear all
-              </button>
-            </>
-          )}
-          {isFiltering && (
-            <Loader2 size={12} className="text-blue-400 animate-spin shrink-0" />
-          )}
-          {hiddenRows.size > 0 && (
-            <>
-              <span className="text-[10px] font-bold bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 px-2 py-0.5 rounded-full shrink-0">
-                {hiddenRows.size} hidden row{hiddenRows.size > 1 ? 's' : ''}
-              </span>
-              <button onClick={showAllHiddenRows} className="flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 transition-colors cursor-pointer shrink-0">
-                <Eye size={11} /> Show
-              </button>
-            </>
-          )}
-          {hiddenCols.size > 0 && (
-            <>
-              <span className="text-[10px] font-bold bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 px-2 py-0.5 rounded-full shrink-0">
-                {hiddenCols.size} hidden col{hiddenCols.size > 1 ? 's' : ''}
-              </span>
-              <button onClick={showAllHiddenCols} className="flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 transition-colors cursor-pointer shrink-0">
-                <Eye size={11} /> Show
-              </button>
-            </>
-          )}
-          {sortKeys.length > 0 && (
-            <button
-              onClick={() => setSortKeys([])}
-              className="flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-red-500 dark:hover:text-red-400 transition-colors cursor-pointer shrink-0"
-            >
-              <X size={11} /> Clear {sortKeys.length} sort{sortKeys.length > 1 ? 's' : ''}
-            </button>
-          )}
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Global search */}
-          <div className="relative">
-            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+      {/* Toolbar: groups gap-10 apart, buttons gap-3 (Nova › Spacing) */}
+      <div className={cn(BAR, 'gap-x-10')}>
+        <div className="flex items-center gap-3">
+          {/* Global search: Nova's search field, the icon 7px in, a bare 20px × */}
+          <div className="relative flex items-center">
+            <Icon icon={Search} size={16} className="absolute left-[7px] text-fg-tertiary pointer-events-none" />
             <input
               ref={globalSearchRef}
               type="text"
               value={globalSearch}
               onChange={e => setGlobalSearch(e.target.value)}
               onKeyDown={e => e.key === 'Escape' && setGlobalSearch('')}
-              placeholder="Search all..."
-              className="pl-7 pr-7 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 w-40 focus:outline-none focus:border-blue-400 focus:w-56 transition-all"
+              placeholder="Search all…"
+              aria-label="Search all columns"
+              className={cn(TEXT_FIELD, 'w-48 pl-[30px] pr-7')}
             />
             {globalSearch && (
-              <button onClick={() => setGlobalSearch('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer">
-                <X size={10} />
+              <button
+                type="button"
+                onClick={() => setGlobalSearch('')}
+                aria-label="Clear search"
+                data-tip="Clear"
+                className="absolute right-1.5 w-5 h-5 inline-flex items-center justify-center rounded-md text-fg-secondary hover:text-fg"
+              >
+                <Icon icon={X} size={14} />
               </button>
             )}
           </div>
-          {/* Undo / Redo */}
-          <button
-            onClick={handleUndo}
-            disabled={!history.canUndo}
-            title={history.canUndo ? `Undo: ${history.undoLabel}` : 'Nothing to undo'}
-            aria-label={history.canUndo ? `Undo: ${history.undoLabel}` : 'Nothing to undo'}
-            className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
-              history.canUndo
-                ? 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800'
-                : 'border-slate-100 dark:border-slate-800 text-slate-300 dark:text-slate-700 cursor-not-allowed'
-            }`}
-          >
-            <Undo2 size={14} />
+          <button type="button" onClick={handleUndo} disabled={!history.canUndo} data-tip="Undo" aria-label={undoTip} className={ICON_BUTTON}>
+            <Icon icon={Undo2} size={16} />
           </button>
-          <button
-            onClick={handleRedo}
-            disabled={!history.canRedo}
-            title={history.canRedo ? `Redo: ${history.redoLabel}` : 'Nothing to redo'}
-            aria-label={history.canRedo ? `Redo: ${history.redoLabel}` : 'Nothing to redo'}
-            className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
-              history.canRedo
-                ? 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800'
-                : 'border-slate-100 dark:border-slate-800 text-slate-300 dark:text-slate-700 cursor-not-allowed'
-            }`}
-          >
-            <Redo2 size={14} />
+          <button type="button" onClick={handleRedo} disabled={!history.canRedo} data-tip="Redo" aria-label={redoTip} className={ICON_BUTTON}>
+            <Icon icon={Redo2} size={16} />
           </button>
-          {/* Find & Replace toggle */}
-          <button
-            onClick={() => setShowFindReplace(p => !p)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border rounded-lg transition-all cursor-pointer ${
-              showFindReplace
-                ? 'border-orange-300 dark:border-orange-600 text-orange-600 dark:text-orange-400 bg-orange-50 dark:bg-orange-500/10'
-                : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Replace size={12} /> Find
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={() => setShowFindReplace(p => !p)} aria-pressed={showFindReplace} className={TOGGLE_BUTTON}>
+            <Icon icon={Replace} size={16} /> Find
+            {showFindReplace && <OnStrip />}
           </button>
-          {/* Summary toggle */}
-          <button
-            onClick={() => setShowSummary(p => !p)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border rounded-lg transition-all cursor-pointer ${
-              showSummary
-                ? 'border-emerald-300 dark:border-emerald-600 text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10'
-                : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Sigma size={12} /> Summary
+          <button type="button" onClick={() => setShowSummary(p => !p)} aria-pressed={showSummary} className={TOGGLE_BUTTON}>
+            <Icon icon={Sigma} size={16} /> Summary
+            {showSummary && <OnStrip />}
           </button>
-          <button
-            onClick={() => setWrapText((w: boolean) => !w)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border rounded-lg transition-all cursor-pointer ${
-              wrapText
-                ? 'border-teal-300 dark:border-teal-600 text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-500/10'
-                : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            <WrapText size={12} /> Wrap
+          <button type="button" onClick={() => setWrapText((w: boolean) => !w)} aria-pressed={wrapText} className={TOGGLE_BUTTON}>
+            <Icon icon={WrapText} size={16} /> Wrap
+            {wrapText && <OnStrip />}
           </button>
-          <button
-            onClick={() => setShowCFPanel((p: boolean) => !p)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border rounded-lg transition-all cursor-pointer ${
-              showCFPanel || cfRules.length > 0
-                ? 'border-purple-300 dark:border-purple-600 text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-500/10'
-                : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Paintbrush size={12} /> Format{cfRules.length > 0 ? ` (${cfRules.length})` : ''}
+          <button type="button" onClick={() => setShowCFPanel((p: boolean) => !p)} aria-pressed={showCFPanel} className={TOGGLE_BUTTON}>
+            <Icon icon={Paintbrush} size={16} /> Format{cfRules.length > 0 ? ` (${cfRules.length})` : ''}
+            {showCFPanel && <OnStrip />}
           </button>
-          <button
-            onClick={clearTable}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer"
-          >
-            <Trash2 size={12} /> Clear
-          </button>
-          {/* Save / Save as */}
-          <div className="flex items-center">
-            <button
-              onClick={() => saveTable(false)}
-              disabled={saving}
-              title={`Save ${fileName} (Ctrl+S)`}
-              className={`flex items-center gap-1.5 pl-3 pr-2.5 py-1.5 text-xs font-bold border rounded-l-lg transition-all cursor-pointer ${
-                isDirty
-                  ? 'border-emerald-500 bg-emerald-600 hover:bg-emerald-700 text-white'
-                  : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-              }`}
-            >
-              {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />} Save
-            </button>
-            <button
-              onClick={() => saveTable(true)}
-              disabled={saving}
-              title="Save as… (Ctrl+Shift+S)"
-              className="px-2 py-1.5 text-xs font-bold border border-l-0 border-slate-200 dark:border-slate-700 rounded-r-lg text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer"
-            >
-              as…
-            </button>
+        </div>
+
+        {(activeFilters.length > 0 || hiddenRows.size > 0 || hiddenCols.size > 0 || sortKeys.length > 0) && (
+          <div className="flex items-center gap-3">
+            {activeFilters.length > 0 && (
+              <button type="button" onClick={() => setFilterInputs({})} className={BUTTON}>
+                <Icon icon={X} size={16} /> Clear {activeFilters.length} filter{activeFilters.length > 1 ? 's' : ''}
+              </button>
+            )}
+            {sortKeys.length > 0 && (
+              <button type="button" onClick={() => setSortKeys([])} className={BUTTON}>
+                <Icon icon={X} size={16} /> Clear {sortKeys.length} sort{sortKeys.length > 1 ? 's' : ''}
+              </button>
+            )}
+            {hiddenRows.size > 0 && (
+              <button type="button" onClick={showAllHiddenRows} className={BUTTON}>
+                <Icon icon={Eye} size={16} /> Show {hiddenRows.size} hidden row{hiddenRows.size > 1 ? 's' : ''}
+              </button>
+            )}
+            {hiddenCols.size > 0 && (
+              <button type="button" onClick={showAllHiddenCols} className={BUTTON}>
+                <Icon icon={Eye} size={16} /> Show {hiddenCols.size} hidden column{hiddenCols.size > 1 ? 's' : ''}
+              </button>
+            )}
           </div>
-          <select
+        )}
+
+        <div className="flex items-center gap-3">
+          {/* Save: the main action while there are edits to save */}
+          <button
+            type="button"
+            onClick={() => saveTable(false)}
+            disabled={saving}
+            aria-label={`Save ${fileName}`}
+            className={isDirty ? ACCENT_BUTTON : BUTTON}
+          >
+            <Icon icon={Save} size={16} /> Save
+          </button>
+          <button type="button" onClick={() => saveTable(true)} disabled={saving} className={BUTTON}>
+            Save as…
+          </button>
+          <button type="button" onClick={clearTable} className={DANGER_BUTTON}>
+            <Icon icon={Trash2} size={16} /> Clear table
+          </button>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <Segmented<ExportFormat>
             value={exportFormat}
-            onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setExportFormat(e.target.value as ExportFormat)}
-            className="text-xs border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold cursor-pointer"
-          >
-            <option value="csv">CSV</option>
-            <option value="tsv">TSV</option>
-            <option value="json">JSON</option>
-          </select>
-          <button
-            onClick={() => exportData(orderedColumns, data, baseName, '_all', exportFormat)}
-            className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-all cursor-pointer"
-          >
-            <Download size={12} /> Export All
+            onChange={setExportFormat}
+            options={[
+              { key: 'csv', label: 'CSV' },
+              { key: 'tsv', label: 'TSV' },
+              { key: 'json', label: 'JSON' },
+            ]}
+          />
+          <button type="button" onClick={() => exportData(orderedColumns, data, baseName, '_all', exportFormat)} className={BUTTON}>
+            <Icon icon={Download} size={16} /> Export all
           </button>
           <button
+            type="button"
             onClick={() => exportData(orderedColumns, filteredRows.map((r: { row: Row }) => r.row), baseName, '_filtered', exportFormat)}
-            className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-all cursor-pointer"
+            className={BUTTON}
           >
-            <Download size={12} /> Export Filtered
+            <Icon icon={Download} size={16} /> Export filtered
           </button>
           <button
+            type="button"
             onClick={() => exportData(orderedColumns, data.filter((_: Row, i: number) => modifiedSet.has(i)), baseName, '_changes', exportFormat)}
             disabled={modifiedSet.size === 0}
-            className={`flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold rounded-lg transition-all ${
-              modifiedSet.size > 0
-                ? 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'
-            }`}
+            className={BUTTON}
           >
-            <Download size={12} /> Export Changes{modifiedSet.size > 0 ? ` (${modifiedSet.size})` : ''}
+            <Icon icon={Download} size={16} /> Export changes{modifiedSet.size > 0 ? ` (${modifiedSet.size})` : ''}
           </button>
         </div>
       </div>
 
-      {/* Find & Replace Panel */}
+      {/* Find & Replace bar */}
       {showFindReplace && (
-        <div className="shrink-0 flex items-center gap-3 bg-orange-50 dark:bg-orange-500/10 border border-orange-200 dark:border-orange-500/20 rounded-xl px-4 py-2 flex-wrap">
-          <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
-            <input
-              value={findQuery}
-              onChange={e => setFindQuery(e.target.value)}
-              placeholder="Find..."
-              className="text-xs border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 w-40 focus:outline-none focus:border-orange-400"
-            />
-            <input
-              value={replaceValue}
-              onChange={e => setReplaceValue(e.target.value)}
-              placeholder="Replace with..."
-              className="text-xs border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 w-40 focus:outline-none focus:border-orange-400"
-            />
-            <select
-              value={findColumnScope}
-              onChange={e => setFindColumnScope(e.target.value)}
-              className="text-xs border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
-            >
-              <option value="">All columns</option>
-              {columns.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <button
-              onClick={() => setFindIsRegex(p => !p)}
-              className={`px-2 py-1 text-[11px] font-bold rounded-lg border transition-all cursor-pointer ${
-                findIsRegex ? 'border-orange-400 text-orange-600 bg-orange-100 dark:bg-orange-500/20 dark:text-orange-400' : 'border-slate-200 dark:border-slate-700 text-slate-400'
-              }`}
-            >
-              .*
-            </button>
-            <button
-              onClick={() => setFindCaseSensitive(p => !p)}
-              className={`px-2 py-1 text-[11px] font-bold rounded-lg border transition-all cursor-pointer ${
-                findCaseSensitive ? 'border-orange-400 text-orange-600 bg-orange-100 dark:bg-orange-500/20 dark:text-orange-400' : 'border-slate-200 dark:border-slate-700 text-slate-400'
-              }`}
-            >
-              Aa
-            </button>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold text-orange-600 dark:text-orange-400">
-              {findMatchSet.size} match{findMatchSet.size !== 1 ? 'es' : ''}
-            </span>
-            <button
-              onClick={handleReplaceAll}
-              disabled={findMatchSet.size === 0}
-              className={`text-xs font-bold px-3 py-1.5 rounded-lg transition-all ${
-                findMatchSet.size > 0
-                  ? 'bg-orange-500 hover:bg-orange-600 text-white cursor-pointer'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
-              }`}
-            >
-              Replace All
-            </button>
-            <button onClick={() => setShowFindReplace(false)} aria-label="Close find and replace" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer">
-              <X size={14} />
-            </button>
-          </div>
+        <div className={BAR}>
+          <input
+            value={findQuery}
+            onChange={e => setFindQuery(e.target.value)}
+            placeholder="Find"
+            aria-label="Find"
+            className={cn(TEXT_FIELD, 'w-40')}
+          />
+          <input
+            value={replaceValue}
+            onChange={e => setReplaceValue(e.target.value)}
+            placeholder="Replace with"
+            aria-label="Replace with"
+            className={cn(TEXT_FIELD, 'w-40')}
+          />
+          <Select<string>
+            label="Columns to search"
+            value={findColumnScope}
+            onChange={setFindColumnScope}
+            options={[{ value: '', label: 'All columns' }, ...columns.map(c => ({ value: c, label: c }))]}
+            className="max-w-[180px]"
+          />
+          <button type="button" onClick={() => setFindIsRegex(p => !p)} aria-pressed={findIsRegex} data-tip="Regex" aria-label="Regular expression" className={`${ICON_BUTTON} relative group/on text-xs font-medium`}>
+            .*
+            {findIsRegex && <OnStrip />}
+          </button>
+          <button type="button" onClick={() => setFindCaseSensitive(p => !p)} aria-pressed={findCaseSensitive} data-tip="Case" aria-label="Match case" className={`${ICON_BUTTON} relative group/on text-xs font-medium`}>
+            Aa
+            {findCaseSensitive && <OnStrip />}
+          </button>
+          <span className="text-xs font-medium text-fg-secondary tabular-nums">
+            {findMatchSet.size} match{findMatchSet.size !== 1 ? 'es' : ''}
+          </span>
+          <button type="button" onClick={handleReplaceAll} disabled={findMatchSet.size === 0} className={ACCENT_BUTTON}>
+            Replace all
+          </button>
+          <button type="button" onClick={() => setShowFindReplace(false)} data-tip="Close" aria-label="Close find and replace" className={cn(BARE_ICON_BUTTON, 'ml-auto')}>
+            <Icon icon={X} size={16} />
+          </button>
         </div>
       )}
 
       {/* Batch edit bar */}
       {selected.size > 0 && (
-        <div className="shrink-0 flex items-center gap-3 bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 rounded-xl px-4 py-2">
-          <span className="text-xs font-bold text-blue-600 dark:text-blue-400 shrink-0">
+        <div className={BAR}>
+          <span className="text-xs font-semibold text-fg tabular-nums">
             {selected.size} row{selected.size > 1 ? 's' : ''} selected
           </span>
-          <div className="flex items-center gap-2 ml-auto flex-wrap">
-            <select
-              value={batchCol}
-              onChange={e => setBatchCol(e.target.value)}
-              className="text-xs border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium cursor-pointer appearance-none"
-            >
-              {columns.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <span className="text-xs text-slate-400 font-bold">=</span>
-            <input
-              value={batchVal}
-              onChange={e => setBatchVal(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && applyBatch()}
-              placeholder="New value..."
-              className="text-xs border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 w-36 focus:outline-none focus:border-blue-400"
-            />
-            <button onClick={applyBatch} className="text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg transition-all cursor-pointer">
-              Apply to all
-            </button>
-            <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1" />
-            <button onClick={duplicateSelectedRows} className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 px-2 py-1.5 cursor-pointer transition-colors">
-              <Copy size={12} /> Duplicate
-            </button>
-            <button onClick={hideSelectedRows} className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-500 dark:hover:text-slate-400 px-2 py-1.5 cursor-pointer transition-colors">
-              <EyeOff size={12} /> Hide
-            </button>
-            <button onClick={deleteSelectedRows} className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-red-500 dark:hover:text-red-400 px-2 py-1.5 cursor-pointer transition-colors">
-              <Trash2 size={12} /> Delete
-            </button>
-            <button onClick={() => setSelected(new Set())} className="text-xs font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-2 py-1.5 cursor-pointer transition-colors">
-              Deselect
-            </button>
-          </div>
+          <Select<string>
+            label="Column to set"
+            value={batchCol}
+            onChange={setBatchCol}
+            options={columns.map(c => ({ value: c, label: c }))}
+            className="max-w-[180px]"
+          />
+          <input
+            value={batchVal}
+            onChange={e => setBatchVal(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && applyBatch()}
+            placeholder="New value"
+            aria-label="New value"
+            className={cn(TEXT_FIELD, 'w-36')}
+          />
+          <button type="button" onClick={applyBatch} className={ACCENT_BUTTON}>
+            Set value
+          </button>
+          <button type="button" onClick={duplicateSelectedRows} className={BUTTON}>
+            <Icon icon={Copy} size={16} /> Duplicate
+          </button>
+          <button type="button" onClick={hideSelectedRows} className={BUTTON}>
+            <Icon icon={EyeOff} size={16} /> Hide
+          </button>
+          <button type="button" onClick={deleteSelectedRows} className={DANGER_BUTTON}>
+            <Icon icon={Trash2} size={16} /> Delete
+          </button>
+          <button type="button" onClick={() => setSelected(new Set())} className={BUTTON}>
+            Deselect
+          </button>
         </div>
       )}
 
-      {/* Conditional Formatting Panel */}
+      {/* Conditional formatting bar */}
       {showCFPanel && (
-        <div className="shrink-0 bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-500/30 rounded-xl px-4 py-3">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] font-black text-purple-500 dark:text-purple-400 uppercase tracking-[0.15em]">Conditional Formatting</span>
-            <button onClick={addCFRule} className="text-[11px] font-bold text-purple-600 dark:text-purple-400 hover:text-purple-700 cursor-pointer transition-colors">+ Add rule</button>
+        <div className={cn(BAR, 'flex-col items-stretch')}>
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-semibold text-fg">Conditional formatting</span>
+            <button type="button" onClick={addCFRule} className={cn(BUTTON, 'ml-auto')}>
+              <Icon icon={Plus} size={16} /> Add rule
+            </button>
           </div>
           {cfRules.length === 0 ? (
-            <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-1">No rules yet — click "+ Add rule" to highlight cells.</p>
+            <p className="text-xs font-medium text-fg-secondary">No rules yet</p>
           ) : (
-            <div className="space-y-2 max-h-48 overflow-y-auto">
+            <div className="flex flex-col gap-2 max-h-48 overflow-y-auto">
               {cfRules.map((rule: CFRule, i: number) => (
-                <div key={rule.id} className="flex items-center gap-2 flex-wrap">
-                  <select value={rule.col} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => updateCFRule(i, 'col', e.target.value)}
-                    className="text-xs border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer">
-                    {columns.map((c: string) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                  <select value={rule.op} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => updateCFRule(i, 'op', e.target.value)}
-                    className="text-xs border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer">
-                    {CF_OPS.map(op => <option key={op.value} value={op.value}>{op.label}</option>)}
-                  </select>
+                <div key={rule.id} className="flex items-center gap-3 flex-wrap">
+                  <Select<string>
+                    label="Column"
+                    value={rule.col}
+                    onChange={(v) => updateCFRule(i, 'col', v)}
+                    options={columns.map((c: string) => ({ value: c, label: c }))}
+                    className="max-w-[160px]"
+                  />
+                  <Select<string>
+                    label="Condition"
+                    value={rule.op}
+                    onChange={(v) => updateCFRule(i, 'op', v)}
+                    options={CF_OPS.map(op => ({ value: op.value, label: op.label }))}
+                  />
                   {!['is_empty', 'is_not_empty'].includes(rule.op) && (
-                    <input value={rule.value} onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateCFRule(i, 'value', e.target.value)}
-                      placeholder="value..."
-                      className="text-xs border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 w-28 focus:outline-none focus:border-purple-400" />
+                    <input
+                      value={rule.value}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateCFRule(i, 'value', e.target.value)}
+                      placeholder="Value"
+                      aria-label="Value"
+                      className={cn(TEXT_FIELD, 'w-28')}
+                    />
                   )}
-                  <div className="flex items-center gap-1">
+                  {/* The user's highlight colours: content colours, Nova's swatches */}
+                  <div className={SWATCH_ROW}>
                     {CF_COLORS.map(c => (
-                      <button key={c.label} title={c.label} aria-label={c.label} onClick={() => updateCFRule(i, 'color', c.cell)}
-                        style={{ backgroundColor: c.swatch, outline: rule.color === c.cell ? `2px solid ${c.swatch}` : undefined, outlineOffset: '2px' }}
-                        className="w-4 h-4 rounded-full cursor-pointer transition-transform hover:scale-110" />
+                      <button
+                        key={c.label}
+                        type="button"
+                        data-tip={c.label}
+                        aria-label={c.label}
+                        aria-pressed={rule.color === c.cell}
+                        onClick={() => updateCFRule(i, 'color', c.cell)}
+                        className={swatchClass(rule.color === c.cell)}
+                        style={{ background: swatchFill(c.swatch) }}
+                      />
                     ))}
                   </div>
-                  <button onClick={() => removeCFRule(i)} aria-label="Remove rule" className="text-slate-300 dark:text-slate-600 hover:text-red-400 cursor-pointer transition-colors ml-1">
-                    <X size={12} />
+                  <button type="button" onClick={() => removeCFRule(i)} data-tip="Remove" aria-label="Remove rule" className={BARE_DANGER_ICON_BUTTON}>
+                    <Icon icon={Trash2} size={16} />
                   </button>
                 </div>
               ))}
@@ -1734,73 +1657,64 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
         </div>
       )}
 
-      {/* Body: sidebar + table */}
-      <div className="flex gap-3 flex-1 min-h-0">
+      {/* Body: distinct values + table */}
+      <div className="flex flex-1 min-h-0">
 
-        {/* Distinct Values Sidebar */}
-        <div className="w-52 shrink-0 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
-          <div className="px-3 pt-3 pb-2 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-1.5 mb-2">
-              <Search size={11} className="text-slate-400" />
-              <span className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-[0.15em]">Find Distinct Values</span>
-            </div>
-            <div className="relative">
-              <select
-                value={distinctCol}
-                onChange={e => setDistinctCol(e.target.value)}
-                className="w-full text-xs border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium appearance-none cursor-pointer pr-6 focus:outline-none focus:border-blue-400"
-              >
-                <option value="">Select a column...</option>
-                {columns.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <ChevronDown size={11} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-            </div>
+        {/* Distinct values: a side panel on the toolbar layer (Nova › Dense lists in a sidebar) */}
+        <div className="w-52 shrink-0 flex flex-col bg-toolbar border-r border-line">
+          <div className="shrink-0 p-2.5 flex flex-col gap-2">
+            <span className="text-xs font-semibold text-fg">Distinct values</span>
+            <Select<string>
+              label="Column"
+              value={distinctCol}
+              onChange={setDistinctCol}
+              placeholder="Choose a column"
+              options={columns.map(c => ({ value: c, label: c }))}
+            />
           </div>
-          <div className="flex-1 overflow-y-auto p-2">
+          <div className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-2.5">
             {!distinctCol ? (
-              <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-6 px-2 leading-relaxed">
-                Select a column above to see all its unique values.
-              </p>
+              <EmptyState icon={Search} label="Choose a column to list its values" className="text-center" />
             ) : distinctLoading ? (
-              <div className="flex flex-col items-center gap-2 py-8">
-                <Loader2 size={16} className="animate-spin text-blue-400" />
-                <span className="text-[11px] text-slate-400 dark:text-slate-500">Computing...</span>
-              </div>
+              // A count of a few milliseconds shows nothing (Nova › Dialogs › Waits)
+              data.length > 20000 ? <Wait label="Counting values…" /> : null
             ) : (
               <>
-                <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 px-1 py-1 flex items-center justify-between">
+                <div className="h-7 flex items-center justify-between gap-2 text-[10px] font-medium text-fg-secondary tabular-nums">
                   <span>{distinctValues.length} unique value{distinctValues.length !== 1 ? 's' : ''}</span>
                   {filterInputs[distinctCol] && (
-                    <button onClick={() => setFilterInputs(p => ({ ...p, [distinctCol]: '' }))} className="text-blue-500 hover:text-blue-600 cursor-pointer">clear</button>
+                    <button
+                      type="button"
+                      onClick={() => setFilterInputs(p => ({ ...p, [distinctCol]: '' }))}
+                      data-tip="Clear"
+                      aria-label="Clear filter"
+                      className={SMALL_BARE_BUTTON}
+                    >
+                      <Icon icon={X} size={14} />
+                    </button>
                   )}
                 </div>
-                <div className="space-y-0.5">
-                  {distinctValues.slice(0, distinctPage * DISTINCT_PAGE).map(v => (
-                    <button
-                      key={v}
-                      onClick={() => setFilterInputs(prev => ({ ...prev, [distinctCol]: prev[distinctCol] === v ? '' : v }))}
-                      className={`w-full text-left text-xs px-2 py-1 rounded-lg transition-all cursor-pointer font-medium ${
-                        filterInputs[distinctCol] === v
-                          ? 'bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300'
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                      title={v}
-                    >
-                      <span className="truncate block">
-                        {v === '' ? <span className="italic text-slate-300 dark:text-slate-600">(empty)</span> : v}
-                      </span>
-                    </button>
-                  ))}
+                <div className="flex flex-col">
+                  {distinctValues.slice(0, distinctPage * DISTINCT_PAGE).map(v => {
+                    const picked = filterInputs[distinctCol] === v;
+                    return (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => setFilterInputs(prev => ({ ...prev, [distinctCol]: prev[distinctCol] === v ? '' : v }))}
+                        className={cn(
+                          'h-7 px-2.5 shrink-0 flex items-center rounded-md text-left text-[11px] font-medium',
+                          picked ? 'bg-accent text-on-accent' : 'text-fg-secondary hover:bg-toolbar-hover hover:text-fg',
+                        )}
+                      >
+                        <span className={cn('truncate', v === '' && !picked && 'text-fg-tertiary')}>{v === '' ? '(empty)' : v}</span>
+                      </button>
+                    );
+                  })}
                 </div>
                 {distinctValues.length > distinctPage * DISTINCT_PAGE && (
-                  <button
-                    onClick={() => setDistinctPage(p => p + 1)}
-                    className="w-full mt-1 py-1.5 text-[11px] font-bold text-blue-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-colors cursor-pointer"
-                  >
-                    Load {Math.min(DISTINCT_PAGE, distinctValues.length - distinctPage * DISTINCT_PAGE)} more
-                    <span className="text-slate-400 font-normal ml-1">
-                      ({distinctValues.length - distinctPage * DISTINCT_PAGE} remaining)
-                    </span>
+                  <button type="button" onClick={() => setDistinctPage(p => p + 1)} className={cn(BUTTON, 'w-full justify-center mt-2')}>
+                    Show {Math.min(DISTINCT_PAGE, distinctValues.length - distinctPage * DISTINCT_PAGE)} more ({distinctValues.length - distinctPage * DISTINCT_PAGE} left)
                   </button>
                 )}
               </>
@@ -1809,7 +1723,7 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
         </div>
 
         {/* Table */}
-        <div className="flex-1 min-w-0 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
+        <div className="flex-1 min-w-0 flex flex-col">
 
           {/* Single scroll container */}
           <div
@@ -1817,18 +1731,19 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
             className="flex-1 overflow-auto"
             onScroll={e => {
               setScrollTop((e.target as HTMLDivElement).scrollTop);
-              // The floating editor is pinned to the viewport — save it rather than let it drift off its cell
+              // The floating editor is pinned to the viewport: save it rather than let it drift off its cell
               if (editCell) commitEdit();
               if (lastFill) setLastFill(null);
             }}
           >
-            <table className="text-xs border-collapse" style={{ minWidth: 'max-content', width: '100%' }}>
+            <table className="text-[11px] font-medium border-collapse" style={{ minWidth: 'max-content', width: '100%' }}>
+              {/* Header (Nova › Dense lists and tables): toolbar layer, Meta rank, a line edge under it, stays put */}
               <thead className="sticky top-0 z-20">
-                <tr className="bg-slate-50 dark:bg-slate-800">
-                  <th className="w-9 px-3 py-2 border-r border-b border-slate-200 dark:border-slate-700 sticky left-0 z-20 bg-slate-50 dark:bg-slate-800">
-                    <input type="checkbox" checked={allFilteredSelected} onChange={toggleAll} className="cursor-pointer accent-blue-600" />
+                <tr className="bg-toolbar">
+                  <th className="w-9 px-2.5 border-r border-line-subtle border-b border-b-line sticky left-0 z-20 bg-toolbar">
+                    <input type="checkbox" checked={allFilteredSelected} onChange={toggleAll} aria-label="Select all rows" className="accent-accent" />
                   </th>
-                  <th className="w-10 px-3 py-2 text-slate-400 dark:text-slate-500 font-bold text-right border-r border-b border-slate-200 dark:border-slate-700 sticky left-9 z-20 bg-slate-50 dark:bg-slate-800">#</th>
+                  <th className="w-10 px-2.5 text-right text-[10px] font-medium text-fg-secondary border-r border-line-subtle border-b border-b-line sticky left-9 z-20 bg-toolbar">#</th>
                   {visibleColumns.map((col: string) => {
                     const w = colWidths[col] ?? 140;
                     const isFrozen = frozenCols.has(col);
@@ -1857,9 +1772,13 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
                         }}
                         onDragEnd={() => { dragColRef.current = null; setDragOverCol(null); }}
                         style={{ width: w, minWidth: w, maxWidth: w, ...(isFrozen ? { position: 'sticky' as const, left: frozenLeftOffsets[col], zIndex: 21 } : {}) }}
-                        className={`relative px-3 py-2 text-left border-r border-b border-slate-200 dark:border-slate-700 last:border-r-0 ${isFrozen ? 'bg-slate-100 dark:bg-slate-700 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]' : 'bg-slate-50 dark:bg-slate-800'} ${dragOverCol === col ? 'ring-2 ring-inset ring-blue-400' : ''}`}
+                        className={cn(
+                          'relative px-2.5 pb-2 text-left font-medium bg-toolbar border-r border-b border-r-line-subtle border-b-line last:border-r-0',
+                          isFrozen && 'border-r-line',
+                          dragOverCol === col && 'selection-ring',
+                        )}
                       >
-                        <div className="flex items-center gap-0.5 mb-1.5">
+                        <div className="h-8 flex items-center gap-1">
                           {renamingCol === col ? (
                             <HeaderNameInput
                               initial={col}
@@ -1868,29 +1787,49 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
                             />
                           ) : (
                           <button
+                            type="button"
                             onClick={e => handleHeaderClick(col, e.shiftKey)}
                             onDoubleClick={() => handleHeaderDoubleClick(col)}
-                            title={`${col} — click to sort, double-click to rename`}
-                            className="flex items-center gap-1 group flex-1 min-w-0 text-left cursor-pointer"
+                            aria-label={`${col}: sort, double-click to rename`}
+                            className={cn(
+                              'group flex items-center gap-1 flex-1 min-w-0 h-full text-left text-[10px] font-medium',
+                              sortKey ? 'text-fg' : 'text-fg-secondary hover:text-fg',
+                            )}
                           >
-                            <span className={`font-black text-[11px] uppercase tracking-wide truncate ${sortKey ? 'text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300 group-hover:text-slate-800 dark:group-hover:text-slate-100'}`}>{col}</span>
-                            <span className={`shrink-0 flex items-center gap-0.5 ${sortKey ? 'text-blue-500' : 'text-slate-300 dark:text-slate-600 group-hover:text-slate-400'}`}>
+                            <span className="truncate">{col}</span>
+                            <span className={cn('shrink-0 flex items-center gap-0.5', sortKey ? 'text-fg' : 'text-fg-tertiary group-hover:text-fg')}>
                               {sortKey
                                 ? <>
-                                    {sortKey.dir === 'asc' ? <ArrowUp size={11} /> : <ArrowDown size={11} />}
-                                    {sortKeys.length > 1 && <span className="text-[9px] font-black">{sortIdx + 1}</span>}
+                                    <Icon icon={sortKey.dir === 'asc' ? ArrowUp : ArrowDown} size={14} />
+                                    {sortKeys.length > 1 && <span className="tabular-nums">{sortIdx + 1}</span>}
                                   </>
-                                : <ArrowUpDown size={11} />}
+                                : <Icon icon={ArrowUpDown} size={14} />}
                             </span>
                           </button>
                           )}
-                          <button
-                            onClick={(e: React.MouseEvent) => { e.stopPropagation(); setColMenuCol(col); setColMenuRect(e.currentTarget.getBoundingClientRect()); }}
-                            aria-label="Column options"
-                            className="shrink-0 p-0.5 rounded text-slate-300 dark:text-slate-600 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-                          >
-                            <MoreHorizontal size={11} />
-                          </button>
+                          <DropdownMenu open={colMenuCol === col} onOpenChange={(o) => setColMenuCol(o ? col : null)}>
+                            <DropdownMenuTrigger asChild>
+                              <button type="button" data-tip="Options" aria-label="Column options" className={cn(SMALL_BARE_BUTTON, 'relative group/on')}>
+                                <Icon icon={MoreHorizontal} size={16} />
+                                {colMenuCol === col && <OnStrip rounded="rounded-md" />}
+                              </button>
+                            </DropdownMenuTrigger>
+                            {/* The rename box takes focus itself, so the trigger mustn't get it back */}
+                            <DropdownMenuContent onCloseAutoFocus={(e) => e.preventDefault()}>
+                              <DropdownMenuItem icon={Pencil} onSelect={() => setRenamingCol(col)}>Rename column</DropdownMenuItem>
+                              <DropdownMenuItem icon={ArrowLeftToLine} onSelect={() => addColumn(col, 'left')}>Insert column left</DropdownMenuItem>
+                              <DropdownMenuItem icon={ArrowRightToLine} onSelect={() => addColumn(col, 'right')}>Insert column right</DropdownMenuItem>
+                              <DropdownMenuItem icon={ClipboardPaste} onSelect={() => setPasteDialogCol(col)}>Paste values…</DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem icon={isFrozen ? PinOff : Pin} onSelect={() => toggleFreezeColumn(col)}>
+                                {isFrozen ? 'Unfreeze column' : 'Freeze column'}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem icon={EyeOff} onSelect={() => hideColumn(col)}>Hide column</DropdownMenuItem>
+                              <DropdownMenuItem icon={Copy} onSelect={() => duplicateColumn(col)}>Duplicate column</DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem icon={Trash2} danger onSelect={() => deleteColumn(col)}>Delete column</DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                         <FilterCell
                           value={filterInputs[col] || ''}
@@ -1898,21 +1837,23 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
                           getOptions={() => Array.from<string>(new Set(data.map((r: Row) => String(r[col] ?? '')))).sort()}
                           active={!!(debouncedFilters[col])}
                         />
+                        {/* Resize handle: only the resize pointer, no colour (Nova › Dense lists) */}
                         <div
                           onMouseDown={(e: React.MouseEvent) => startResize(col, e)}
-                          className="absolute right-0 top-0 h-full w-1 cursor-col-resize hover:bg-blue-400 dark:hover:bg-blue-500 transition-colors"
+                          className="absolute right-0 top-0 h-full w-1 cursor-col-resize"
                         />
                       </th>
                     );
                   })}
-                  <th className="w-10 px-1 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 align-top pt-2">
+                  <th className="w-10 px-1 pt-1 align-top bg-toolbar border-b border-line">
                     <button
+                      type="button"
                       onClick={() => addColumn(visibleColumns[visibleColumns.length - 1] ?? '', 'right')}
                       aria-label="Add column"
-                      title="Add column"
-                      className="p-1 rounded-md text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                      data-tip="Add column"
+                      className={BARE_ICON_BUTTON}
                     >
-                      <Plus size={13} />
+                      <Icon icon={Plus} size={16} />
                     </button>
                   </th>
                 </tr>
@@ -1922,30 +1863,28 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
 
                 {filteredRows.length === 0 ? (
                   <tr>
-                    <td colSpan={columns.length + 3} className="text-center py-12 text-sm text-slate-400 dark:text-slate-500">
-                      No rows match the current filters.
+                    <td colSpan={columns.length + 3}>
+                      <EmptyState icon={Search} label="No rows match the filters" className="py-12" />
                     </td>
                   </tr>
                 ) : visibleRows.map(({ idx, row }, vi) => {
                   const displayIdx = startIdx + vi;
                   const isModified = modifiedSet.has(idx);
                   const isSelected = selected.has(idx);
+                  const lastCol = visibleColumns.length - 1;
                   return (
+                    // Rows touch, split by line-subtle; the hover layer sits in each cell
                     <tr
                       key={idx}
                       data-pos={displayIdx}
                       style={wrapText ? undefined : { height: ROW_H }}
-                      className={`border-b border-slate-100 dark:border-slate-800 transition-colors ${
-                        isSelected
-                          ? 'bg-blue-50 dark:bg-blue-500/[0.08]'
-                          : isModified
-                          ? 'bg-amber-50/60 dark:bg-amber-500/[0.05]'
-                          : displayIdx % 2 === 0
-                          ? 'bg-white dark:bg-slate-900'
-                          : 'bg-slate-50/40 dark:bg-slate-800/20'
-                      } hover:bg-blue-50/40 dark:hover:bg-blue-500/[0.04]`}
+                      className="group/row border-b border-line-subtle"
                     >
-                      <td className={`w-9 px-3 border-r border-slate-100 dark:border-slate-800 sticky left-0 z-10 ${isSelected ? 'bg-blue-50 dark:bg-slate-800' : isModified ? 'bg-amber-50 dark:bg-slate-900' : displayIdx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-900'}`}>
+                      <td
+                        className="relative w-9 px-2.5 border-r border-line-subtle sticky left-0 z-10 bg-content"
+                        style={isSelected ? rowRingStyle(true, false) : undefined}
+                      >
+                        <RowHover />
                         <input
                           type="checkbox"
                           checked={isSelected}
@@ -1953,20 +1892,24 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
                           onChange={e => handleRowCheck(idx, (e.nativeEvent as MouseEvent).shiftKey)}
                           onMouseDown={e => { if (e.shiftKey) e.preventDefault(); }}
                           aria-label={`Select row ${displayIdx + 1}`}
-                          className="cursor-pointer accent-blue-600"
+                          className="relative accent-accent"
                         />
                       </td>
                       <td
                         onClick={e => handleRowCheck(idx, e.shiftKey)}
                         onMouseDown={e => { if (e.shiftKey) e.preventDefault(); }}
-                        title="Click to select · Shift+click to select a range"
-                        className={`w-10 px-3 text-right border-r border-slate-100 dark:border-slate-800 font-medium sticky left-9 z-10 cursor-pointer select-none ${isSelected ? 'bg-blue-50 dark:bg-slate-800' : isModified ? 'bg-amber-50 dark:bg-slate-900' : displayIdx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-900'}`}>
-                        {isModified
-                          ? <span className="text-amber-500 font-bold">{displayIdx + 1}</span>
-                          : <span className="text-slate-400 dark:text-slate-500">{displayIdx + 1}</span>
-                        }
+                        aria-label={`Row ${displayIdx + 1}: click to select, Shift-click to select a range`}
+                        className="relative w-10 px-2.5 text-right text-[10px] font-medium text-fg-secondary tabular-nums border-r border-line-subtle sticky left-9 z-10 bg-content"
+                        style={isSelected ? rowRingStyle(false, false) : undefined}
+                      >
+                        <RowHover />
+                        <span className="inline-flex items-center gap-1.5">
+                          {/* A changed row: the unsaved dot, as on a tab */}
+                          {isModified && <span aria-label="Changed" className="w-1.5 h-1.5 rounded-full bg-fg-secondary" />}
+                          {displayIdx + 1}
+                        </span>
                       </td>
-                      {visibleColumns.map((col: string) => {
+                      {visibleColumns.map((col: string, ci: number) => {
                         const isActive = activeCell?.row === idx && activeCell?.col === col;
                         const isInFill = !!fillBounds && activeCell?.col === col && displayIdx >= fillBounds[0] && displayIdx <= fillBounds[1];
                         const cellModified = isModified && row[col] !== rawData[idx]?.[col];
@@ -1974,7 +1917,6 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
                           ? cfRules.find((r: CFRule) => r.col === col && matchCFRule(String(row[col] ?? ''), r.op, r.value))?.color
                           : undefined;
                         const isFrozen = frozenCols.has(col);
-                        const frozenBg = isFrozen ? (isSelected ? 'bg-blue-50 dark:bg-slate-800' : isModified ? 'bg-amber-50 dark:bg-slate-800' : displayIdx % 2 === 0 ? 'bg-slate-50 dark:bg-slate-800' : 'bg-slate-100 dark:bg-slate-800') : '';
                         const isFindMatch = findMatchSet.has(`${idx}:${col}`);
                         return (
                           <td
@@ -1985,85 +1927,96 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
                             onDoubleClick={e => startEdit({ row: idx, col }, e.currentTarget)}
                             style={{
                               width: colWidths[col] ?? 140, minWidth: colWidths[col] ?? 140, maxWidth: colWidths[col] ?? 140,
-                              backgroundColor: isFindMatch ? 'rgba(251,191,36,0.25)' : cfColor,
+                              // The user's highlight colour (content)
+                              backgroundColor: cfColor,
                               ...(isFrozen ? { position: 'sticky' as const, left: frozenLeftOffsets[col] } : {}),
+                              ...(isSelected && !isActive ? rowRingStyle(false, ci === lastCol) : {}),
                             }}
-                            className={`relative px-3 border-r border-slate-100 dark:border-slate-800 last:border-r-0 cursor-cell ${wrapText ? '' : 'overflow-hidden'} ${isFrozen ? `z-10 ${frozenBg} shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]` : ''} ${
-                              cellModified ? 'text-amber-600 dark:text-amber-400' : 'text-slate-700 dark:text-slate-300'
-                            } ${isActive ? 'ring-2 ring-inset ring-blue-500' : ''} ${isInFill && !isActive ? 'bg-blue-100/70 dark:bg-blue-500/20' : ''}`}
+                            className={cn(
+                              'relative px-2.5 border-r border-line-subtle last:border-r-0',
+                              wrapText ? 'py-1.5' : 'overflow-hidden',
+                              isFrozen && 'z-10 bg-content border-r-line',
+                              cellModified ? 'text-fg font-semibold' : 'text-fg',
+                              isFindMatch && 'bg-find-match',
+                              isInFill && !isActive && 'bg-accent/15',
+                              isActive && 'selection-ring',
+                            )}
                           >
-                            <span title={wrapText ? undefined : String(row[col] ?? '')} className={wrapText ? 'block whitespace-pre-wrap break-words' : 'truncate block'}>{String(row[col] ?? '')}</span>
+                            <RowHover />
+                            <span className={cn('relative', wrapText ? 'block whitespace-pre-wrap break-words' : 'truncate block')}>{String(row[col] ?? '')}</span>
                             {isActive && !editCell && (
                               <div
                                 onMouseDown={e => startFill(e, displayIdx)}
-                                title="Drag to fill"
+                                data-testid="table-fill-handle"
                                 aria-hidden="true"
-                                className="absolute right-0 bottom-0 w-2 h-2 bg-blue-500 border border-white dark:border-slate-900 cursor-crosshair"
+                                className="absolute right-0 bottom-0 w-2 h-2 bg-accent border border-content cursor-crosshair"
                               />
                             )}
                           </td>
                         );
                       })}
-                      <td className="w-10" />
+                      <td className="relative w-10"><RowHover /></td>
                     </tr>
                   );
                 })}
 
                 {padBot > 0 && <tr style={{ height: padBot }}><td colSpan={columns.length + 3} /></tr>}
               </tbody>
-              {/* Summary footer — inside same table so it scrolls horizontally together */}
+              {/* Summary footer: inside the same table so it scrolls sideways with it; toolbar layer, Meta rank */}
               {showSummary && Object.keys(summaryData).length > 0 && (
                 <tfoot className="sticky bottom-0 z-10">
-                  <tr className="bg-emerald-50 dark:bg-emerald-500/10 border-t-2 border-emerald-300 dark:border-emerald-500/30 text-[10px]">
-                    <td className="w-9 px-3 py-1.5 border-r border-emerald-200/50 dark:border-emerald-500/20 sticky left-0 z-10 bg-emerald-50 dark:bg-emerald-500/10" />
-                    <td className="w-10 px-3 py-1.5 text-right border-r border-emerald-200/50 dark:border-emerald-500/20 font-black text-emerald-500 dark:text-emerald-400 sticky left-9 z-10 bg-emerald-50 dark:bg-emerald-500/10">
-                      <Sigma size={10} />
+                  <tr className="bg-toolbar text-[10px] font-medium text-fg-secondary tabular-nums">
+                    <td className="w-9 px-2.5 py-1.5 border-t border-line border-r border-r-line-subtle sticky left-0 z-10 bg-toolbar" />
+                    <td className="w-10 px-2.5 py-1.5 text-right border-t border-line border-r border-r-line-subtle sticky left-9 z-10 bg-toolbar">
+                      <Icon icon={Sigma} size={14} className="ml-auto" label="Summary" />
                     </td>
                     {visibleColumns.map((col: string) => {
                       const s = summaryData[col];
                       const w = colWidths[col] ?? 140;
-                      if (!s) return <td key={col} className="px-3 py-1.5 border-r border-emerald-200/50 dark:border-emerald-500/20 bg-emerald-50 dark:bg-emerald-500/10" style={{ width: w, minWidth: w, maxWidth: w }} />;
+                      if (!s) return <td key={col} className="px-2.5 py-1.5 border-t border-line border-r border-r-line-subtle bg-toolbar" style={{ width: w, minWidth: w, maxWidth: w }} />;
                       return (
-                        <td key={col} className="px-3 py-1.5 border-r border-emerald-200/50 dark:border-emerald-500/20 bg-emerald-50 dark:bg-emerald-500/10" style={{ width: w, minWidth: w, maxWidth: w }}>
+                        <td key={col} className="px-2.5 py-1.5 border-t border-line border-r border-r-line-subtle bg-toolbar" style={{ width: w, minWidth: w, maxWidth: w }}>
                           {s.isNumeric ? (
-                            <span className="text-emerald-600 dark:text-emerald-400">
-                              <span title="Count" className="font-bold text-slate-500 dark:text-slate-400">{s.count}</span>
-                              {s.sum !== null && <span title="Sum" className="ml-1">Σ{s.sum.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>}
-                              {s.avg !== null && <span title="Average" className="ml-1">μ{s.avg.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>}
+                            <span className="flex gap-2 truncate">
+                              <span aria-label="Count" className="text-fg">{s.count}</span>
+                              {s.sum !== null && <span aria-label="Sum">Σ {s.sum.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>}
+                              {s.avg !== null && <span aria-label="Average">μ {s.avg.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>}
                             </span>
                           ) : (
-                            <span className="font-bold text-slate-400 dark:text-slate-500">{s.count}</span>
+                            <span aria-label="Count" className="text-fg">{s.count}</span>
                           )}
                         </td>
                       );
                     })}
+                    <td className="border-t border-line bg-toolbar" />
                   </tr>
                 </tfoot>
               )}
             </table>
           </div>
 
-          {/* Footer */}
-          <div className="shrink-0 border-t border-slate-200 dark:border-slate-700 px-4 py-2 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-4">
-            <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+          {/* Status line: the toolbar layer, Meta rank, like the status bar */}
+          <div className="shrink-0 h-7 px-2.5 pt-px flex items-center justify-between gap-6 bg-toolbar edge-t text-[10px] font-medium text-fg-secondary tabular-nums">
+            <span className="min-w-0 truncate">
               Showing {filteredRows.length.toLocaleString()} of {data.length.toLocaleString()} rows
-              {selected.size > 0 && <span className="ml-2 text-blue-500">· {selected.size.toLocaleString()} selected</span>}
-              <span className="ml-2 hidden xl:inline">· Double-click to edit · drag the corner square to fill · Ctrl+V to paste</span>
+              {selected.size > 0 && `, ${selected.size.toLocaleString()} selected`}
             </span>
-            {notice && (
-              <span
-                role={notice.tone === 'error' ? 'alert' : 'status'}
-                className={`min-w-0 truncate text-[11px] font-semibold ${notice.tone === 'error' ? 'text-red-500 dark:text-red-400' : 'text-blue-600 dark:text-blue-400'}`}
-                title={notice.text}
-              >
-                {notice.text}
-              </span>
-            )}
-            {modifiedSet.size > 0 && (
-              <span className="text-[11px] font-bold text-amber-500">
-                ● {modifiedSet.size.toLocaleString()} modified row{modifiedSet.size > 1 ? 's' : ''}
-              </span>
-            )}
+            <span className="min-w-0 flex items-center gap-6">
+              {notice && (
+                <span
+                  role={notice.tone === 'error' ? 'alert' : 'status'}
+                  className={cn('min-w-0 truncate', notice.tone === 'error' ? 'text-danger-text' : 'text-fg')}
+                >
+                  {notice.text}
+                </span>
+              )}
+              {modifiedSet.size > 0 && (
+                <span className="shrink-0">
+                  {modifiedSet.size.toLocaleString()} changed row{modifiedSet.size > 1 ? 's' : ''}
+                </span>
+              )}
+              {isDirty && <span className="shrink-0 text-fg-tertiary">Unsaved</span>}
+            </span>
           </div>
         </div>
       </div>
@@ -2087,12 +2040,13 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
         />
       )}
 
+      {/* The value the drag will fill, next to the pointer: drawn as a tooltip */}
       {fillDrag && fillPreview !== null && createPortal(
         <div
-          style={{ position: 'fixed', left: fillDrag.x + 14, top: fillDrag.y + 14, zIndex: 9999 }}
-          className="pointer-events-none max-w-[240px] truncate px-2 py-1 rounded-md bg-slate-900 text-white text-[11px] font-medium shadow-lg"
+          style={{ position: 'fixed', left: fillDrag.x + 14, top: fillDrag.y + 14 }}
+          className="z-[1000] pointer-events-none max-w-[240px] truncate px-2 py-1 rounded-md bg-tooltip ring-1 ring-inset ring-tooltip-ring text-on-tooltip text-xs font-medium"
         >
-          {fillPreview || <span className="italic opacity-70">(empty)</span>}
+          {fillPreview || <span className="italic">(empty)</span>}
         </div>,
         document.body
       )}
@@ -2107,68 +2061,6 @@ const TableLens: React.FC<TableLensProps> = ({ initialCsvText, initialFileName, 
           onApply={applyPasteDialog}
           onClose={() => setPasteDialogCol(null)}
         />
-      )}
-
-      {/* Column context menu portal */}
-      {colMenuCol && colMenuRect && createPortal(
-        <div
-          ref={colMenuRef}
-          style={{ position: 'fixed', top: colMenuRect.bottom + 4, left: colMenuRect.left, zIndex: 9999 }}
-          className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1 min-w-[180px]"
-        >
-          <button
-            onMouseDown={(e: React.MouseEvent) => { e.preventDefault(); setRenamingCol(colMenuCol); setColMenuCol(null); }}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer transition-colors"
-          >
-            <Pencil size={12} /> Rename column
-          </button>
-          <button
-            onMouseDown={(e: React.MouseEvent) => { e.preventDefault(); addColumn(colMenuCol, 'left'); }}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer transition-colors"
-          >
-            <ArrowLeftToLine size={12} /> Insert column left
-          </button>
-          <button
-            onMouseDown={(e: React.MouseEvent) => { e.preventDefault(); addColumn(colMenuCol, 'right'); }}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer transition-colors"
-          >
-            <ArrowRightToLine size={12} /> Insert column right
-          </button>
-          <button
-            onMouseDown={(e: React.MouseEvent) => { e.preventDefault(); setPasteDialogCol(colMenuCol); setColMenuCol(null); }}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer transition-colors"
-          >
-            <ClipboardPaste size={12} /> Paste values…
-          </button>
-          <div className="mx-3 my-1 border-t border-slate-100 dark:border-slate-700" />
-          <button
-            onMouseDown={(e: React.MouseEvent) => { e.preventDefault(); toggleFreezeColumn(colMenuCol as string); }}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer transition-colors"
-          >
-            {frozenCols.has(colMenuCol as string) ? <PinOff size={12} /> : <Pin size={12} />}
-            {frozenCols.has(colMenuCol as string) ? 'Unfreeze column' : 'Freeze column'}
-          </button>
-          <button
-            onMouseDown={(e: React.MouseEvent) => { e.preventDefault(); hideColumn(colMenuCol as string); }}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer transition-colors"
-          >
-            <EyeOff size={12} /> Hide column
-          </button>
-          <button
-            onMouseDown={(e: React.MouseEvent) => { e.preventDefault(); duplicateColumn(colMenuCol); }}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer transition-colors"
-          >
-            <Copy size={12} /> Duplicate column
-          </button>
-          <div className="mx-3 my-1 border-t border-slate-100 dark:border-slate-700" />
-          <button
-            onMouseDown={(e: React.MouseEvent) => { e.preventDefault(); deleteColumn(colMenuCol); }}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 cursor-pointer transition-colors"
-          >
-            <Trash2 size={12} /> Delete column
-          </button>
-        </div>,
-        document.body
       )}
     </div>
   );

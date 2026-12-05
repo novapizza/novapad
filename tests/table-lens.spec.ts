@@ -60,7 +60,9 @@ test.describe('Table Lens write-back', () => {
       await expect.poll(() => fs.readFileSync(csvPath, 'utf8'), { timeout: 5_000 })
         .toBe('id;name;city\n1;Alicia;Oslo\n2;Bob;Rome\n')
       await expect.poll(() => tabDirty(page)).not.toBe('true')
-      await expect(page.getByText('● Unsaved')).toHaveCount(0)
+      // The table's own "Unsaved" marker clears, and so does the status bar's state
+      await expect(page.locator('[data-own-shortcuts]').getByText('Unsaved', { exact: true })).toHaveCount(0)
+      await expect(page.getByTestId('statusbar-state')).toHaveText('Saved')
     } finally {
       await cleanup()
     }
@@ -94,7 +96,7 @@ test.describe('Table Lens write-back', () => {
       // Fill handle: drag "1" down one row → copies by default for plain numbers
       const idCell = (text: string) => page.locator('td[data-col="id"]', { hasText: new RegExp(`^${text}$`) })
       await idCell('1').click()
-      const handle = page.locator('[title="Drag to fill"]')
+      const handle = page.getByTestId('table-fill-handle')
       const target = await idCell('2').boundingBox()
       await handle.hover()
       await page.mouse.down()
@@ -108,7 +110,7 @@ test.describe('Table Lens write-back', () => {
 
       // Ctrl+F focuses the table's own search box instead of the editor's Find dialog
       await page.keyboard.press(`${MOD}+F`)
-      await expect(page.getByPlaceholder('Search all...')).toBeFocused()
+      await expect(page.getByPlaceholder('Search all…')).toBeFocused()
     } finally {
       await cleanup()
     }

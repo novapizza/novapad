@@ -25,6 +25,8 @@ test('File Browser inline editing', async ({ electronApp, page }) => {
     await sidebar.getByText(row, { exact: true }).click({ button: 'right' })
     await menuItem(page, item).click()
     await expect(input).toBeVisible({ timeout: 2_000 })
+    // The field takes focus by itself, so the user can type the name straight away.
+    await expect(input).toBeFocused()
     await input.fill(value)
     await input.press(key)
   }
@@ -49,15 +51,15 @@ test('File Browser inline editing', async ({ electronApp, page }) => {
       expect(exists('should-not-apply.txt')).toBe(false)
     })
 
-    await test.step('New File: creates the file and opens it in a tab', async () => {
-      await inlineEdit('keep.txt', 'New File…', 'created.ts', 'Enter')
+    await test.step('New file: creates the file and opens it in a tab', async () => {
+      await inlineEdit('keep.txt', 'New file…', 'created.ts', 'Enter')
       await expect(sidebar.getByText('created.ts')).toBeVisible({ timeout: 3_000 })
       expect(exists('created.ts')).toBe(true)
       await expect(page.locator('[data-tab-title="created.ts"]')).toBeVisible({ timeout: 5_000 })
     })
 
-    await test.step('New Folder: creates a directory', async () => {
-      await inlineEdit('keep.txt', 'New Folder…', 'mydir', 'Enter')
+    await test.step('New folder: creates a directory', async () => {
+      await inlineEdit('keep.txt', 'New folder…', 'mydir', 'Enter')
       await expect(sidebar.getByText('mydir')).toBeVisible({ timeout: 3_000 })
       expect(fs.statSync(path.join(dir, 'mydir')).isDirectory()).toBe(true)
     })

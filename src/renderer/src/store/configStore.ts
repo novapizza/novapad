@@ -1,12 +1,17 @@
 import { create } from 'zustand'
+import { EDITOR_COLOURS_DEFAULT, cleanEditorColours, migrateTheme, type EditorColours } from '../utils/themes'
 
 export interface AppConfig {
   // General
-  language: string
   maxRecentFiles: number
 
-  /** Persisted app chrome + Monaco theme (theme id from utils/themes.ts). */
+  /** Light or dark ('light' | 'dark'). A named theme saved before
+   *  2026-12-05 ('paper', 'solarized-light', 'dracula') migrates on load to
+   *  its mode plus that editor-colour preset (utils/themes.ts). */
   theme: string
+  /** Settings › Editor colours, per mode: a preset and the roles the user
+   *  changed (utils/themes.ts). */
+  editorColours: EditorColours
 
   // Editor
   fontSize: number
@@ -50,9 +55,15 @@ export interface AppConfig {
   /** Snapshot timer interval for the remember-unsaved feature. Min 1000ms. */
   snapshotIntervalMs: number
 
-  // What's New
-  /** App version string the user was last shown the auto-open for; null = never seen. */
+  // Release notes
+  /** The version whose release notes the user last saw in Settings ›
+   *  Release notes; another installed version shows the new-things dot. */
   lastSeenVersion: string | null
+
+  /** Settings › About › Auto-update NovaPad: found updates download by
+   *  themselves and install on quit. Off: About offers Update, then Restart
+   *  (Nova › Updates and release notes). Main reads it from config.json. */
+  autoUpdate: boolean
 
   /** Whole-window zoom level (Electron webFrame zoom level; 0 = 100%). Applied on launch. */
   windowZoomLevel: number
@@ -81,9 +92,9 @@ export interface AppConfig {
 }
 
 export const CONFIG_DEFAULTS: AppConfig = {
-  language: 'en',
   maxRecentFiles: 10,
   theme: 'dark',
+  editorColours: EDITOR_COLOURS_DEFAULT,
   fontSize: 14,
   fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace",
   tabSize: 4,
@@ -112,6 +123,7 @@ export const CONFIG_DEFAULTS: AppConfig = {
   rememberUnsavedOnExit: true,
   snapshotIntervalMs: 7000,
   lastSeenVersion: null,
+  autoUpdate: false,
   windowZoomLevel: 0,
   shortcuts: {},
   aiEnabled: false,
@@ -140,7 +152,14 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       const raw = await window.api.config.readRaw('config.json')
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<AppConfig>
-        set({ ...CONFIG_DEFAULTS, ...parsed, loaded: true })
+        const editorColours = cleanEditorColours(parsed.editorColours)
+        // A named theme from before 2026-12-05 becomes its mode plus that
+        // editor-colour preset (Jasper, 2026-12-05).
+        const migrated = migrateTheme(String(parsed.theme ?? ''))
+        if (migrated) editorColours[migrated.mode] = { ...editorColours[migrated.mode], preset: migrated.preset }
+        const theme = migrated ? migrated.mode : parsed.theme === 'light' ? 'light' : 'dark'
+        set({ ...CONFIG_DEFAULTS, ...parsed, theme, editorColours, loaded: true })
+        if (migrated) void get().save()
       } else {
         set({ loaded: true })
       }
@@ -155,10 +174,8 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       saveTimer = null
     }
     const state = get()
-    const cfg: AppConfig = {} as AppConfig
-    for (const k of Object.keys(CONFIG_DEFAULTS) as (keyof AppConfig)[]) {
-      ;(cfg as Record<string, unknown>)[k] = state[k]
-    }
+    const cfg: Record<string, unknown> = {}
+    for (const k of Object.keys(CONFIG_DEFAULTS) as (keyof AppConfig)[]) cfg[k] = state[k]
     try {
       await window.api.config.writeRaw('config.json', JSON.stringify(cfg, null, 2))
     } catch (e) {

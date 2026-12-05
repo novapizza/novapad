@@ -1,7 +1,11 @@
 import React, { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { extractByPath, formatAsJsonArray, formatAsPlainText } from '../../utils/jsonTools'
-import { CopyButton, ErrorRow } from './shared'
+import { CopyButton, ErrorRow, TAB_BAR } from './shared'
+import { Icon } from '../nova/Icon'
+import { Segmented } from '../nova/Segmented'
+import { MessageBox } from '../nova/Feedback'
+import { TEXT_FIELD } from '../nova/button-classes'
 
 export function ExtractTab({ content }: { content: string }) {
   const [path, setPath] = useState('')
@@ -14,10 +18,10 @@ export function ExtractTab({ content }: { content: string }) {
     try {
       parsed = JSON.parse(content)
     } catch {
-      return { output: '', count: null, error: 'Invalid JSON in buffer.' }
+      return { output: '', count: null, error: 'Invalid JSON' }
     }
     const values = extractByPath(parsed, path)
-    if (values.length === 0) return { output: '', count: 0, error: `No values for path "${path}".` }
+    if (values.length === 0) return { output: '', count: 0, error: null }
     return {
       output: format === 'plain' ? formatAsPlainText(values) : formatAsJsonArray(values),
       count: values.length,
@@ -27,45 +31,42 @@ export function ExtractTab({ content }: { content: string }) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-secondary/10 flex-wrap">
+      <div className={TAB_BAR}>
         <div className="relative flex-1 min-w-[160px]">
-          <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Icon icon={Search} size={16} className="absolute left-[7px] top-1/2 -translate-y-1/2 text-fg-tertiary pointer-events-none" />
           <input
             value={path}
             onChange={(e) => setPath(e.target.value)}
             placeholder="hits.hits._source.id"
+            aria-label="Path"
             spellCheck={false}
-            className="w-full pl-7 pr-2 py-1 rounded border border-border bg-background text-[13px] font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+            className={`${TEXT_FIELD} w-full pl-[30px] font-mono`}
           />
         </div>
-        <div className="flex bg-secondary rounded p-0.5 gap-0.5">
-          {(['plain', 'json'] as const).map((f) => (
-            <button
-              key={f}
-              onClick={() => setFormat(f)}
-              className={
-                'px-2 py-0.5 text-[11px] font-bold rounded transition-colors ' +
-                (format === f ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')
-              }
-            >
-              {f === 'plain' ? 'Plain' : 'JSON'}
-            </button>
-          ))}
-        </div>
+        <Segmented<'plain' | 'json'>
+          value={format}
+          onChange={setFormat}
+          options={[
+            { key: 'plain', label: 'Plain' },
+            { key: 'json', label: 'JSON' },
+          ]}
+        />
+        {count !== null && (
+          <span className="text-[10px] font-medium text-fg-secondary tabular-nums whitespace-nowrap">
+            {count === 0 ? 'No values' : `${count.toLocaleString()} ${count === 1 ? 'value' : 'values'}`}
+          </span>
+        )}
         <CopyButton text={output} />
       </div>
-      {count !== null && (
-        <div className="px-3 py-1 text-[12px] text-primary font-semibold border-b border-border">
-          {count} {count === 1 ? 'value' : 'values'} found
-        </div>
-      )}
-      {error && <ErrorRow msg={error} />}
-      <div className="flex-1 overflow-auto p-3">
+      {error && <ErrorRow title={error} />}
+      <div className="flex-1 overflow-auto p-3 select-text">
         {output ? (
-          <pre className="font-mono text-[13px] whitespace-pre-wrap leading-relaxed text-foreground">{output}</pre>
+          <pre className="font-mono text-[13px] whitespace-pre-wrap leading-relaxed text-fg">{output}</pre>
+        ) : count === 0 ? (
+          <MessageBox kind="info" title={`Nothing at ${path.trim()}`} />
         ) : (
-          <p className="text-muted-foreground text-[13px] italic">
-            Enter a dot-notation path. Missing keys are searched deeper, so <code className="font-mono">_source.id</code> works on nested ES hits.
+          <p className="text-xs text-fg-secondary">
+            Type a path with dots between keys. A key that isn't at the top is looked for deeper, so <span className="font-mono">_source.id</span> finds the IDs in nested search hits.
           </p>
         )}
       </div>

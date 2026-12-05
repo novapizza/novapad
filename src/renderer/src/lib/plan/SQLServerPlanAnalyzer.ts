@@ -347,9 +347,9 @@ export class SQLServerPlanAnalyzer implements IExecutionPlanAnalyzer {
       }
 
       if (physicalOp === 'Table Scan') {
-        redFlags.push({ type: 'Table Scan', description: 'Full table scan — no usable index. Add a covering index.', nodeId, severity: 'high' });
+        redFlags.push({ type: 'Table Scan', description: 'Full table scan with no usable index. Add a covering index.', nodeId, severity: 'high' });
       } else if (physicalOp === 'Clustered Index Scan') {
-        redFlags.push({ type: 'Index Scan', description: 'Clustered index scan — may indicate a missing nonclustered index or non-SARGable predicate.', nodeId, severity: 'high' });
+        redFlags.push({ type: 'Index Scan', description: 'Clustered index scan. A nonclustered index may be missing, or a predicate is non-SARGable.', nodeId, severity: 'high' });
       } else if (physicalOp === 'Key Lookup' || logicalOp === 'Key Lookup') {
         redFlags.push({ type: 'Key Lookup', description: 'Key lookup against the clustered index. Add included columns to the nonclustered index to eliminate this.', nodeId, severity: 'high' });
       } else if (physicalOp === 'Index Scan') {
@@ -364,18 +364,18 @@ export class SQLServerPlanAnalyzer implements IExecutionPlanAnalyzer {
           this.getElementsByLocalName(w, 'SortSpillDetails').length > 0
         );
         if (hasSpill) {
-          redFlags.push({ type: 'TempDB Spill', description: `${opName} is spilling to TempDB — insufficient memory grant or very large data set.`, nodeId, severity: 'high' });
+          redFlags.push({ type: 'TempDB Spill', description: `${opName} spills to TempDB: the memory grant is too small or the data set very large.`, nodeId, severity: 'high' });
         }
 
         const hasMissingJoin = warnings.some(w => w.hasAttribute('NoJoinPredicate'));
         if (hasMissingJoin) {
-          redFlags.push({ type: 'Missing Join Predicate', description: 'Join has no predicate — this is a cross join or accidental cartesian product.', nodeId, severity: 'high' });
+          redFlags.push({ type: 'Missing Join Predicate', description: 'Join has no predicate: a cross join or an accidental cartesian product.', nodeId, severity: 'high' });
         }
       }
 
       this.getElementsByLocalName(op, 'ScalarOperator').forEach(so => {
         if ((so.getAttribute('ScalarString') || '').includes('CONVERT_IMPLICIT')) {
-          redFlags.push({ type: 'Implicit Conversion', description: 'CONVERT_IMPLICIT detected — data type mismatch prevents index use. Fix column types or cast explicitly.', nodeId, severity: 'high' });
+          redFlags.push({ type: 'Implicit Conversion', description: 'CONVERT_IMPLICIT found: a type mismatch blocks index use. Fix the column types or cast explicitly.', nodeId, severity: 'high' });
         }
       });
 
@@ -411,7 +411,7 @@ export class SQLServerPlanAnalyzer implements IExecutionPlanAnalyzer {
             const outerRows = parseFloat(childRelOps[0].getAttribute('EstimateRows') || '0');
             const innerRows = parseFloat(childRelOps[1].getAttribute('EstimateRows') || '0');
             if (outerRows > 10000 && outerRows > innerRows * 100) {
-              redFlags.push({ type: 'Join Strategy', description: `Nested Loops: outer has ${outerRows.toLocaleString()} rows vs inner ${innerRows.toLocaleString()} — consider a Hash or Merge join.`, nodeId, severity: 'medium' });
+              redFlags.push({ type: 'Join Strategy', description: `Nested Loops: outer has ${outerRows.toLocaleString()} rows vs inner ${innerRows.toLocaleString()} . Try a Hash or Merge join.`, nodeId, severity: 'medium' });
             }
           }
         }

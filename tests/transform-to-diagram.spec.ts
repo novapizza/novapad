@@ -30,18 +30,20 @@ test.describe('Transform → ER Diagram (Ctrl+Alt+Shift+K)', () => {
       // and plain text gives no status-bar change to wait for. Re-pressing only re-shows the toast.
       await expect(async () => {
         await page.keyboard.press(SHORTCUT)
-        await expect(page.getByText(/Could not recognise Prisma \/ DBML \/ DDL/i)).toBeVisible({ timeout: 1_500 })
+        await expect(page.getByRole('status').filter({ hasText: "Couldn't read this file as Prisma, DBML or DDL" })).toBeVisible({ timeout: 1_500 })
       }).toPass({ timeout: 8_000 })
       await expect(overlay).toHaveCount(0)
     })
 
     await test.step('opens the overlay for a DDL schema (2 tables, 1 ref)', async () => {
       await setEditorText(page, DDL)
-      // Paste kicks off an async Magika language refine (→ SQL); a shortcut pressed while it is in
-      // flight is lost, so wait for it to land first.
-      await expect(page.getByTestId('statusbar-language')).toHaveText('SQL', { timeout: 5_000 })
-      await page.keyboard.press(SHORTCUT)
-      await expect(overlay).toBeVisible({ timeout: 5_000 })
+      // Paste kicks off an async Magika language refine; a shortcut pressed while it is in flight can
+      // be lost. Magika labels this short DDL as plain text, so there is no status-bar change to wait
+      // for (Transform sniffs the content itself, not the buffer language): re-press until it opens.
+      await expect(async () => {
+        await page.keyboard.press(SHORTCUT)
+        await expect(overlay).toBeVisible({ timeout: 1_500 })
+      }).toPass({ timeout: 8_000 })
       await expect(overlay.getByText('DDL', { exact: true })).toBeVisible()
       await expect(page.getByTestId('transform-summary')).toContainText('2 tables')
       await expect(page.getByTestId('transform-summary')).toContainText('1 ref')

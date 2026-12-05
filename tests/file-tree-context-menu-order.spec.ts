@@ -19,12 +19,12 @@ test('File tree context menu order', async ({ electronApp, page }) => {
     await sendIPC(electronApp, 'menu:folder-open', dir)
     await expect(sidebar.getByText('target.txt')).toBeVisible({ timeout: 3_000 })
 
-    await test.step('file menu order is Open / Rename / Copy Path / Reveal / New File / New Folder / Delete', async () => {
+    await test.step('file menu order is Open / Rename / Copy path / Reveal / New file / New folder / Delete', async () => {
       await sidebar.getByText('target.txt').click({ button: 'right' })
       await expect(page.getByRole('menuitem').first()).toBeVisible({ timeout: 2_000 })
       const labels = await menuLabels(page)
       const idx = (substr: string) => labels.findIndex((l) => l.includes(substr))
-      const order = ['Open', 'Rename', 'Copy Path', 'Reveal', 'New File', 'New Folder', 'Delete']
+      const order = ['Open', 'Rename', 'Copy path', 'Reveal', 'New file', 'New folder', 'Delete']
       for (const item of order) expect(idx(item), `"${item}" should be in the menu`).toBeGreaterThanOrEqual(0)
       for (let i = 1; i < order.length; i++) expect(idx(order[i - 1])).toBeLessThan(idx(order[i]))
     })

@@ -2,10 +2,11 @@ import { test, expect, IS_MAC } from './fixtures'
 
 // Smoke test: the app shell renders with one Untitled tab and nothing else open.
 test('app launches with the editor ready and side panels hidden', async ({ page }) => {
-  for (const id of ['app', 'toolbar', 'tabbar', 'editor-pane', 'statusbar']) {
+  // The Nova top bar (quickstrip) renders on every platform.
+  for (const id of ['app', 'quickstrip', 'toolbar', 'tabbar', 'editor-pane', 'statusbar']) {
     await expect(page.getByTestId(id)).toBeVisible()
   }
-  // The in-window MenuBar is Windows/Linux only; macOS uses the native menu.
+  // The top bar's menus are Windows/Linux only; macOS uses the native menu.
   if (IS_MAC) await expect(page.getByTestId('menubar')).toHaveCount(0)
   else await expect(page.getByTestId('menubar')).toBeVisible()
 

@@ -5,7 +5,7 @@
  *  to their enclosing block; table cells resolve to their row. */
 const EDITABLE_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'li', 'tr', 'pre', 'blockquote', 'hr'])
 
-/** Display-math wrapper — a `div`, so matched by class. Mirrors MATH_BLOCK_CLASS
+/** Display-math wrapper: a `div`, so matched by class. Mirrors MATH_BLOCK_CLASS
  *  in lib/markdown/math.ts (not imported: that module pulls in KaTeX + its CSS). */
 const EDITABLE_CLASS = 'math-block'
 
@@ -59,7 +59,7 @@ export function parseSourceRange(value: string | null | undefined): SourceRange 
 
 /**
  * The block a double-click on `target` should edit. A paragraph inside a
- * blockquote edits the whole quote — its own range would start after the
+ * blockquote edits the whole quote: its own range would start after the
  * first `> ` but include the markers of later lines, which reads oddly.
  */
 export function findEditableBlock(target: Element, root: Element): HTMLElement | null {

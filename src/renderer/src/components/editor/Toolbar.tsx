@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 import {
   FilePlus, FolderOpen, Save, SaveAll, FileX,
   Scissors, Copy, Clipboard,
@@ -6,13 +7,20 @@ import {
   ZoomIn, ZoomOut, RotateCcw,
   IndentIncrease, IndentDecrease, MessageSquare,
   ArrowUpDown, Eraser,
-  Files, ListTree, Map as MapIcon, StickyNote, Sparkles,
+  Files, ListTree, Map as MapIcon, StickyNote, Sparkles, Ellipsis,
 } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { editorRegistry } from '../../utils/editorRegistry'
 import { useUIStore } from '../../store/uiStore'
+import { useConfigStore } from '../../store/configStore'
 import { runCommand } from '../../commands/registry'
-import { shortcutMod } from '../../utils/platform'
+import { bindingDisplay } from '../../utils/shortcutCatalog'
+import { Icon, type IconComponent } from '../nova/Icon'
+import { OnStrip } from '../nova/OnStrip'
+import { TOOL_BUTTON, TOOL_TEXT_BUTTON } from '../nova/button-classes'
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
+  DropdownMenuShortcut, DropdownMenuTrigger,
+} from '../ui/dropdown-menu'
 
 interface ToolbarProps {
   onNew: () => void
@@ -25,9 +33,15 @@ interface ToolbarProps {
 }
 
 interface ToolbarItem {
-  icon: React.ReactNode
-  title: string
-  action?: () => void
+  icon: IconComponent
+  /** The tooltip: one word, two where one can't name it. */
+  tip: string
+  /** The More menu's row and the aria-label. */
+  label: string
+  /** Command whose current key the tooltip and menu show. */
+  command?: string
+  action: () => void
+  on?: boolean
 }
 
 /** Open the sidebar to a specific panel, or close it if that panel is already showing. */
@@ -60,105 +74,169 @@ function editorCommand(command: string) {
   }
 }
 
+// Sizes from TOOL_BUTTON and the bar's classes, for the fold.
+const BUTTON_W = 28
+const BUTTON_GAP = 0 // buttons touch, so their hover fills meet
+const GROUP_GAP = 12 // gap-3
+const PAD_X = 10 // px-2.5
+const groupWidth = (n: number) => n * BUTTON_W + (n - 1) * BUTTON_GAP
+
+/**
+ * The toolbar under the top bar (design/STYLEGUIDE.md › Toolbar): NovaPad's
+ * reduced TOOL_BUTTONs, 33px, groups gap-3. Every button stays reachable:
+ * when the bar runs short of room, groups fold into More from the right,
+ * measured at every width.
+ */
 export function Toolbar({ onNew, onOpen, onSave, onSaveAll, onFind, onReplace, onClose }: ToolbarProps) {
-  const mod = shortcutMod()
-  const sz = 18
+  const shortcuts = useConfigStore((s) => s.shortcuts)
+  const showSidebar = useUIStore((s) => s.showSidebar)
+  const sidebarPanel = useUIStore((s) => s.sidebarPanel)
+  const showNotes = useUIStore((s) => s.showNotes)
+  const panelOn = (p: string) => showSidebar && sidebarPanel === p
+  const ev = (detail: string) => () => window.dispatchEvent(new CustomEvent('editor:command', { detail }))
+
   const groups: ToolbarItem[][] = [
-    // File
+    // The File browser, first so it folds last (Jasper, 2026-12-05).
     [
-      { icon: <FilePlus size={sz} />, title: `New (${mod}+N)`, action: onNew },
-      { icon: <FolderOpen size={sz} />, title: `Open (${mod}+O)`, action: onOpen },
-      { icon: <Save size={sz} />, title: `Save (${mod}+S)`, action: onSave },
-      { icon: <SaveAll size={sz} />, title: 'Save All', action: onSaveAll },
-      { icon: <FileX size={sz} />, title: `Close (${mod}+W)`, action: onClose },
+      { icon: Files, tip: 'Files', label: 'File browser', command: 'view.toggleSidebar', action: () => toggleSidebarPanel('files'), on: panelOn('files') },
     ],
-    // Edit
     [
-      { icon: <Undo2 size={sz} />, title: `Undo (${mod}+Z)`, action: () => window.dispatchEvent(new CustomEvent('editor:command', { detail: 'undo' })) },
-      { icon: <Redo2 size={sz} />, title: `Redo (${mod}+Y)`, action: () => window.dispatchEvent(new CustomEvent('editor:command', { detail: 'redo' })) },
+      { icon: FilePlus, tip: 'New', label: 'New file', command: 'file.new', action: onNew },
+      { icon: FolderOpen, tip: 'Open', label: 'Open…', command: 'file.open', action: onOpen },
+      { icon: Save, tip: 'Save', label: 'Save', command: 'file.save', action: onSave },
+      { icon: SaveAll, tip: 'Save all', label: 'Save all', command: 'file.saveAll', action: onSaveAll },
+      { icon: FileX, tip: 'Close', label: 'Close', command: 'file.close', action: onClose },
     ],
-    // Clipboard
     [
-      { icon: <Scissors size={sz} />, title: `Cut (${mod}+X)`, action: () => document.execCommand('cut') },
-      { icon: <Copy size={sz} />, title: `Copy (${mod}+C)`, action: () => document.execCommand('copy') },
-      { icon: <Clipboard size={sz} />, title: `Paste (${mod}+V)`, action: () => document.execCommand('paste') },
+      { icon: Undo2, tip: 'Undo', label: 'Undo', command: 'edit.undo', action: ev('undo') },
+      { icon: Redo2, tip: 'Redo', label: 'Redo', command: 'edit.redo', action: ev('redo') },
     ],
-    // Search
     [
-      { icon: <Search size={sz} />, title: `Find (${mod}+F)`, action: onFind },
-      { icon: <Replace size={sz} />, title: `Replace (${mod}+H)`, action: onReplace },
+      { icon: Scissors, tip: 'Cut', label: 'Cut', command: 'edit.cut', action: () => document.execCommand('cut') },
+      { icon: Copy, tip: 'Copy', label: 'Copy', command: 'edit.copy', action: () => document.execCommand('copy') },
+      { icon: Clipboard, tip: 'Paste', label: 'Paste', command: 'edit.paste', action: () => document.execCommand('paste') },
     ],
-    // Zoom
     [
-      { icon: <ZoomIn size={sz} />, title: 'Zoom In', action: () => editorCommand('zoomIn') },
-      { icon: <ZoomOut size={sz} />, title: 'Zoom Out', action: () => editorCommand('zoomOut') },
-      { icon: <RotateCcw size={sz} />, title: 'Reset Zoom', action: () => editorCommand('zoomReset') },
+      { icon: Search, tip: 'Find', label: 'Find…', command: 'search.find', action: onFind },
+      { icon: Replace, tip: 'Replace', label: 'Replace…', command: 'search.replace', action: onReplace },
     ],
-    // Formatting
     [
-      { icon: <IndentIncrease size={sz} />, title: 'Indent', action: () => editorCommand('indentLines') },
-      { icon: <IndentDecrease size={sz} />, title: 'Outdent', action: () => editorCommand('outdentLines') },
-      { icon: <MessageSquare size={sz} />, title: 'Toggle Comment', action: () => editorCommand('toggleComment') },
+      { icon: ZoomIn, tip: 'Zoom in', label: 'Zoom in', command: 'view.zoomIn', action: () => editorCommand('zoomIn') },
+      { icon: ZoomOut, tip: 'Zoom out', label: 'Zoom out', command: 'view.zoomOut', action: () => editorCommand('zoomOut') },
+      { icon: RotateCcw, tip: 'Reset zoom', label: 'Reset zoom', command: 'view.zoomReset', action: () => editorCommand('zoomReset') },
     ],
-    // Actions
     [
-      { icon: <ArrowUpDown size={sz} />, title: 'Sort Lines', action: () => editorCommand('sortLinesAsc') },
-      { icon: <Eraser size={sz} />, title: 'Trim Whitespace', action: () => editorCommand('trimTrailingWhitespace') },
+      { icon: IndentIncrease, tip: 'Indent', label: 'Indent', action: () => editorCommand('indentLines') },
+      { icon: IndentDecrease, tip: 'Outdent', label: 'Outdent', action: () => editorCommand('outdentLines') },
+      { icon: MessageSquare, tip: 'Comment', label: 'Toggle comment', command: 'edit.toggleComment', action: () => editorCommand('toggleComment') },
     ],
-    // Panels — open the sidebar to a specific view
     [
-      { icon: <Files size={sz} />, title: `Explorer (${mod}+B)`, action: () => toggleSidebarPanel('files') },
-      { icon: <ListTree size={sz} />, title: 'Function / Symbol List', action: () => toggleSidebarPanel('functions') },
-      { icon: <MapIcon size={sz} />, title: 'Document Map', action: () => toggleSidebarPanel('docmap') },
-      // Notes stacks below the active panel rather than replacing it, so it goes
-      // through toggleNotesPanel instead of toggleSidebarPanel.
-      { icon: <StickyNote size={sz} />, title: `Notes (${mod}+Shift+N)`, action: () => useUIStore.getState().toggleNotesPanel() },
+      { icon: ArrowUpDown, tip: 'Sort', label: 'Sort lines', command: 'edit.sortLinesAsc', action: () => editorCommand('sortLinesAsc') },
+      { icon: Eraser, tip: 'Trim', label: 'Trim trailing whitespace', command: 'edit.trimTrailingWhitespace', action: () => editorCommand('trimTrailingWhitespace') },
+    ],
+    [
+      { icon: ListTree, tip: 'Symbols', label: 'Function list', action: () => toggleSidebarPanel('functions'), on: panelOn('functions') },
+      { icon: MapIcon, tip: 'Map', label: 'Document map', action: () => toggleSidebarPanel('docmap'), on: panelOn('docmap') },
+      // Notes stacks below the active panel rather than replacing it.
+      { icon: StickyNote, tip: 'Notes', label: 'Notes', command: 'view.notes', action: () => useUIStore.getState().toggleNotesPanel(), on: showNotes },
     ],
   ]
 
+  const keyOf = (item: ToolbarItem) => (item.command ? bindingDisplay(item.command, shortcuts) : '')
+  const tipOf = (item: ToolbarItem) => {
+    const key = keyOf(item)
+    return key ? `${item.tip} (${key})` : item.tip
+  }
+
+  // How many groups fit, from the left; the rest fold into More.
+  const barRef = useRef<HTMLDivElement>(null)
+  const askRef = useRef<HTMLButtonElement>(null)
+  const [fit, setFit] = useState(groups.length)
+  useLayoutEffect(() => {
+    const bar = barRef.current
+    if (!bar) return
+    const measure = () => {
+      const room = bar.clientWidth - 2 * PAD_X - (askRef.current?.offsetWidth ?? 0) - GROUP_GAP
+      const widths = groups.map((g) => groupWidth(g.length))
+      const all = widths.reduce((a, w, i) => a + w + (i ? GROUP_GAP : 0), 0)
+      if (all <= room) { setFit(widths.length); return }
+      // Leave room for More (one button and its gap).
+      let used = BUTTON_W
+      let n = 0
+      while (n < widths.length && used + GROUP_GAP + widths[n] <= room) { used += GROUP_GAP + widths[n]; n++ }
+      setFit(n)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(bar)
+    return () => ro.disconnect()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const shown = groups.slice(0, fit)
+  const folded = groups.slice(fit)
+
   return (
-    <div className="h-10 bg-toolbar border-b border-toolbar-border flex items-center px-2.5 gap-0.5 select-none shrink-0 overflow-x-auto" data-testid="toolbar">
-      <TooltipProvider delayDuration={300}>
-        {groups.map((group, gi) => (
-          <div key={gi} className="flex items-center gap-0.5">
-            {gi > 0 && <div className="w-px h-5 bg-toolbar-border mx-1.5 shrink-0" />}
-            {group.map((item, ii) => (
-              <Tooltip key={ii}>
-                <TooltipTrigger asChild>
-                  <button
-                    className="w-8 h-8 flex items-center justify-center text-toolbar-foreground hover:text-foreground hover:bg-secondary active:bg-muted rounded-lg transition-colors shrink-0"
-                    onClick={item.action}
-                    aria-label={item.title}
-                  >
-                    {item.icon}
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" className="text-base">
-                  {item.title}
-                </TooltipContent>
-              </Tooltip>
-            ))}
-          </div>
-        ))}
-        <div className="flex-1 min-w-2" />
-        {/* Always shown, even with AI off: the command sends the user to
-            Settings ▸ AI Assistant until a key is set up, so this is how they find it. */}
-        <Tooltip>
-          <TooltipTrigger asChild>
+    <div
+      ref={barRef}
+      className="h-[33px] pb-px px-2.5 shrink-0 flex items-center gap-3 bg-toolbar edge-b overflow-hidden"
+      data-testid="toolbar"
+    >
+      {shown.map((group, gi) => (
+        <div key={gi} className="flex items-center">
+          {group.map((item) => (
             <button
-              className="h-8 px-2.5 flex items-center gap-1.5 text-primary font-medium hover:bg-primary/10 rounded-lg transition-colors shrink-0"
-              onClick={() => runCommand('view.aiAssistant')}
-              data-testid="toolbar-ai"
+              key={item.tip}
+              type="button"
+              className={TOOL_BUTTON}
+              onClick={item.action}
+              data-tip={tipOf(item)}
+              aria-label={item.label}
+              aria-pressed={item.on}
             >
-              <Sparkles size={16} />
-              Ask AI
+              <Icon icon={item.icon} size={14} />
+              {item.on && <OnStrip rounded="rounded-md" />}
             </button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" className="text-base">
-            {`AI Assistant (${mod}+Shift+A)`}
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+          ))}
+        </div>
+      ))}
+      {folded.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className={TOOL_BUTTON} data-tip="More" aria-label="More tools" data-testid="toolbar-more">
+              <Icon icon={Ellipsis} size={14} />
+              <span className="hidden group-data-[state=open]/on:contents"><OnStrip rounded="rounded-md" /></span>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            {folded.map((group, gi) => (
+              <div key={gi}>
+                {gi > 0 && <DropdownMenuSeparator />}
+                {group.map((item) => (
+                  <DropdownMenuItem key={item.tip} icon={item.icon} onSelect={item.action}>
+                    {item.label}
+                    {keyOf(item) && <DropdownMenuShortcut>{keyOf(item)}</DropdownMenuShortcut>}
+                  </DropdownMenuItem>
+                ))}
+              </div>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      <div className="flex-1" />
+      {/* Always shown, even with AI off: the command sends the user to
+          Settings › AI assistant until a key is set up, so this is how they find it. */}
+      <button
+        ref={askRef}
+        type="button"
+        className={TOOL_TEXT_BUTTON}
+        onClick={() => runCommand('view.aiAssistant')}
+        data-tip={tipOf({ icon: Sparkles, tip: 'AI assistant', label: 'Ask AI', command: 'view.aiAssistant', action: () => {} })}
+        data-testid="toolbar-ai"
+      >
+        <Icon icon={Sparkles} size={14} />
+        Ask AI
+      </button>
     </div>
   )
 }

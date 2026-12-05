@@ -102,7 +102,7 @@ ALTER TABLE posts ADD CONSTRAINT fk_user FOREIGN KEY (user_id) REFERENCES users(
   it('rejects plain text and empty buffers', () => {
     const plain = parseSchema('just plain text, no schema here')
     expect(plain.ok).toBe(false)
-    expect(plain.ok ? '' : plain.reason).toMatch(/Could not recognise Prisma \/ DBML \/ DDL/)
+    expect(plain.ok ? '' : plain.reason).toMatch(/Couldn't read this file as Prisma, DBML or DDL/)
     expect(parseSchema('   \n').ok).toBe(false)
   })
 })

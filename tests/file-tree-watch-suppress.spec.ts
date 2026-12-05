@@ -15,7 +15,8 @@ test('rename and delete of an OPEN file show no "deleted from disk" toast', asyn
   fs.writeFileSync(path.join(dir, 'doomed.txt'), 'bye')
   const sidebar = page.locator('[data-testid="sidebar"]')
   const menuItem = (name: string) => page.getByRole('menuitem', { name })
-  const deletedToast = page.getByText(/was deleted from disk/)
+  // The watcher's toast reads "<name> deleted from disk" (App.tsx, file:externally-deleted).
+  const deletedToast = page.getByRole('status').filter({ hasText: /deleted from disk/ })
 
   /** Click a tree row so the file gets a tab and a watcher. */
   async function openFromTree(name: string) {

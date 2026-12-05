@@ -1,27 +1,24 @@
-import React from 'react'
-import { cn } from '../../lib/utils'
-import { ThemePreview } from '../../utils/themes'
+import type { SynRole } from '../../utils/themes'
 
-/** Tiny editor mock painted in a theme's colors, used by the theme picker. */
-export function EditorMock({ c, className }: { c: ThemePreview; className?: string }): React.ReactElement {
+/** A few lines of code in an editor-colour preset's text styles, on the
+ *  editor's fill (`content`): the picture on a preset card in Settings ›
+ *  Editor colours. The colours are content (design/STYLEGUIDE.md ›
+ *  Differs), so they come in as values. */
+export function EditorMock({ syn }: { syn: Record<SynRole, string> }) {
+  const c = (role: SynRole) => ({ color: syn[role] })
   return (
-    <div className={cn('overflow-hidden', className)} style={{ background: c.bg }}>
-      <div className="flex items-center gap-1 h-4 px-1.5" style={{ background: c.chrome }}>
-        <span className="w-1 h-1 rounded-full" style={{ background: '#ff5f57' }} />
-        <span className="w-1 h-1 rounded-full" style={{ background: '#febc2e' }} />
-        <span className="w-1 h-1 rounded-full" style={{ background: '#28c840' }} />
+    <div className="h-full px-2.5 py-2 bg-content font-mono text-[10px] leading-4 text-fg overflow-hidden whitespace-pre">
+      <div style={c('comment')}>{'// Nova'}</div>
+      <div>
+        <span style={c('keyword')}>const</span> n <span style={c('punctuation')}>=</span> <span style={c('string')}>&quot;pad&quot;</span>
       </div>
-      <div className="p-1.5 font-mono text-[8px] leading-[1.7]">
-        <div>
-          <span style={{ color: c.kw }}>const</span> <span style={{ color: c.text }}>n</span>{' '}
-          <span style={{ color: c.text }}>=</span> <span style={{ color: c.str }}>&quot;Nova&quot;</span>
-        </div>
-        <div style={{ color: c.com }}>// {`{ N }`}</div>
-        <div>
-          <span style={{ color: c.kw }}>fn</span> <span style={{ color: c.accent }}>run</span>
-          <span style={{ color: c.text }}>() {'{'}</span>
-        </div>
-        <div style={{ paddingLeft: 8, color: c.num }}>42</div>
+      <div>
+        <span style={c('keyword')}>function</span> <span style={c('function')}>run</span>
+        <span style={c('punctuation')}>(</span>x<span style={c('punctuation')}>:</span> <span style={c('type')}>Size</span>
+        <span style={c('punctuation')}>)</span>
+      </div>
+      <div>
+        {'  '}<span style={c('keyword')}>return</span> <span style={c('number')}>42</span> <span style={c('punctuation')}>||</span> <span style={c('literal')}>null</span>
       </div>
     </div>
   )

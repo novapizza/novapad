@@ -54,7 +54,7 @@ export function parseSchema(content: string): ParseResult {
 
   return {
     ok: false,
-    reason: 'Could not recognise Prisma / DBML / DDL in this buffer.',
+    reason: "Couldn't read this file as Prisma, DBML or DDL",
   }
 }
 

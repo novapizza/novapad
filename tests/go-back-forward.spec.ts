@@ -49,8 +49,10 @@ test.describe('Go Back / Forward', () => {
     })
 
     await test.step('tooltips use the platform modifier', async () => {
-      const backTitle = (await back.getAttribute('title')) ?? ''
-      const forwardTitle = (await forward.getAttribute('title')) ?? ''
+      // Tooltips are data-tip attributes (TooltipLayer), never title.
+      await expect(back).not.toHaveAttribute('title')
+      const backTitle = (await back.getAttribute('data-tip')) ?? ''
+      const forwardTitle = (await forward.getAttribute('data-tip')) ?? ''
       if (IS_MAC) {
         expect(backTitle).toContain('⌃')
         expect(forwardTitle).toContain('⌃⇧')
@@ -66,13 +68,15 @@ test.describe('Go Back / Forward', () => {
       const tmp = await seedFiles(electronApp, page, ['only.txt'])
       try {
         await expect(back).toBeDisabled()
-        await page.locator('[data-testid="settings-menu-trigger"]').click()
-        await page.locator('[data-testid="settings-menu-settings"]').click()
+        const gear = page.locator('[data-testid="settings-menu-trigger"]')
+        await gear.click()
         await expect(page.locator('[data-testid="settings-tab"]')).toBeVisible()
-        // The tab-switch push guards on kind === 'file' for BOTH source and destination.
+        // Settings is a page over the editor, not a tab: opening it pushes nothing.
         await expect(back).toBeDisabled()
-        await clickTab(page, 'only.txt')
-        // Still disabled: switching FROM a virtual tab doesn't push either.
+        await gear.click()
+        await expect(page.locator('[data-testid="settings-tab"]')).toHaveCount(0)
+        await expect(activeTab(page)).toHaveAttribute('data-tab-title', 'only.txt')
+        // Still disabled: closing it doesn't push either.
         await expect(back).toBeDisabled()
       } finally {
         fs.rmSync(tmp, { recursive: true, force: true })

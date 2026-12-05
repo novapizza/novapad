@@ -43,7 +43,7 @@ function sessionWith(files: string[], activeIndex: number): Record<string, unkno
   }
 }
 
-/** Titles of file tabs only — the What's New auto-open may add a virtual tab. */
+/** Titles of file tabs only (plugin details and Large JSON tabs are other kinds). */
 async function fileTabTitles(page: Page): Promise<string[]> {
   return page.locator('[data-tab-kind="file"]').evaluateAll((els) =>
     els.map((el) => (el as HTMLElement).getAttribute('data-tab-title') ?? '')

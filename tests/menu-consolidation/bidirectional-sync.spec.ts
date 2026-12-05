@@ -45,24 +45,25 @@ test('native toggle IPCs show and hide chrome and switch theme', async ({ electr
   })
 })
 
-test('Explorer toggle button syncs the native "toggle-sidebar" checkbox', async ({ electronApp, page }) => {
-  // QuickStrip on macOS, MenuBar elsewhere — both render this button with the same titles.
-  const toggle = page.getByTitle(/^(Show|Hide) Explorer$/)
+test('File browser toolbar button syncs the native "toggle-sidebar" checkbox', async ({ electronApp, page }) => {
+  // The toolbar's first button on every platform (the top bar's sidebar toggle moved here).
+  const toggle = page.getByTestId('toolbar').getByRole('button', { name: 'File browser', exact: true })
   const sidebar = page.getByTestId('sidebar')
   const nativeChecked = () =>
     electronApp.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('toggle-sidebar')?.checked)
 
-  await test.step('opens the sidebar; title flips Show -> Hide', async () => {
-    await expect(toggle).toHaveAttribute('title', 'Show Explorer')
+  await test.step('opens the sidebar on the File browser; the button shows its on state', async () => {
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await toggle.click()
     await expect(sidebar).toBeVisible()
-    await expect(toggle).toHaveAttribute('title', 'Hide Explorer')
+    await expect(sidebar.getByText('File browser', { exact: true })).toBeVisible()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   })
 
   await test.step('closing it unchecks the native item', async () => {
     await toggle.click()
     await expect(sidebar).not.toBeVisible()
-    await expect(toggle).toHaveAttribute('title', 'Show Explorer')
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await expect.poll(nativeChecked).toBe(false)
   })
 
@@ -73,38 +74,40 @@ test('Explorer toggle button syncs the native "toggle-sidebar" checkbox', async 
   })
 })
 
-test('menu IPCs open Find & Replace on the right tab, and About', async ({ electronApp, page }) => {
-  const dialog = page.locator('.fixed.z-\\[9001\\]')
-  const title = page.getByText('Find & Replace')
-  const tab = (name: RegExp) => dialog.locator('button').filter({ hasText: name }).first()
+test('menu IPCs open the Find panel on the right mode, and Settings › About', async ({ electronApp, page }) => {
+  const dialog = page.getByRole('dialog', { name: 'Find' })
+  // The mode Segmented's buttons carry data-key (Replace also names a footer button).
+  const mode = (key: string) => dialog.locator(`button[data-key="${key}"]`)
 
-  await test.step("'menu:find' opens it on the Find tab; Escape closes it", async () => {
+  await test.step("'menu:find' opens it on Find; Escape closes it", async () => {
     await sendIPC(electronApp, 'menu:find')
-    await expect(title).toBeVisible()
-    await expect(tab(/^Find$/)).toHaveClass(/text-primary/)
+    await expect(dialog).toBeVisible()
+    await expect(mode('find')).toHaveAttribute('aria-pressed', 'true')
     await page.keyboard.press('Escape')
-    await expect(title).not.toBeVisible()
+    await expect(dialog).not.toBeVisible()
   })
 
-  await test.step("'menu:replace' opens it on the Replace tab; the close button dismisses it", async () => {
+  await test.step("'menu:replace' opens it on Replace; the close button dismisses it", async () => {
     await sendIPC(electronApp, 'menu:replace')
-    await expect(title).toBeVisible()
-    await expect(tab(/^Replace$/)).toHaveClass(/text-primary/)
-    await page.getByTitle('Close (Esc)').click()
-    await expect(title).not.toBeVisible()
+    await expect(dialog).toBeVisible()
+    await expect(mode('replace')).toHaveAttribute('aria-pressed', 'true')
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(dialog).not.toBeVisible()
   })
 
-  await test.step("'menu:find-in-files' opens it on the Find in Files tab", async () => {
+  await test.step("'menu:find-in-files' opens it on Find in files", async () => {
     await sendIPC(electronApp, 'menu:find-in-files')
-    await expect(title).toBeVisible()
-    await expect(tab(/^Find in Files$/)).toHaveClass(/text-primary/)
+    await expect(dialog).toBeVisible()
+    await expect(mode('findInFiles')).toHaveAttribute('aria-pressed', 'true')
     await page.keyboard.press('Escape')
-    await expect(title).not.toBeVisible()
+    await expect(dialog).not.toBeVisible()
   })
 
-  await test.step("'menu:about' opens the About dialog with a version", async () => {
+  await test.step("'menu:about' opens Settings › About with a version", async () => {
     await sendIPC(electronApp, 'menu:about')
-    await expect(page.getByText(/Version \d+\.\d+/)).toBeVisible()
+    await expect(page.getByTestId('settings-tab')).toBeVisible()
+    await expect(page.getByTestId('settings-category-about')).toHaveAttribute('aria-current', 'true')
+    await expect(page.locator('#settings-about').getByText(/^Version \d+\.\d+/)).toBeVisible()
   })
 })
 

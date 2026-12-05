@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react'
-import { CopyButton, ErrorRow, HighlightedJsonOutput } from './shared'
+import { CopyButton, ErrorRow, HighlightedJsonOutput, TAB_BAR } from './shared'
 
 export function UnescapeTab({ content }: { content: string }) {
   const { output, error } = useMemo(() => {
@@ -25,15 +25,15 @@ export function UnescapeTab({ content }: { content: string }) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-secondary/10">
-        <span className="text-[12px] text-muted-foreground">
-          Strips backslash-escaping from JSON embedded in logs / API responses.
+      <div className={TAB_BAR}>
+        <span className="min-w-0 text-xs text-fg-secondary">
+          Removes the backslashes from JSON pasted out of logs or API responses
         </span>
         <div className="ml-auto">
           <CopyButton text={output} />
         </div>
       </div>
-      {error && <ErrorRow msg={`Could not parse: ${error}`} />}
+      {error && <ErrorRow title="Couldn't read JSON" detail={error} />}
       <div className="flex-1 overflow-auto p-3">
         <HighlightedJsonOutput value={output} />
       </div>

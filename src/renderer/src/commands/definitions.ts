@@ -2,6 +2,7 @@ import { useUIStore } from '../store/uiStore'
 import { useEditorStore } from '../store/editorStore'
 import { useConfigStore } from '../store/configStore'
 import { useAiStore } from '../store/aiStore'
+import { useUpdateStore } from '../store/updateStore'
 import { ENCODINGS, EOLS } from '../constants/registries'
 import type { CommandContext, CommandDef } from './types'
 
@@ -42,9 +43,10 @@ const selectionSeed = (ctx: CommandContext): string => {
   return text.includes('\n') ? '' : text.trim()
 }
 
-const openSettingsAt = (category: string | null): void => {
-  if (category) ui().setPendingSettingsCategory(category)
-  editors().openVirtualTab('settings')
+/** Settings is a page (Nova › Settings › One page); `section` scrolls to
+ *  one of its sections. */
+const openSettingsAt = (section: string | null): void => {
+  ui().openSettings(section ?? undefined)
 }
 
 /** Lowercase, non-alphanumerics collapsed to `-`. Keeps generated ids well-formed. */
@@ -97,16 +99,16 @@ const VERB_COMMANDS: VerbSpec[] = [
   { id: 'file.exportPdf', label: 'Export to PDF…', section: 'File', verb: 'exportPdf', when: hasFileBuf, keywords: 'pdf export save' },
 
   // Edit — selection anchors
-  { id: 'edit.beginEndSelect', label: 'Begin/End Select', section: 'Edit', verb: 'beginEndSelect', key: 'Mod+Shift+B', when: hasFileBuf, keywords: 'anchor mark range' },
-  { id: 'edit.beginEndSelectColumn', label: 'Begin/End Select (Column Mode)', section: 'Edit', verb: 'beginEndSelectColumn', key: 'Mod+Shift+Alt+B', when: hasFileBuf, keywords: 'anchor rectangular block' },
+  { id: 'edit.beginEndSelect', label: 'Begin/end select', section: 'Edit', verb: 'beginEndSelect', key: 'Mod+Shift+B', when: hasFileBuf, keywords: 'anchor mark range' },
+  { id: 'edit.beginEndSelectColumn', label: 'Begin/end select (column mode)', section: 'Edit', verb: 'beginEndSelectColumn', key: 'Mod+Shift+Alt+B', when: hasFileBuf, keywords: 'anchor rectangular block' },
 
   // Edit — line operations
-  { id: 'edit.duplicateLine', label: 'Duplicate Line', section: 'Edit', verb: 'duplicateLine', key: 'Mod+D', when: isWritable, keywords: 'copy line' },
-  { id: 'edit.deleteLine', label: 'Delete Line', section: 'Edit', verb: 'deleteLine', key: 'Mod+Shift+K', when: isWritable, keywords: 'remove line' },
-  { id: 'edit.moveLineUp', label: 'Move Line Up', section: 'Edit', verb: 'moveLineUp', key: 'Alt+Up', when: isWritable },
-  { id: 'edit.moveLineDown', label: 'Move Line Down', section: 'Edit', verb: 'moveLineDown', key: 'Alt+Down', when: isWritable },
-  { id: 'edit.sortLinesAsc', label: 'Sort Lines Ascending', section: 'Edit', verb: 'sortLinesAsc', when: isWritable, keywords: 'order alphabetical' },
-  { id: 'edit.sortLinesDesc', label: 'Sort Lines Descending', section: 'Edit', verb: 'sortLinesDesc', when: isWritable, keywords: 'order reverse alphabetical' },
+  { id: 'edit.duplicateLine', label: 'Duplicate line', section: 'Edit', verb: 'duplicateLine', key: 'Mod+D', when: isWritable, keywords: 'copy line' },
+  { id: 'edit.deleteLine', label: 'Delete line', section: 'Edit', verb: 'deleteLine', key: 'Mod+Shift+K', when: isWritable, keywords: 'remove line' },
+  { id: 'edit.moveLineUp', label: 'Move line up', section: 'Edit', verb: 'moveLineUp', key: 'Alt+Up', when: isWritable },
+  { id: 'edit.moveLineDown', label: 'Move line down', section: 'Edit', verb: 'moveLineDown', key: 'Alt+Down', when: isWritable },
+  { id: 'edit.sortLinesAsc', label: 'Sort lines ascending', section: 'Edit', verb: 'sortLinesAsc', when: isWritable, keywords: 'order alphabetical' },
+  { id: 'edit.sortLinesDesc', label: 'Sort lines descending', section: 'Edit', verb: 'sortLinesDesc', when: isWritable, keywords: 'order reverse alphabetical' },
 
   // Edit — case conversion
   { id: 'edit.toUpperCase', label: 'UPPERCASE', section: 'Edit', verb: 'toUpperCase', key: 'Mod+Shift+U', when: isWritable, keywords: 'case upper capitals' },
@@ -114,44 +116,44 @@ const VERB_COMMANDS: VerbSpec[] = [
   { id: 'edit.toTitleCase', label: 'Title Case', section: 'Edit', verb: 'toTitleCase', when: isWritable, keywords: 'case title capitalize' },
 
   // Edit — copy path
-  { id: 'edit.copyFullPath', label: 'Copy Full File Path', section: 'Edit', verb: 'copyFullPath', when: hasFileBuf, keywords: 'clipboard path' },
-  { id: 'edit.copyFileName', label: 'Copy File Name', section: 'Edit', verb: 'copyFileName', when: hasFileBuf, keywords: 'clipboard name' },
-  { id: 'edit.copyDirPath', label: 'Copy Directory Path', section: 'Edit', verb: 'copyDirPath', when: hasFileBuf, keywords: 'clipboard folder directory' },
+  { id: 'edit.copyFullPath', label: 'Copy path', section: 'Edit', verb: 'copyFullPath', when: hasFileBuf, keywords: 'clipboard path' },
+  { id: 'edit.copyFileName', label: 'Copy file name', section: 'Edit', verb: 'copyFileName', when: hasFileBuf, keywords: 'clipboard name' },
+  { id: 'edit.copyDirPath', label: 'Copy folder path', section: 'Edit', verb: 'copyDirPath', when: hasFileBuf, keywords: 'clipboard folder directory' },
 
   // Edit — insert
-  { id: 'edit.insertDateTimeShort', label: 'Insert Date && Time — Short', section: 'Edit', verb: 'insertDateTimeShort', when: isWritable, keywords: 'date time timestamp now' },
-  { id: 'edit.insertDateTimeLong', label: 'Insert Date && Time — Long', section: 'Edit', verb: 'insertDateTimeLong', when: isWritable, keywords: 'date time timestamp now' },
+  { id: 'edit.insertDateTimeShort', label: 'Insert date and time (short)', section: 'Edit', verb: 'insertDateTimeShort', when: isWritable, keywords: 'date time timestamp now' },
+  { id: 'edit.insertDateTimeLong', label: 'Insert date and time (long)', section: 'Edit', verb: 'insertDateTimeLong', when: isWritable, keywords: 'date time timestamp now' },
 
   // Edit — comments and whitespace
-  { id: 'edit.toggleComment', label: 'Toggle Comment', section: 'Edit', verb: 'toggleComment', key: 'Mod+/', when: isWritable, keywords: 'comment uncomment' },
-  { id: 'edit.toggleBlockComment', label: 'Toggle Block Comment', section: 'Edit', verb: 'toggleBlockComment', key: 'Mod+Shift+/', when: isWritable, keywords: 'comment uncomment block' },
-  { id: 'edit.trimTrailingWhitespace', label: 'Trim Trailing Whitespace', section: 'Edit', verb: 'trimTrailingWhitespace', when: isWritable, keywords: 'whitespace spaces clean' },
+  { id: 'edit.toggleComment', label: 'Toggle comment', section: 'Edit', verb: 'toggleComment', key: 'Mod+/', when: isWritable, keywords: 'comment uncomment' },
+  { id: 'edit.toggleBlockComment', label: 'Toggle block comment', section: 'Edit', verb: 'toggleBlockComment', key: 'Mod+Shift+/', when: isWritable, keywords: 'comment uncomment block' },
+  { id: 'edit.trimTrailingWhitespace', label: 'Trim trailing whitespace', section: 'Edit', verb: 'trimTrailingWhitespace', when: isWritable, keywords: 'whitespace spaces clean' },
 
   // Edit — transforms
   { id: 'edit.beautify', label: 'Beautify', section: 'Edit', verb: 'beautify', key: 'Mod+Alt+Shift+M', when: isWritable, keywords: 'format pretty print json sql xml' },
   { id: 'edit.transformSchema', label: 'Transform schema', section: 'Edit', verb: 'transformToDiagram', key: 'Mod+Alt+Shift+K', when: hasFileBuf, keywords: 'diagram er prisma dbml ddl' },
-  { id: 'edit.removeDuplicates', label: 'Remove Duplicates', section: 'Edit', verb: 'removeDuplicates', key: 'Mod+Alt+Shift+C', when: isWritable, keywords: 'deduplicate dedupe unique lines' },
+  { id: 'edit.removeDuplicates', label: 'Remove duplicates', section: 'Edit', verb: 'removeDuplicates', key: 'Mod+Alt+Shift+C', when: isWritable, keywords: 'deduplicate dedupe unique lines' },
 
   // Edit — indent. Monaco owns Tab/Shift+Tab natively, so the dispatcher never
   // claims them; these entries exist so the menu and palette reach the action.
-  { id: 'edit.indent', label: 'Indent Selection', section: 'Edit', verb: 'indentSelection', key: 'Tab', when: isWritable, nativeKey: true },
-  { id: 'edit.outdent', label: 'Outdent Selection', section: 'Edit', verb: 'outdentSelection', key: 'Shift+Tab', when: isWritable, nativeKey: true, keywords: 'unindent dedent' },
+  { id: 'edit.indent', label: 'Indent selection', section: 'Edit', verb: 'indentSelection', key: 'Tab', when: isWritable, nativeKey: true },
+  { id: 'edit.outdent', label: 'Outdent selection', section: 'Edit', verb: 'outdentSelection', key: 'Shift+Tab', when: isWritable, nativeKey: true, keywords: 'unindent dedent' },
 
   // Search — Monaco-driven
-  { id: 'search.goToLine', label: 'Go to Line…', section: 'Search', verb: 'goToLine', key: 'Mod+G', when: hasFileBuf, keywords: 'jump line number' },
-  { id: 'search.toggleBookmark', label: 'Toggle Bookmark', section: 'Search', verb: 'toggleBookmark', key: 'Mod+F2', when: hasFileBuf },
-  { id: 'search.nextBookmark', label: 'Next Bookmark', section: 'Search', verb: 'nextBookmark', key: 'F2', when: hasFileBuf },
-  { id: 'search.prevBookmark', label: 'Previous Bookmark', section: 'Search', verb: 'prevBookmark', key: 'Shift+F2', when: hasFileBuf },
-  { id: 'search.clearBookmarks', label: 'Clear All Bookmarks', section: 'Search', verb: 'clearBookmarks', when: hasFileBuf },
+  { id: 'search.goToLine', label: 'Go to line…', section: 'Search', verb: 'goToLine', key: 'Mod+G', when: hasFileBuf, keywords: 'jump line number' },
+  { id: 'search.toggleBookmark', label: 'Toggle bookmark', section: 'Search', verb: 'toggleBookmark', key: 'Mod+F2', when: hasFileBuf },
+  { id: 'search.nextBookmark', label: 'Next bookmark', section: 'Search', verb: 'nextBookmark', key: 'F2', when: hasFileBuf },
+  { id: 'search.prevBookmark', label: 'Previous bookmark', section: 'Search', verb: 'prevBookmark', key: 'Shift+F2', when: hasFileBuf },
+  { id: 'search.clearBookmarks', label: 'Clear all bookmarks', section: 'Search', verb: 'clearBookmarks', when: hasFileBuf },
 
   // View
   { id: 'view.preview', label: 'Preview', section: 'View', verb: 'togglePreview', key: 'Mod+P', when: hasFileBuf, keywords: 'markdown csv json sqlplan render' },
-  { id: 'view.zoomIn', label: 'Zoom In', section: 'View', verb: 'zoomIn', key: 'Mod+=' },
-  { id: 'view.zoomOut', label: 'Zoom Out', section: 'View', verb: 'zoomOut', key: 'Mod+-' },
-  { id: 'view.zoomReset', label: 'Reset Zoom', section: 'View', verb: 'zoomReset', key: 'Mod+0' },
-  { id: 'view.columnSelectMode', label: 'Column Select Mode', section: 'View', verb: 'toggleColumnSelect', when: hasEditor, keywords: 'rectangular block selection' },
-  { id: 'view.foldAll', label: 'Fold All', section: 'View', verb: 'foldAll', when: hasEditor, keywords: 'collapse folding' },
-  { id: 'view.unfoldAll', label: 'Unfold All', section: 'View', verb: 'unfoldAll', when: hasEditor, keywords: 'expand folding' }
+  { id: 'view.zoomIn', label: 'Zoom in', section: 'View', verb: 'zoomIn', key: 'Mod+=' },
+  { id: 'view.zoomOut', label: 'Zoom out', section: 'View', verb: 'zoomOut', key: 'Mod+-' },
+  { id: 'view.zoomReset', label: 'Reset zoom', section: 'View', verb: 'zoomReset', key: 'Mod+0' },
+  { id: 'view.columnSelectMode', label: 'Column select mode', section: 'View', verb: 'toggleColumnSelect', when: hasEditor, keywords: 'rectangular block selection' },
+  { id: 'view.foldAll', label: 'Fold all', section: 'View', verb: 'foldAll', when: hasEditor, keywords: 'collapse folding' },
+  { id: 'view.unfoldAll', label: 'Unfold all', section: 'View', verb: 'unfoldAll', when: hasEditor, keywords: 'expand folding' }
 ]
 
 const verbCommands: CommandDef[] = VERB_COMMANDS.map((v) => ({
@@ -188,7 +190,7 @@ const encodingCommands: CommandDef[] = ENCODINGS.map((e) => ({
 
 const eolCommands: CommandDef[] = EOLS.map((eo) => ({
   id: `eol.set.${slugify(eo.value)}`,
-  label: `EOL Conversion → ${eo.label}`,
+  label: `Line endings › ${eo.label}`,
   section: 'Encoding' as const,
   keywords: `line ending newline eol ${eo.value}`,
   when: isWritable,
@@ -215,7 +217,7 @@ const ROLE_COMMANDS: RoleSpec[] = [
   { id: 'edit.cut', label: 'Cut', key: 'Mod+X' },
   { id: 'edit.copy', label: 'Copy', key: 'Mod+C' },
   { id: 'edit.paste', label: 'Paste', key: 'Mod+V' },
-  { id: 'edit.selectAll', label: 'Select All', key: 'Mod+A' }
+  { id: 'edit.selectAll', label: 'Select all', key: 'Mod+A' }
 ]
 
 const roleCommands: CommandDef[] = ROLE_COMMANDS.map((r) => ({
@@ -236,7 +238,7 @@ export const COMMANDS: CommandDef[] = [
   // ── File ──────────────────────────────────────────────────────────────────
   {
     id: 'file.new',
-    label: 'New File',
+    label: 'New file',
     section: 'File',
     defaultKey: 'Mod+N',
     keywords: 'create untitled',
@@ -246,7 +248,7 @@ export const COMMANDS: CommandDef[] = [
   },
   {
     id: 'file.open',
-    label: 'Open File…',
+    label: 'Open file…',
     section: 'File',
     defaultKey: 'Mod+O',
     run: async (ctx) => {
@@ -257,7 +259,7 @@ export const COMMANDS: CommandDef[] = [
   },
   {
     id: 'file.openFolder',
-    label: 'Open Folder…',
+    label: 'Open folder…',
     section: 'File',
     defaultKey: 'Mod+Shift+O',
     keywords: 'workspace directory project',
@@ -273,7 +275,7 @@ export const COMMANDS: CommandDef[] = [
   },
   {
     id: 'file.closeFolder',
-    label: 'Close Folder',
+    label: 'Close folder',
     section: 'File',
     keywords: 'workspace directory project unload',
     when: hasWorkspace,
@@ -297,7 +299,7 @@ export const COMMANDS: CommandDef[] = [
   },
   {
     id: 'file.saveAs',
-    label: 'Save As…',
+    label: 'Save as…',
     section: 'File',
     defaultKey: 'Mod+Shift+S',
     when: hasFileBuf,
@@ -307,7 +309,7 @@ export const COMMANDS: CommandDef[] = [
   },
   {
     id: 'file.saveAll',
-    label: 'Save All',
+    label: 'Save all',
     section: 'File',
     defaultKey: 'Mod+Alt+S',
     // Sequential: saveBuffer raises a native Save As dialog per untitled buffer,
@@ -322,7 +324,7 @@ export const COMMANDS: CommandDef[] = [
   },
   {
     id: 'file.reload',
-    label: 'Reload from Disk',
+    label: 'Reload from disk',
     section: 'File',
     defaultKey: 'Mod+R',
     when: hasFileBuf,
@@ -334,7 +336,7 @@ export const COMMANDS: CommandDef[] = [
   },
   {
     id: 'file.close',
-    label: 'Close File',
+    label: 'Close file',
     section: 'File',
     defaultKey: 'Mod+W',
     when: hasBuffer,
@@ -346,7 +348,7 @@ export const COMMANDS: CommandDef[] = [
   },
   {
     id: 'file.closeAll',
-    label: 'Close All Files',
+    label: 'Close all files',
     section: 'File',
     when: hasBuffer,
     keywords: 'close every tab',
@@ -419,7 +421,7 @@ export const COMMANDS: CommandDef[] = [
   },
   {
     id: 'search.findInFiles',
-    label: 'Find in Files…',
+    label: 'Find in files…',
     section: 'Search',
     defaultKey: 'Mod+Shift+F',
     when: hasWorkspace,
@@ -444,7 +446,7 @@ export const COMMANDS: CommandDef[] = [
   ),
   {
     id: 'search.commandPalette',
-    label: 'Command Palette',
+    label: 'Command palette',
     section: 'Search',
     defaultKey: 'Mod+Shift+P',
     keywords: 'commands run show all',
@@ -452,7 +454,7 @@ export const COMMANDS: CommandDef[] = [
   },
   {
     id: 'search.goToFile',
-    label: 'Go to File…',
+    label: 'Go to file…',
     section: 'Search',
     defaultKey: 'Mod+E',
     when: hasWorkspace,
@@ -463,7 +465,7 @@ export const COMMANDS: CommandDef[] = [
   // ── View ──────────────────────────────────────────────────────────────────
   {
     id: 'view.toggleSidebar',
-    label: 'Toggle Sidebar',
+    label: 'Toggle sidebar',
     section: 'View',
     defaultKey: 'Mod+B',
     keywords: 'explorer files panel',
@@ -472,7 +474,7 @@ export const COMMANDS: CommandDef[] = [
   pick('view.preview'),
   {
     id: 'view.wordWrap',
-    label: 'Word Wrap',
+    label: 'Word wrap',
     section: 'View',
     defaultKey: 'Alt+Z',
     keywords: 'wrap lines',
@@ -487,7 +489,7 @@ export const COMMANDS: CommandDef[] = [
   ...picks('view.zoomIn', 'view.zoomOut', 'view.zoomReset'),
   {
     id: 'view.aiAssistant',
-    label: 'AI Assistant',
+    label: 'AI assistant',
     section: 'View',
     // Mod+Shift+A, not Mod+Shift+I — Electron reserves Ctrl/Cmd+Shift+I for DevTools.
     defaultKey: 'Mod+Shift+A',
@@ -512,19 +514,19 @@ export const COMMANDS: CommandDef[] = [
   },
   {
     id: 'view.toggleToolbar',
-    label: 'Toggle Toolbar',
+    label: 'Toggle toolbar',
     section: 'View',
     run: () => ui().setShowToolbar(!ui().showToolbar)
   },
   {
     id: 'view.toggleStatusBar',
-    label: 'Toggle Status Bar',
+    label: 'Toggle status bar',
     section: 'View',
     run: () => ui().setShowStatusBar(!ui().showStatusBar)
   },
   {
     id: 'view.splitView',
-    label: 'Split View',
+    label: 'Split view',
     section: 'View',
     defaultKey: 'Mod+\\',
     when: hasFileBuf,
@@ -540,7 +542,7 @@ export const COMMANDS: CommandDef[] = [
   // ── Preferences ───────────────────────────────────────────────────────────
   {
     id: 'prefs.settings',
-    label: 'Open Settings',
+    label: 'Open settings',
     section: 'Preferences',
     defaultKey: 'Mod+,',
     keywords: 'preferences options configuration',
@@ -548,14 +550,14 @@ export const COMMANDS: CommandDef[] = [
   },
   {
     id: 'prefs.shortcuts',
-    label: 'Open Keyboard Shortcuts',
+    label: 'Open keyboard shortcuts',
     section: 'Preferences',
     keywords: 'keybindings keys rebind',
-    run: () => openSettingsAt('shortcuts')
+    run: () => openSettingsAt('keyboard')
   },
   {
     id: 'prefs.toggleTheme',
-    label: 'Toggle Light/Dark Mode',
+    label: 'Toggle light/dark mode',
     section: 'Preferences',
     keywords: 'theme dark light appearance',
     run: () => {
@@ -567,18 +569,16 @@ export const COMMANDS: CommandDef[] = [
   // ── Plugins ───────────────────────────────────────────────────────────────
   {
     id: 'plugins.manager',
-    label: 'Plugin Manager',
+    label: 'Plugin manager',
     section: 'Plugins',
     keywords: 'extensions plugins install',
-    run: () => {
-      editors().openPluginManagerTab()
-    }
+    run: () => openSettingsAt('plugins')
   },
 
   // ── Window ────────────────────────────────────────────────────────────────
   {
     id: 'window.nextTab',
-    label: 'Next Tab',
+    label: 'Next tab',
     section: 'Window',
     defaultKey: 'Mod+Tab',
     run: () => {
@@ -590,7 +590,7 @@ export const COMMANDS: CommandDef[] = [
   },
   {
     id: 'window.prevTab',
-    label: 'Previous Tab',
+    label: 'Previous tab',
     section: 'Window',
     defaultKey: 'Mod+Shift+Tab',
     run: () => {
@@ -607,24 +607,24 @@ export const COMMANDS: CommandDef[] = [
     label: "What's New",
     section: 'Help',
     keywords: 'changelog release notes version',
-    run: () => {
-      editors().openVirtualTab('whatsNew')
-    }
+    run: () => openSettingsAt('release-notes')
   },
   {
     id: 'help.about',
     label: 'About NovaPad',
     section: 'Help',
     keywords: 'version credits',
-    run: () => ui().setShowAbout(true)
+    run: () => openSettingsAt('about')
   },
   {
     id: 'help.checkForUpdates',
-    label: 'Check for Updates…',
+    label: 'Check for updates…',
     section: 'Help',
     keywords: 'update upgrade version',
     run: () => {
-      void window.api.update.check()
+      // Settings › About shows the answer (Nova › Updates and release notes).
+      openSettingsAt('about')
+      useUpdateStore.getState().check()
     }
   }
 ]

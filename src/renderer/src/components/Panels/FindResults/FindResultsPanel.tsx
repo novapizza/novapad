@@ -1,11 +1,11 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ArrowUpRight, X } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, ChevronRight, Copy, Files, Link, ListChecks, SearchX, X } from 'lucide-react'
 import { useSearchStore, FindResultLine, FindResultFile } from '../../../store/searchStore'
 import { useEditorStore } from '../../../store/editorStore'
 import { useFileOps } from '../../../hooks/useFileOps'
 import { editorRegistry } from '../../../utils/editorRegistry'
-import { shortcutMod } from '../../../utils/platform'
+import { formatBinding } from '../../../utils/shortcutCatalog'
 import { cn } from '../../../lib/utils'
 import { useCopy } from '../../Tools/shared'
 import {
@@ -16,6 +16,8 @@ import {
   ContextMenuSeparator,
   ContextMenuShortcut
 } from '../../ui/context-menu'
+import { Icon } from '../../nova/Icon'
+import { EmptyState, Wait } from '../../nova/Feedback'
 import * as monaco from 'monaco-editor'
 
 // ─── Row types for flat virtual list ─────────────────────────────────────────
@@ -29,13 +31,19 @@ type Row =
 /** Keyboard-focus identity for any row: headers are `h:${fileIndex}`, lines reuse RowKey. */
 type FocusKey = RowKey | `h:${number}`
 
-/** Right-click target — file headers and result lines get different menu items. */
+/** Right-click target: file headers and result lines get different menu items. */
 type CtxTarget = { kind: 'line'; key: RowKey } | { kind: 'header'; fileIndex: number } | null
 
 const keyOfRow = (row: Row): FocusKey => (row.kind === 'file-header' ? `h:${row.fileIndex}` : row.key)
 
-const ROW_HEIGHT_HEADER = 34
-const ROW_HEIGHT_LINE = 30
+// Nova › Dense lists: 28px rows for both the file group rows and the matches.
+const ROW_HEIGHT_HEADER = 28
+const ROW_HEIGHT_LINE = 28
+
+/** A row's own action: a 24px bare button, shown while the row is under the
+ *  pointer or focused (Nova › Dense lists). */
+const ROW_ACTION =
+  'w-6 h-6 inline-flex items-center justify-center rounded-md border border-transparent text-fg-secondary hover:bg-toolbar-hover hover:border-line-subtle hover:text-fg'
 
 // ─── Highlight match text within a line ──────────────────────────────────────
 function HighlightedLine({
@@ -56,20 +64,22 @@ function HighlightedLine({
   const displayBefore = trimmed ? before.slice(-60) : before
   const displayAfter = trimmed ? after.slice(0, 60) : after
 
+  // The line in the editor font (design/STYLEGUIDE.md › Differs), the match
+  // marked in find-match.
   return (
-    <span className="text-foreground whitespace-pre truncate text-base">
-      {trimmed && before.length > 60 && <span className="text-muted-foreground">…</span>}
+    <span className="min-w-0 truncate whitespace-pre font-mono text-[11px] text-fg-secondary">
+      {trimmed && before.length > 60 && <span className="text-fg-tertiary">…</span>}
       {displayBefore}
-      <span className="bg-yellow-500/30 rounded-sm text-foreground">{match}</span>
+      <span className="bg-find-match text-fg">{match}</span>
       {displayAfter}
-      {trimmed && after.length > 60 && <span className="text-muted-foreground">…</span>}
+      {trimmed && after.length > 60 && <span className="text-fg-tertiary">…</span>}
     </span>
   )
 }
 
 // ─── Main panel ───────────────────────────────────────────────────────────────
 export function FindResultsPanel() {
-  const { findResults, findResultsNonce, isSearching, searchProgress, removeFindResultFile } = useSearchStore()
+  const { findResults, findResultsNonce, isSearching, removeFindResultFile } = useSearchStore()
   const { buffers, setActive } = useEditorStore()
   const { openFiles } = useFileOps()
 
@@ -129,13 +139,13 @@ export function FindResultsPanel() {
     return m
   }, [rows])
 
-  /** Visible result-line keys in display order (collapsed files excluded) — drives shift-range. */
+  /** Visible result-line keys in display order (collapsed files excluded): drives shift-range. */
   const visibleResultKeys = useMemo<RowKey[]>(
     () => rows.flatMap((r) => (r.kind === 'result-line' ? [r.key] : [])),
     [rows]
   )
 
-  /** Every result-line key in file+line order, regardless of collapse — drives Copy All / Select All / output order. */
+  /** Every result-line key in file+line order, regardless of collapse: drives Copy all / Select all / output order. */
   const allKeys = useMemo<RowKey[]>(
     () =>
       findResults
@@ -358,46 +368,24 @@ export function FindResultsPanel() {
     [selected, copySelected, selectAll, allKeys, rows, focusKey, rowIndexByKey, focusRowAt, anchorKey, visibleResultKeys, collapsed, toggleCollapse, openFile, handleNavigate]
   )
 
-  return (
-    <div className="flex flex-col bg-background h-full overflow-hidden">
-      <div className="flex items-center px-2.5 py-[3px] bg-background border-b border-border shrink-0 min-h-[24px]">
-        <div className="flex items-center gap-2 overflow-hidden">
-          {findResults && (
-            <span className="text-base text-muted-foreground whitespace-nowrap truncate">
-              &ldquo;{findResults.query}&rdquo; — {findResults.totalHits} hit{findResults.totalHits !== 1 ? 's' : ''} in{' '}
-              {findResults.files.length} file{findResults.files.length !== 1 ? 's' : ''} · {findResults.scope}
-              {findResults.searchDurationMs != null && !isSearching && (
-                <>
-                  {' '}
-                  <span className="text-muted-foreground opacity-90">
-                    · {findResults.searchEngineLabel ?? 'Search'}{' '}
-                    {findResults.searchDurationMs >= 1000
-                      ? `${(findResults.searchDurationMs / 1000).toFixed(2)}s`
-                      : `${findResults.searchDurationMs}ms`}
-                  </span>
-                </>
-              )}
-            </span>
-          )}
-          {isSearching && searchProgress && (
-            <span className="text-base text-primary whitespace-nowrap shrink-0">
-              {searchProgress.scanned > 0
-                ? `Scanning ${searchProgress.scanned} files…`
-                : 'Collecting files…'}
-            </span>
-          )}
-        </div>
-      </div>
+  const copyKey = formatBinding('Mod+C')
+  const selectAllKey = formatBinding('Mod+A')
 
+  // Rows per design/STYLEGUIDE.md › Bottom panel and Nova › Dense lists: the
+  // file as a 28px group row at the Item rank, each match a 28px row with
+  // the line in the editor font. hover-overlay under the pointer; the
+  // selected match (and a file row with keyboard focus) the selection ring.
+  return (
+    <div className="flex flex-col h-full overflow-hidden">
       <div
         data-testid="find-results-list"
-        className="flex-1 overflow-y-auto overflow-x-hidden text-base font-mono editor-scrollbar focus:outline-none"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 outline-none focus-visible:outline-none"
         ref={parentRef}
         tabIndex={0}
         onKeyDown={handleKeyDown}
       >
         {!findResults || findResults.files.length === 0 ? (
-          <div className="p-4 text-muted-foreground font-sans text-base">{isSearching ? 'Searching…' : 'No results.'}</div>
+          isSearching ? <Wait label="Searching…" /> : <EmptyState icon={SearchX} label="No matches" />
         ) : (
           <ContextMenu>
             <ContextMenuTrigger asChild>
@@ -416,8 +404,8 @@ export function FindResultsPanel() {
                         data-file-index={row.fileIndex}
                         style={{ position: 'absolute', top: vItem.start, left: 0, right: 0, height: ROW_HEIGHT_HEADER }}
                         className={cn(
-                          'group flex items-center gap-1.5 px-2.5 bg-explorer cursor-pointer sticky top-0 z-[1] hover:bg-explorer-hover select-none',
-                          isFocused && 'ring-1 ring-inset ring-primary/60'
+                          'group hover-overlay flex items-center gap-1.5 px-2.5 rounded-md text-fg',
+                          isFocused && 'selection-ring'
                         )}
                         onClick={() => {
                           toggleCollapse(key)
@@ -425,36 +413,41 @@ export function FindResultsPanel() {
                           parentRef.current?.focus({ preventScroll: true })
                         }}
                         onContextMenu={() => setCtxTarget({ kind: 'header', fileIndex: row.fileIndex })}
-                        title={row.file.filePath ?? row.file.title}
+                        aria-expanded={!isCollapsed}
                       >
-                        <span className="text-base text-muted-foreground w-3 shrink-0">{isCollapsed ? '▶' : '▼'}</span>
-                        <span className="text-primary font-semibold text-base truncate flex-1">{row.file.filePath ?? row.file.title}</span>
-                        <span className={cn('text-muted-foreground text-base shrink-0 group-hover:hidden', isFocused && 'hidden')}>
-                          ({row.hitCount} hit{row.hitCount !== 1 ? 's' : ''})
+                        <Icon icon={isCollapsed ? ChevronRight : ChevronDown} size={14} className="text-fg-secondary" />
+                        <span className="flex-1 truncate text-[11px] font-semibold">{row.file.filePath ?? row.file.title}</span>
+                        <span className={cn('shrink-0 text-[10px] font-medium text-fg-secondary tabular-nums group-hover:hidden', isFocused && 'hidden')}>
+                          {row.hitCount.toLocaleString('en-US')}
                         </span>
-                        {/* VSCode-style inline actions — replace the hit badge on hover/focus */}
-                        <div className={cn('items-center gap-0.5 shrink-0', isFocused ? 'flex' : 'hidden group-hover:flex')}>
+                        {/* The row's own actions replace the count while the
+                            row is under the pointer or focused. */}
+                        <div className={cn('items-center gap-1 shrink-0', isFocused ? 'flex' : 'hidden group-hover:flex')}>
                           <button
+                            type="button"
                             data-testid="find-result-open"
-                            title="Open file"
-                            className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-secondary"
+                            data-tip="Open"
+                            aria-label="Open file"
+                            className={ROW_ACTION}
                             onClick={(e) => {
                               e.stopPropagation()
                               openFile(row.file)
                             }}
                           >
-                            <ArrowUpRight size={16} />
+                            <Icon icon={ArrowUpRight} size={16} />
                           </button>
                           <button
+                            type="button"
                             data-testid="find-result-dismiss"
-                            title="Dismiss"
-                            className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-secondary"
+                            data-tip="Dismiss"
+                            aria-label="Dismiss file from results"
+                            className={ROW_ACTION}
                             onClick={(e) => {
                               e.stopPropagation()
                               dismissFile(row.fileIndex)
                             }}
                           >
-                            <X size={16} />
+                            <Icon icon={X} size={16} />
                           </button>
                         </div>
                       </div>
@@ -463,7 +456,6 @@ export function FindResultsPanel() {
 
                   // result-line
                   const isSel = selected.has(row.key)
-                  const isFocused = focusKey === row.key
                   return (
                     <div
                       key={vItem.key}
@@ -471,18 +463,17 @@ export function FindResultsPanel() {
                       data-key={row.key}
                       style={{ position: 'absolute', top: vItem.start, left: 0, right: 0, height: ROW_HEIGHT_LINE }}
                       className={cn(
-                        'flex items-baseline px-2.5 pl-[26px] cursor-pointer border-b border-transparent select-none',
-                        isSel ? 'bg-primary/20' : 'hover:bg-explorer-hover',
-                        isFocused && 'ring-1 ring-inset ring-primary/60'
+                        'hover-overlay flex items-center gap-2 pl-[30px] pr-2.5 rounded-md',
+                        isSel && 'selection-ring'
                       )}
                       onClick={(e) => handleRowClick(e, row)}
                       onMouseDown={(e) => {
                         if (e.shiftKey) e.preventDefault()
                       }}
                       onContextMenu={() => setCtxTarget({ kind: 'line', key: row.key })}
-                      title={`${row.file.filePath ?? row.file.title}:${row.result.lineNumber}:${row.result.column}`}
+                      aria-selected={isSel}
                     >
-                      <span className="text-muted-foreground min-w-[48px] text-right mr-2 shrink-0 text-base pt-px">{row.result.lineNumber}</span>
+                      <span className="shrink-0 min-w-8 text-right text-[10px] font-medium text-fg-tertiary tabular-nums">{row.result.lineNumber}</span>
                       <HighlightedLine
                         lineText={row.result.lineText}
                         column={row.result.column}
@@ -493,7 +484,7 @@ export function FindResultsPanel() {
                 })}
               </div>
             </ContextMenuTrigger>
-            <ContextMenuContent className="w-56">
+            <ContextMenuContent>
               {(() => {
                 const ctxFile =
                   ctxTarget == null
@@ -504,36 +495,37 @@ export function FindResultsPanel() {
                 return (
                   <>
                     {ctxTarget?.kind === 'line' && !selected.has(ctxTarget.key) ? (
-                      <ContextMenuItem onSelect={() => copyKeys([ctxTarget.key])}>
+                      <ContextMenuItem icon={Copy} onSelect={() => copyKeys([ctxTarget.key])}>
                         Copy
-                        <ContextMenuShortcut>{shortcutMod()}+C</ContextMenuShortcut>
+                        <ContextMenuShortcut>{copyKey}</ContextMenuShortcut>
                       </ContextMenuItem>
                     ) : (
-                      <ContextMenuItem disabled={selected.size === 0} onSelect={copySelected}>
-                        Copy Selected{selected.size > 0 ? ` (${selected.size})` : ''}
-                        <ContextMenuShortcut>{shortcutMod()}+C</ContextMenuShortcut>
+                      <ContextMenuItem icon={Copy} disabled={selected.size === 0} onSelect={copySelected}>
+                        Copy selected{selected.size > 0 ? ` (${selected.size})` : ''}
+                        <ContextMenuShortcut>{copyKey}</ContextMenuShortcut>
                       </ContextMenuItem>
                     )}
-                    <ContextMenuItem disabled={allKeys.length === 0} onSelect={copyAll}>
-                      Copy All
+                    <ContextMenuItem icon={Files} disabled={allKeys.length === 0} onSelect={copyAll}>
+                      Copy all
                     </ContextMenuItem>
                     <ContextMenuItem
+                      icon={Link}
                       disabled={!ctxFile?.filePath}
                       onSelect={() => ctxFile?.filePath && copy(ctxFile.filePath, 'Path')}
                     >
-                      Copy Path
+                      Copy path
                     </ContextMenuItem>
                     {ctxTarget?.kind === 'header' && ctxFile && (
                       <>
                         <ContextMenuSeparator />
-                        <ContextMenuItem onSelect={() => openFile(ctxFile)}>Open File</ContextMenuItem>
-                        <ContextMenuItem onSelect={() => dismissFile(ctxTarget.fileIndex)}>Dismiss</ContextMenuItem>
+                        <ContextMenuItem icon={ArrowUpRight} onSelect={() => openFile(ctxFile)}>Open file</ContextMenuItem>
+                        <ContextMenuItem icon={X} onSelect={() => dismissFile(ctxTarget.fileIndex)}>Dismiss</ContextMenuItem>
                       </>
                     )}
                     <ContextMenuSeparator />
-                    <ContextMenuItem disabled={allKeys.length === 0} onSelect={selectAll}>
-                      Select All
-                      <ContextMenuShortcut>{shortcutMod()}+A</ContextMenuShortcut>
+                    <ContextMenuItem icon={ListChecks} disabled={allKeys.length === 0} onSelect={selectAll}>
+                      Select all
+                      <ContextMenuShortcut>{selectAllKey}</ContextMenuShortcut>
                     </ContextMenuItem>
                   </>
                 )

@@ -1,15 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react'
 import * as monaco from 'monaco-editor'
-import { Check, ExternalLink, X } from 'lucide-react'
+import { Check, ExternalLink, Maximize2, Minimize2, X } from 'lucide-react'
 import { useAiStore } from '../../store/aiStore'
+import { useConfigStore } from '../../store/configStore'
+import { bindingDisplay } from '../../utils/shortcutCatalog'
 import { cn } from '../../lib/utils'
+import { Icon } from '../nova/Icon'
+import { ACCENT_BUTTON, BARE_ICON_BUTTON, BUTTON, DANGER_BUTTON } from '../nova/button-classes'
 
 /**
- * Review gate for a proposed document rewrite.
+ * Review gate for a proposed document rewrite (design/STYLEGUIDE.md › Side
+ * panels: the diff card follows Compare's diff roles).
  *
  * Nothing the model produces reaches the buffer without passing through here.
  * A hallucinated rewrite of a 50k-line file is technically undoable, but seeing
- * it land first is a bad experience — so the diff comes first, always.
+ * it land first is a bad experience, so the diff comes first, always.
  */
 
 /** Cheap line-level tally for the header, so users can gauge scale before reading. */
@@ -38,6 +43,7 @@ export function AiDiffCard({ editId }: { editId: string }): React.ReactElement |
   const hostRef = useRef<HTMLDivElement | null>(null)
   const diffRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null)
   const [expanded, setExpanded] = useState(false)
+  const undoKey = bindingDisplay('edit.undo', useConfigStore((s) => s.shortcuts))
 
   useEffect(() => {
     if (!hostRef.current || !edit) return
@@ -80,21 +86,26 @@ export function AiDiffCard({ editId }: { editId: string }): React.ReactElement |
   const { added, removed } = countChanges(edit.oldText, edit.newText)
 
   return (
+    // A card on the content layer (Nova › Cards): toolbar fill, an inset line
+    // ring; the counts and the diff use the diff roles.
     <div
-      className="ml-6 mt-1 overflow-hidden rounded border border-border bg-secondary/30"
+      className="overflow-hidden rounded-lg bg-toolbar ring-1 ring-inset ring-line"
       data-testid="ai-diff-card"
     >
-      <div className="flex items-center gap-2 border-b border-border px-2 py-1.5">
-        <span className="text-xs font-medium text-foreground">Proposed change</span>
-        <span className="font-mono text-xs text-muted-foreground">
-          <span className="text-green-500">+{added}</span>{' '}
-          <span className="text-red-500">−{removed}</span>
+      <div className="h-11 pl-3 pr-1.5 flex items-center gap-2 border-b border-line">
+        <span className="text-[11px] font-semibold text-fg">Proposed change</span>
+        <span className="text-[10px] font-medium tabular-nums">
+          <span className="text-diff-add-text">+{added}</span>{' '}
+          <span className="text-diff-del-text">−{removed}</span>
         </span>
         <button
-          className="ml-auto cursor-pointer border-none bg-transparent text-xs text-muted-foreground hover:text-foreground"
+          type="button"
+          className={`${BARE_ICON_BUTTON} ml-auto`}
           onClick={() => setExpanded((v) => !v)}
+          data-tip={expanded ? 'Shrink' : 'Expand'}
+          aria-label={expanded ? 'Shrink diff' : 'Expand diff'}
         >
-          {expanded ? 'Shrink' : 'Expand'}
+          <Icon icon={expanded ? Minimize2 : Maximize2} size={16} />
         </button>
       </div>
 
@@ -104,38 +115,22 @@ export function AiDiffCard({ editId }: { editId: string }): React.ReactElement |
         data-testid="ai-diff-editor"
       />
 
-      <div className="flex items-center gap-1.5 border-t border-border px-2 py-1.5">
-        <button
-          className={cn(
-            'flex cursor-pointer items-center gap-1 rounded border-none bg-primary px-2 py-1',
-            'text-xs font-medium text-primary-foreground hover:opacity-90'
-          )}
-          onClick={() => applyEdit(editId)}
-          data-testid="ai-apply"
-        >
-          <Check size={12} /> Apply
+      <div className="p-2.5 flex flex-wrap items-center gap-3 border-t border-line">
+        <button type="button" className={ACCENT_BUTTON} onClick={() => applyEdit(editId)} data-testid="ai-apply">
+          <Icon icon={Check} size={16} /> Apply
+        </button>
+        <button type="button" className={DANGER_BUTTON} onClick={() => discardEdit(editId)} data-testid="ai-discard">
+          <Icon icon={X} size={16} /> Discard
         </button>
         <button
-          className={cn(
-            'flex cursor-pointer items-center gap-1 rounded border border-border bg-transparent',
-            'px-2 py-1 text-xs text-foreground hover:bg-secondary'
-          )}
-          onClick={() => discardEdit(editId)}
-          data-testid="ai-discard"
-        >
-          <X size={12} /> Discard
-        </button>
-        <button
-          className={cn(
-            'flex cursor-pointer items-center gap-1 rounded border border-border bg-transparent',
-            'px-2 py-1 text-xs text-foreground hover:bg-secondary'
-          )}
+          type="button"
+          className={BUTTON}
           onClick={() => openEditInNewTab(editId)}
-          title="Put the result in a new untitled tab and leave this file alone"
+          aria-label="Open the result in a new tab and leave this file alone"
         >
-          <ExternalLink size={12} /> New tab
+          <Icon icon={ExternalLink} size={16} /> Open in new tab
         </button>
-        <span className="ml-auto text-xs text-muted-foreground">Apply is one Ctrl+Z</span>
+        {undoKey && <span className="ml-auto text-[10px] font-medium text-fg-tertiary">{undoKey} undoes Apply</span>}
       </div>
     </div>
   )

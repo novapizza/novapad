@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react'
-import { FilePlus, FolderOpen, Search, Settings as SettingsIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { File as FileIcon, FilePlus, FileText, FolderOpen, Settings } from 'lucide-react'
 import { useConfigStore } from '../../store/configStore'
-import { useEditorStore } from '../../store/editorStore'
 import { useUIStore } from '../../store/uiStore'
-import { shortcutMod } from '../../utils/platform'
-import { RELEASE_NOTES } from '../WhatsNewTab/releaseNotes'
-import logoUrl from '../../assets/logo-animated.svg'
+import { runCommand } from '../../commands/registry'
+import { Icon } from '../nova/Icon'
+import { ACCENT_BUTTON, BUTTON } from '../nova/button-classes'
+import logoUrl from '../../assets/logo-mark.svg'
 
 interface WelcomeScreenProps {
   onNewFile: () => void
@@ -13,33 +13,14 @@ interface WelcomeScreenProps {
   onOpenRecent: (paths: string[]) => void
 }
 
-/** Small mono, uppercase section label (Nova Suite "eyebrow"). */
-function Eyebrow({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return (
-    <span className={`font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground/70 ${className}`}>
-      {children}
-    </span>
-  )
-}
-
-function Kbd({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="font-mono text-[11px] px-1.5 py-px rounded-[5px] border border-input text-muted-foreground/80 tabular-nums">
-      {children}
-    </span>
-  )
-}
-
-const rowClass =
-  'flex items-center gap-3 w-full h-9 px-3.5 rounded-lg text-[13.5px] text-foreground bg-transparent border-none cursor-pointer hover:bg-secondary transition-colors text-left'
-
+/**
+ * No tab open (design/STYLEGUIDE.md › Welcome): an empty state centred on
+ * the content layer, the ways in as one row of buttons, recent files below as
+ * Nova list rows. Copied from NovaGitX's pages/Welcome.tsx.
+ */
 export function WelcomeScreen({ onNewFile, onOpenFile, onOpenRecent }: WelcomeScreenProps) {
-  const mod = shortcutMod()
-  const key = (k: string) => (mod === '⌘' ? `⌘${k}` : `Ctrl+${k}`)
   const { maxRecentFiles } = useConfigStore()
   const [recents, setRecents] = useState<string[]>([])
-  const [version, setVersion] = useState<string>('')
-  const latest = RELEASE_NOTES[0]
 
   useEffect(() => {
     window.api.file.getRecents().then((files: string[]) => {
@@ -47,76 +28,62 @@ export function WelcomeScreen({ onNewFile, onOpenFile, onOpenRecent }: WelcomeSc
     })
   }, [maxRecentFiles])
 
-  useEffect(() => {
-    window.api.app.getVersion().then(setVersion).catch(() => setVersion(window.api.appVersion))
-  }, [])
-
-  const startActions = [
-    { icon: <FilePlus size={17} />, label: 'New File', keys: key('N'), action: onNewFile },
-    { icon: <FolderOpen size={17} />, label: 'Open File…', keys: key('O'), action: onOpenFile },
-    { icon: <Search size={17} />, label: 'Go to File…', keys: key('E'), action: () => useUIStore.getState().setCommandPalette('files') },
-    { icon: <SettingsIcon size={17} />, label: 'Settings', keys: key(','), action: () => useEditorStore.getState().openVirtualTab('settings') }
-  ]
-
   return (
-    <div className="flex items-center justify-center w-full h-full bg-background p-10 overflow-auto">
-      <div className="w-full max-w-[760px] grid grid-cols-1 md:grid-cols-2 gap-12">
-        <div className="flex flex-col gap-6">
-          <div className="flex items-center gap-4">
-            <img src={logoUrl} alt="NovaPad" className="w-[72px] h-[72px] shrink-0" draggable={false} />
-            <div className="flex flex-col gap-1">
-              <span className="text-[34px] leading-[1.1] font-semibold tracking-[-0.03em] text-foreground">NovaPad</span>
-              <span className="text-[13px] text-muted-foreground">
-                The editor.{version ? ` Version ${version}` : ''}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <Eyebrow className="px-3.5 pb-1.5">Start</Eyebrow>
-            {startActions.map((a) => (
-              <button key={a.label} type="button" className={rowClass} onClick={a.action}>
-                <span className="text-primary shrink-0">{a.icon}</span>
-                <span className="flex-1">{a.label}</span>
-                <Kbd>{a.keys}</Kbd>
+    <div className="w-full h-full overflow-y-auto bg-content" data-testid="welcome-screen">
+      <div className="min-h-full flex items-center justify-center px-6 py-10">
+        <div className="w-full max-w-[520px] flex flex-col items-center gap-10">
+          <div className="flex flex-col items-center gap-3">
+            <img src={logoUrl} alt="" className="w-12 h-12" draggable={false} />
+            <h1 className="text-sm font-semibold text-fg">NovaPad</h1>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button type="button" onClick={onNewFile} className={ACCENT_BUTTON}>
+                <Icon icon={FilePlus} size={16} />
+                New file
               </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-6 md:pt-1.5">
-          {recents.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <Eyebrow className="px-3.5 pb-1.5">Recent</Eyebrow>
-              {recents.map((fp) => {
-                const parts = fp.replace(/\\/g, '/').split('/')
-                const name = parts[parts.length - 1]
-                const dir = parts.slice(0, -1).join('/')
-                return (
-                  <button
-                    key={fp}
-                    type="button"
-                    className="flex flex-col items-start justify-center gap-0.5 w-full h-11 px-3.5 rounded-lg bg-transparent border-none cursor-pointer hover:bg-secondary transition-colors text-left"
-                    onClick={() => onOpenRecent([fp])}
-                    title={fp}
-                  >
-                    <span className="text-[13.5px] text-foreground truncate max-w-full">{name}</span>
-                    {dir && <span className="font-mono text-[11.5px] text-muted-foreground/70 truncate max-w-full">{dir}</span>}
-                  </button>
-                )
-              })}
+              <button type="button" onClick={onOpenFile} className={BUTTON}>
+                <Icon icon={FileIcon} size={16} />
+                Open file…
+              </button>
+              <button type="button" onClick={() => runCommand('file.openFolder')} className={BUTTON}>
+                <Icon icon={FolderOpen} size={16} />
+                Open folder…
+              </button>
+              <button type="button" onClick={() => useUIStore.getState().openSettings()} className={BUTTON}>
+                <Icon icon={Settings} size={16} />
+                Settings
+              </button>
             </div>
-          )}
+          </div>
 
-          {latest && (
-            <button
-              type="button"
-              onClick={() => useEditorStore.getState().openVirtualTab('whatsNew')}
-              className="flex flex-col gap-1.5 px-[18px] py-4 rounded-[14px] border border-border bg-card text-left cursor-pointer hover:bg-secondary transition-colors"
-            >
-              <Eyebrow className="!text-primary">New in {latest.version}</Eyebrow>
-              <span className="text-[13.5px] leading-[1.55] text-foreground">{latest.summary}</span>
-            </button>
+          {recents.length > 0 && (
+            <div className="w-full">
+              <p className="mb-1.5 px-1 text-xs font-medium text-fg-secondary">Recent files</p>
+              <div className="flex flex-col gap-2">
+                {recents.map((fp) => {
+                  const parts = fp.replace(/\\/g, '/').split('/')
+                  const name = parts[parts.length - 1]
+                  const dir = parts.slice(0, -1).join('/')
+                  return (
+                    <button
+                      key={fp}
+                      type="button"
+                      onClick={() => onOpenRecent([fp])}
+                      className="hover-overlay h-[52px] px-2.5 flex items-center gap-3 rounded-lg bg-toolbar ring-1 ring-inset ring-line text-left"
+                      aria-label={`Open ${fp}`}
+                    >
+                      {/* Nova › Thumbnail tile: 36px, content well, a line ring. */}
+                      <span className="w-9 h-9 shrink-0 flex items-center justify-center rounded-md bg-content ring-1 ring-inset ring-line text-fg-tertiary">
+                        <Icon icon={FileText} size={16} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[11px] font-semibold text-fg truncate">{name}</span>
+                        {dir && <span className="block mt-1 text-[10px] font-medium text-fg-secondary truncate">{dir}</span>}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
           )}
         </div>
       </div>

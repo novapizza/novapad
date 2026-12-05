@@ -96,7 +96,7 @@ export function runCommand(id: string): void {
 
 function reportFailure(cmd: CommandDef, err: unknown): void {
   console.error(`[commands] ${cmd.id} failed`, err)
-  useUIStore.getState().addToast(`"${cmd.label}" failed to run.`, 'error')
+  useUIStore.getState().addToast(`Couldn't run ${cmd.label}`, 'error')
 }
 
 /** Newest first, at most MRU_SIZE. */

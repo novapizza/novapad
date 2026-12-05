@@ -1,7 +1,7 @@
 import { TOOLS } from '../components/Tools/tools'
-import { THEMES, applyTheme } from '../utils/themes'
+import { EDITOR_PRESETS } from '../utils/themes'
+import { applyEditorColours } from '../lib/themePicks'
 import { useUIStore } from '../store/uiStore'
-import { useEditorStore } from '../store/editorStore'
 import { useConfigStore } from '../store/configStore'
 import { usePluginStore } from '../store/pluginStore'
 import { slugify } from './definitions'
@@ -9,23 +9,30 @@ import type { CommandDef } from './types'
 
 /**
  * Commands generated at call time from metadata that already exists elsewhere:
- * the tool catalog, the theme catalog, the Settings categories, and whatever
- * menu items plugins have contributed.
+ * the tool catalog, the editor-colour presets, the Settings sections, and
+ * whatever menu items plugins have contributed.
  *
  * None of these carry a `defaultKey` (BR-009), so they never reach
  * `SHORTCUT_CATALOG` and never appear in the Shortcuts editor. Adding a tool or
  * a theme therefore needs no edit here.
  */
 
-const SETTINGS_CATEGORIES: Array<{ id: string; label: string }> = [
-  { id: 'general', label: 'General' },
-  { id: 'editor', label: 'Editor' },
-  { id: 'appearance', label: 'Appearance' },
-  { id: 'newDoc', label: 'New Document' },
-  { id: 'backup', label: 'Backup / AutoSave' },
-  { id: 'completion', label: 'Auto-Completion' },
-  { id: 'shortcuts', label: 'Keyboard Shortcuts' },
-  { id: 'ai', label: 'AI Assistant' }
+/** Settings sections (components/SettingsTab/SettingsTab.tsx). The ids
+ *  `newDoc` and `shortcuts` predate the page; they stay so a saved command
+ *  history still resolves. */
+const SETTINGS_CATEGORIES: Array<{ id: string; section: string; label: string }> = [
+  { id: 'general', section: 'general', label: 'General' },
+  { id: 'editor', section: 'editor', label: 'Editor' },
+  { id: 'appearance', section: 'appearance', label: 'Appearance' },
+  { id: 'editor-colours', section: 'editor-colours', label: 'Editor colours' },
+  { id: 'newDoc', section: 'new-files', label: 'New files' },
+  { id: 'backup', section: 'backup', label: 'Backup and autosave' },
+  { id: 'completion', section: 'completion', label: 'Auto-completion' },
+  { id: 'shortcuts', section: 'keyboard', label: 'Keyboard' },
+  { id: 'ai', section: 'ai', label: 'AI assistant' },
+  { id: 'plugins', section: 'plugins', label: 'Plugins' },
+  { id: 'release-notes', section: 'release-notes', label: 'Release notes' },
+  { id: 'about', section: 'about', label: 'About' }
 ]
 
 function toolCommands(): CommandDef[] {
@@ -38,30 +45,35 @@ function toolCommands(): CommandDef[] {
   }))
 }
 
+/** One command per editor-colour preset: switches to its mode and picks
+ *  it (Settings › Editor colours). Light and dark alone are View › Toggle
+ *  Theme. The ids keep the old theme ids where they existed. */
 function themeCommands(): CommandDef[] {
-  return THEMES.map((t) => ({
-    id: `theme.set.${t.id}`,
-    label: `Color Theme → ${t.name}`,
-    section: 'Preferences' as const,
-    keywords: `theme appearance colors ${t.sub} ${t.base}`,
-    run: () => {
-      useConfigStore.getState().setProp('theme', t.id)
-      useUIStore.getState().setTheme(t.id)
-      applyTheme(t.id)
-    }
-  }))
+  return (['dark', 'light'] as const).flatMap((mode) =>
+    EDITOR_PRESETS[mode].map((p) => ({
+      id: p.id === 'novapad' ? `theme.set.${mode}` : `theme.set.${p.id}`,
+      label: p.id === 'novapad' ? `Editor colours › NovaPad (${mode === 'dark' ? 'dark' : 'light'})` : `Editor colours › ${p.name}`,
+      section: 'Preferences' as const,
+      keywords: `theme appearance colors colours syntax ${mode} ${p.name}`,
+      run: () => {
+        const cfg = useConfigStore.getState()
+        const next = { ...cfg.editorColours, [mode]: { ...cfg.editorColours[mode], preset: p.id } }
+        cfg.setProp('editorColours', next)
+        applyEditorColours(next)
+        cfg.setProp('theme', mode)
+        useUIStore.getState().setTheme(mode)
+      }
+    }))
+  )
 }
 
 function settingsCommands(): CommandDef[] {
   return SETTINGS_CATEGORIES.map((c) => ({
     id: `settings.open.${c.id}`,
-    label: `Open Settings → ${c.label}`,
+    label: `Open Settings › ${c.label}`,
     section: 'Preferences' as const,
     keywords: `settings preferences ${c.label}`,
-    run: () => {
-      useUIStore.getState().setPendingSettingsCategory(c.id)
-      useEditorStore.getState().openVirtualTab('settings')
-    }
+    run: () => useUIStore.getState().openSettings(c.section)
   }))
 }
 
@@ -81,7 +93,7 @@ function pluginCommands(): CommandDef[] {
     seen.add(id)
     out.push({
       id,
-      label: `${pluginName} → ${label}`,
+      label: `${pluginName} › ${label}`,
       section: 'Plugins',
       keywords: `plugin ${pluginName}`,
       run: () => window.api.send('plugin:invoke-menu-click', pluginName, label)

@@ -1,6 +1,14 @@
 import React, { useMemo, useState } from 'react'
-import { AlertCircle, Check, ChevronDown, ChevronRight, Copy } from 'lucide-react'
+import { Braces, Check, ChevronDown, ChevronRight, Copy } from 'lucide-react'
 import { highlightJson } from '../../utils/jsonTools'
+import { Icon } from '../nova/Icon'
+import { BUTTON } from '../nova/button-classes'
+import { EmptyState, MessageBox } from '../nova/Feedback'
+
+/** A tab's controls row: a bar under the tools, p-2.5, controls gap-3. */
+export const TAB_BAR = 'p-2.5 shrink-0 flex items-center gap-3 flex-wrap bg-toolbar edge-b'
+/** TAB_BAR with its rows stacked (a field over a row of controls). */
+export const TAB_BAR_STACK = 'p-2.5 shrink-0 flex flex-col gap-3 bg-toolbar edge-b'
 
 export function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
@@ -13,24 +21,21 @@ export function CopyButton({ text }: { text: string }) {
         setTimeout(() => setCopied(false), 1500)
       }}
       disabled={!text}
-      className="flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40 disabled:cursor-not-allowed"
+      className={BUTTON}
     >
-      {copied ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+      {copied ? <Icon icon={Check} size={16} className="text-success-text" /> : <Icon icon={Copy} size={16} />}
       {copied ? 'Copied' : 'Copy'}
     </button>
   )
 }
 
-export function ErrorRow({ msg }: { msg: string }) {
-  return (
-    <div className="mx-3 mt-2 px-3 py-2 bg-destructive/10 border border-destructive/30 rounded text-destructive text-[13px] flex items-start gap-2">
-      <AlertCircle size={12} className="mt-0.5 shrink-0" />
-      <span className="font-medium break-words">{msg}</span>
-    </div>
-  )
+/** An error under a tab's controls: Nova's message box, the raw reason on
+ *  its second line. */
+export function ErrorRow({ title, detail }: { title: string; detail?: string }) {
+  return <MessageBox kind="error" title={title} detail={detail} className="mx-2.5 mt-2.5 shrink-0" />
 }
 
-// Skip syntax highlighting beyond this size — the tokenizer produces ~3× the
+// Skip syntax highlighting beyond this size: the tokenizer produces ~3× the
 // input as HTML, then dangerouslySetInnerHTML has to parse it. For an 18 MB
 // pretty-printed payload that's 50+ MB of HTML, which freezes the renderer.
 // Plain <pre> handles multi-MB text fine, so we fall back to that.
@@ -42,15 +47,15 @@ export function HighlightedJsonOutput({ value }: { value: string }) {
     return highlightJson(value)
   }, [value])
   if (!value) {
-    return <p className="text-muted-foreground text-[13px] italic">{'// Output will appear here…'}</p>
+    return <EmptyState icon={Braces} label="No output yet" className="h-full" />
   }
   if (html === null) {
     return (
       <>
-        <p className="text-[11px] text-muted-foreground italic mb-1">
-          {`Highlighting disabled — payload is ${(value.length / 1024 / 1024).toFixed(1)} MB.`}
+        <p className="mb-2 text-[10px] font-medium text-fg-secondary">
+          {`Shown without colours (${(value.length / 1024 / 1024).toFixed(1)} MB)`}
         </p>
-        <pre className="font-mono text-[13px] whitespace-pre-wrap leading-relaxed text-foreground">
+        <pre className="font-mono text-[13px] whitespace-pre-wrap leading-relaxed text-fg select-text">
           {value}
         </pre>
       </>
@@ -58,7 +63,7 @@ export function HighlightedJsonOutput({ value }: { value: string }) {
   }
   return (
     <pre
-      className="font-mono text-[13px] whitespace-pre-wrap leading-relaxed text-foreground"
+      className="font-mono text-[13px] whitespace-pre-wrap leading-relaxed text-fg select-text"
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )
@@ -68,11 +73,11 @@ export function HighlightedJsonOutput({ value }: { value: string }) {
 // collapsed so a 10k-key payload doesn't try to render 10k DOM rows up front.
 // Ported from exifmaster-pro/components/JsonTools.tsx (TreeNode).
 function primitiveColorClass(value: unknown): string {
-  if (value === null) return 'text-muted-foreground'
-  if (typeof value === 'string') return 'text-emerald-500 dark:text-emerald-400'
-  if (typeof value === 'number') return 'text-orange-500 dark:text-orange-400'
-  if (typeof value === 'boolean') return 'text-purple-500 dark:text-purple-400'
-  return 'text-muted-foreground'
+  if (value === null) return 'text-syn-literal'
+  if (typeof value === 'string') return 'text-syn-string'
+  if (typeof value === 'number') return 'text-syn-number'
+  if (typeof value === 'boolean') return 'text-syn-literal'
+  return 'text-fg-secondary'
 }
 
 // A single navigable search hit. Each match is identified by the entry it
@@ -141,7 +146,7 @@ export function highlightText(text: string, needle: string): React.ReactNode {
     parts.push(
       <mark
         key={key++}
-        className="bg-yellow-300 dark:bg-yellow-500/50 text-foreground rounded px-0.5"
+        className="bg-find-match text-fg rounded-sm"
       >
         {text.slice(idx, idx + needle.length)}
       </mark>
@@ -152,7 +157,7 @@ export function highlightText(text: string, needle: string): React.ReactNode {
 }
 
 // Cap the number of child rows mounted at once. A 50k-item array would
-// otherwise create 50k <div>s on first expand — even as collapsed
+// otherwise create 50k <div>s on first expand: even as collapsed
 // placeholders that locks up the renderer. Users page through with the
 // "Show N more" button below.
 const TREE_PAGE_SIZE = 100
@@ -162,7 +167,7 @@ const TREE_PAGE_SIZE = 100
 // no siblings competing for attention). The root always opens. Once we hit a
 // container with multiple children (e.g. an array of records), every child
 // stays collapsed so we don't render thousands of placeholder rows on first
-// paint — clicking a chevron is required to drill further.
+// paint: clicking a chevron is required to drill further.
 // DOM id for the currently focused search hit. FormatTab uses this id to
 // scrollIntoView after the tree re-renders following a next/prev step. The
 // id is global because at most one match is "active" at a time.
@@ -189,7 +194,7 @@ export function JsonTreeNode({
   depth: number
   autoExpand?: boolean
   // Lower-cased search needle. Used purely for highlighting every needle
-  // occurrence inside the displayed key/value strings — does not affect
+  // occurrence inside the displayed key/value strings: does not affect
   // expand/collapse on its own (force-expand is driven by forceExpandSet,
   // which holds the ancestors of the currently active match).
   search?: string
@@ -197,7 +202,7 @@ export function JsonTreeNode({
   // lie on the path to the active match. Empty/undefined when no match is
   // active.
   forceExpandSet?: Set<object>
-  // The currently focused match — used to tag a single row with the active
+  // The currently focused match: used to tag a single row with the active
   // DOM id and a focus ring so FormatTab can scrollIntoView.
   activeKey?: ActiveMatchKey | null
   // Immediate parent container ref, forwarded by the parent recursion. Used
@@ -225,7 +230,7 @@ export function JsonTreeNode({
 
   const keyText = keyName === undefined ? null : (typeof keyName === 'number' ? String(keyName) : `"${keyName}"`)
   const keyLabel = keyText !== null ? (
-    <span className="text-blue-600 dark:text-blue-400 text-[13px] font-mono mr-1">
+    <span className="text-syn-keyword text-[13px] font-mono mr-1">
       {searchActive && typeof keyName === 'string' ? highlightText(keyText, search) : keyText}:
     </span>
   ) : null
@@ -236,8 +241,8 @@ export function JsonTreeNode({
       <div
         id={isActive ? ACTIVE_MATCH_DOM_ID : undefined}
         className={
-          'flex items-baseline gap-1 py-0.5 pl-1 ' +
-          (isActive ? 'ring-2 ring-primary rounded' : '')
+          'flex items-baseline gap-1 py-0.5 pl-1 rounded-md ' +
+          (isActive ? 'selection-ring' : '')
         }
       >
         {keyLabel}
@@ -252,7 +257,7 @@ export function JsonTreeNode({
   const openBrace = isArr ? '[' : '{'
   const closeBrace = isArr ? ']' : '}'
   const preview = isArr ? `${entries.length} items` : `${entries.length} keys`
-  // Pass autoExpand=true to children only when there's exactly one — that's
+  // Pass autoExpand=true to children only when there's exactly one: that's
   // the spine rule. Branches (multi-key objects, arrays of records) stop.
   const childAutoExpand = entries.length === 1
   // When this container sits on the path to the active match, find which
@@ -289,21 +294,21 @@ export function JsonTreeNode({
         aria-label={effectiveExpanded ? 'Collapse' : 'Expand'}
         id={isActive ? ACTIVE_MATCH_DOM_ID : undefined}
         className={
-          'flex items-center gap-1 py-0.5 px-1 cursor-pointer hover:bg-secondary/50 rounded group w-full text-left ' +
-          (isActive ? 'ring-2 ring-primary' : '')
+          'hover-overlay flex items-center gap-1 py-0.5 px-1 rounded-md group w-full text-left ' +
+          (isActive ? 'selection-ring' : '')
         }
         onClick={() => setExpanded(!effectiveExpanded)}
       >
-        <span className="text-foreground/70 group-hover:text-primary transition-colors shrink-0">
-          {effectiveExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        <span className="text-fg-tertiary group-hover:text-fg shrink-0">
+          <Icon icon={effectiveExpanded ? ChevronDown : ChevronRight} size={14} />
         </span>
         {keyLabel}
-        <span className="text-foreground text-[13px] font-mono">{openBrace}</span>
-        {!effectiveExpanded && <span className="text-muted-foreground text-[13px] ml-1 italic">{preview}</span>}
-        {!effectiveExpanded && <span className="text-foreground text-[13px] font-mono">{closeBrace}</span>}
+        <span className="text-syn-punctuation text-[13px] font-mono">{openBrace}</span>
+        {!effectiveExpanded && <span className="text-fg-tertiary text-[11px] font-medium mx-1">{preview}</span>}
+        {!effectiveExpanded && <span className="text-syn-punctuation text-[13px] font-mono">{closeBrace}</span>}
       </button>
       {effectiveExpanded && (
-        <div className="ml-3 border-l border-border/60 pl-2">
+        <div className="ml-3 border-l border-line-subtle pl-2">
           {visibleEntries.map(([k, v]) => (
             <JsonTreeNode
               key={k}
@@ -324,12 +329,12 @@ export function JsonTreeNode({
                 e.stopPropagation()
                 setVisibleCount((c) => c + TREE_PAGE_SIZE)
               }}
-              className="text-[12px] text-primary hover:underline italic py-0.5 pl-1 cursor-pointer"
+              className="h-7 px-1 text-xs font-medium text-fg-secondary hover:text-fg"
             >
               {`Show ${Math.min(remaining, TREE_PAGE_SIZE)} more (${remaining.toLocaleString()} hidden)`}
             </button>
           )}
-          <div className="text-foreground text-[13px] font-mono py-0.5 pl-1">{closeBrace}</div>
+          <div className="text-syn-punctuation text-[13px] font-mono py-0.5 pl-1">{closeBrace}</div>
         </div>
       )}
     </div>

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { X } from 'lucide-react'
 import TableLens, { type TableWriter } from './TableLens'
 import { useUIStore } from '../../store/uiStore'
 import { isWindows } from '../../utils/platform'
+import { PanelHeader } from '../nova/PanelHeader'
 
 interface CsvViewerOverlayProps {
   csvText: string
@@ -18,7 +18,7 @@ export function CsvViewerOverlay({ csvText, fileName }: CsvViewerOverlayProps): 
   const close = useCallback(async (): Promise<void> => {
     if (
       unsavedRef.current &&
-      !(await window.api.dialog.confirm('Close the table without saving?', 'Your table edits will be lost.', 'Close without saving'))
+      !(await window.api.dialog.confirm('Close the table without saving?', 'Your edits to the table will be lost.', 'Close without saving'))
     ) return
     closeCsvViewer()
   }, [closeCsvViewer])
@@ -41,27 +41,21 @@ export function CsvViewerOverlay({ csvText, fileName }: CsvViewerOverlayProps): 
     if (res.canceled || !res.filePath) return
     const { text, markSaved } = await table.serialize(isWindows() ? '\r\n' : '\n')
     const result = await window.api.file.write(res.filePath, text, 'UTF-8', isWindows() ? 'CRLF' : 'LF')
+    const name = res.filePath.split(/[\\/]/).pop()
     if (result.error) {
-      addToast(`Save failed: ${result.error}`, 'error')
+      addToast(`Couldn't save ${name}`, 'error', { detail: result.error })
       return
     }
     markSaved()
-    addToast(`Saved ${res.filePath.split(/[\\/]/).pop()}`, 'info')
+    addToast(`Saved ${name}`, 'success')
   }
 
+  // A page under the top bar and above the bottom bar, like the full-screen
+  // preview (design/STYLEGUIDE.md › Previews); an in-page layer, under 50.
   return (
-    <div className="absolute inset-0 bg-background z-20 flex flex-col">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-border shrink-0">
-        <span className="text-sm font-medium text-foreground">{fileName || 'Table Lens'}</span>
-        <button
-          onClick={() => void close()}
-          className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
-          title="Close (Esc)"
-        >
-          <X size={16} />
-        </button>
-      </div>
-      <div className="flex-1 overflow-hidden">
+    <div className="fixed inset-x-0 top-[53px] bottom-[15px] z-40 flex flex-col bg-content">
+      <PanelHeader title={fileName || 'Table'} onClose={() => void close()} closeLabel="Close table" />
+      <div className="flex-1 min-h-0 overflow-hidden">
         <TableLens
           initialCsvText={csvText}
           initialFileName={fileName}

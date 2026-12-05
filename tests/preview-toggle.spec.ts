@@ -9,6 +9,8 @@ test.use({ app: { seedBuffer: false } })
 
 test('preview toggle buttons: side pane, inline, hidden for plaintext', async ({ electronApp, page }) => {
   const actions = page.getByTestId('preview-actions')
+  // The preview's header names the kind ("Markdown") and carries the Side | Inline | Full screen layout control.
+  const mdHeader = page.getByRole('heading', { name: 'Markdown', exact: true })
 
   await sendIPC(electronApp, 'deeplink:new', { title: 'notes.md', content: '# Heading\n\nsome text\n', language: 'markdown' })
   await expect(actions).toBeVisible()
@@ -16,19 +18,21 @@ test('preview toggle buttons: side pane, inline, hidden for plaintext', async ({
   await test.step('side toggle opens and closes the preview pane', async () => {
     const sideBtn = page.getByTestId('preview-toggle-side')
     await sideBtn.click()
-    await expect(page.getByText('Markdown Preview')).toBeVisible()
+    await expect(mdHeader).toBeVisible()
     await expect(sideBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: 'Side', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await sideBtn.click()
-    await expect(page.getByText('Markdown Preview')).toHaveCount(0)
+    await expect(mdHeader).toHaveCount(0)
   })
 
   await test.step('inline toggle replaces the editor in the current tab, keeping the tab bar', async () => {
     const inlineBtn = page.getByTestId('preview-toggle-inline')
     await inlineBtn.click()
     await expect(page.getByTestId('preview-inline')).toBeVisible()
-    await expect(page.getByText('Markdown Preview')).toBeVisible()
+    await expect(mdHeader).toBeVisible()
     await expect(actions).toBeVisible()
     await expect(inlineBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: 'Inline', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await inlineBtn.click()
     await expect(page.getByTestId('preview-inline')).toHaveCount(0)
   })

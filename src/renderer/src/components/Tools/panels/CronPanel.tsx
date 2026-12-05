@@ -9,17 +9,25 @@ import {
   type FieldMode,
   type FieldState
 } from '../../../lib/tools/cronParser'
-import { CopyButton, ToolSection, useCopy } from '../shared'
+import { Segmented } from '../../nova/Segmented'
+import { BUTTON, TEXT_FIELD } from '../../nova/button-classes'
+import { CopyButton, NumberField, ToolSection, useCopy } from '../shared'
 
 const PRESETS: { label: string; expr: string }[] = [
   { label: 'Every minute', expr: '* * * * *' },
-  { label: 'Every 5 min', expr: '*/5 * * * *' },
+  { label: 'Every 5 minutes', expr: '*/5 * * * *' },
   { label: 'Hourly', expr: '0 * * * *' },
-  { label: 'Daily 00:00', expr: '0 0 * * *' },
-  { label: 'Weekdays 9am', expr: '0 9 * * 1-5' },
+  { label: 'Daily at 00:00', expr: '0 0 * * *' },
+  { label: 'Weekdays at 09:00', expr: '0 9 * * 1-5' },
   { label: 'Mondays', expr: '0 0 * * 1' },
-  { label: 'Monthly 1st', expr: '0 0 1 * *' }
+  { label: '1st of the month', expr: '0 0 1 * *' }
 ]
+
+/** A run as Nova writes dates with times: YYYY-MM-DD HH:MM, 24-hour. */
+function formatRun(d: Date): string {
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
 
 function splitTokens(expr: string): string[] {
   const parts = expr.trim().split(/\s+/)
@@ -29,7 +37,7 @@ function splitTokens(expr: string): string[] {
 
 export function CronPanel(): React.ReactElement {
   const [expr, setExpr] = useState('*/5 * * * *')
-  const { copy, copiedKey } = useCopy()
+  const { copy } = useCopy()
 
   const tokens = useMemo(() => splitTokens(expr), [expr])
   const error = useMemo(() => validateCron(expr), [expr])
@@ -43,53 +51,47 @@ export function CronPanel(): React.ReactElement {
   }
 
   return (
-    <div className="space-y-5">
-      <ToolSection title="Expression" right={<CopyButton value={expr} copy={copy} copiedKey={copiedKey} toastLabel="Cron" />}>
-        <input
-          value={expr}
-          onChange={(e) => setExpr(e.target.value)}
-          spellCheck={false}
-          className="w-full rounded border border-input bg-background px-3 py-2 text-base font-mono text-foreground"
-        />
-        {error ? (
-          <p className="text-sm text-destructive">{error}</p>
-        ) : (
-          <p className="text-sm text-foreground">{description}</p>
-        )}
+    <div className="space-y-4">
+      <ToolSection caption="Expression">
+        <div className="flex items-center gap-3">
+          <input
+            value={expr}
+            onChange={(e) => setExpr(e.target.value)}
+            spellCheck={false}
+            aria-label="Cron expression"
+            className={`${TEXT_FIELD} flex-1 min-w-0 font-mono`}
+          />
+          <CopyButton value={expr} copy={copy} label="Copy cron expression" toastLabel="Cron expression" />
+        </div>
+        {error ? <p className="text-xs text-danger-text">{error}</p> : <p className="text-xs text-fg">{description}</p>}
       </ToolSection>
 
-      <ToolSection title="Presets">
-        <div className="flex flex-wrap gap-1.5">
+      <ToolSection caption="Presets">
+        <div className="flex flex-wrap gap-3">
           {PRESETS.map((p) => (
-            <button
-              key={p.expr}
-              type="button"
-              onClick={() => setExpr(p.expr)}
-              title={p.expr}
-              className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-            >
+            <button key={p.expr} type="button" onClick={() => setExpr(p.expr)} className={BUTTON}>
               {p.label}
             </button>
           ))}
         </div>
       </ToolSection>
 
-      <ToolSection title="Fields">
-        <div className="space-y-2">
+      <ToolSection caption="Fields">
+        <div className="rounded-lg bg-toolbar border border-line divide-y divide-line-subtle">
           {CRON_FIELDS.map((field, i) => (
             <CronFieldRow key={field.label} field={field} token={tokens[i]} onChange={(t) => setFieldToken(i, t)} />
           ))}
         </div>
       </ToolSection>
 
-      <ToolSection title="Next runs">
+      <ToolSection caption="Next runs">
         {nextRuns.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No upcoming runs to show.</p>
+          <p className="text-xs font-medium text-fg-secondary">No upcoming runs</p>
         ) : (
           <ul className="space-y-1">
             {nextRuns.map((d, i) => (
-              <li key={i} className="font-mono text-sm text-foreground">
-                {d.toLocaleString()}
+              <li key={i} className="text-[11px] font-medium text-fg tabular-nums">
+                {formatRun(d)}
               </li>
             ))}
           </ul>
@@ -123,59 +125,37 @@ function CronFieldRow({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded border border-border p-2">
-      <span className="w-28 shrink-0 text-sm text-muted-foreground">{field.label}</span>
-      <select
+    <div className="min-h-[50px] px-3 py-2.5 flex flex-wrap items-center gap-3">
+      <span className="w-24 shrink-0 text-[11px] font-semibold text-fg">{field.label}</span>
+      <Segmented
         value={state.mode}
-        onChange={(e) => {
-          const mode = e.target.value as FieldMode
+        onChange={(mode: FieldMode) => {
           if (mode === 'every') onChange('*')
           else if (mode === 'interval') onChange(`*/${state.interval || 1}`)
           else if (mode === 'range') onChange(`${field.min}-${field.max}`)
           else onChange(String(field.min))
         }}
-        className="rounded border border-input bg-background px-2 py-1 text-sm text-foreground"
-      >
-        {MODES.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.label}
-          </option>
-        ))}
-      </select>
+        options={MODES.map((m) => ({ key: m.id, label: m.label }))}
+      />
 
       {state.mode === 'interval' && (
-        <label className="flex items-center gap-1 text-sm text-muted-foreground">
-          every
-          <input
-            type="number"
+        <label className="flex items-center gap-2 text-xs font-medium text-fg-secondary">
+          Every
+          <NumberField
             min={1}
             max={field.max}
             value={state.interval}
-            onChange={(e) => update({ interval: Math.max(1, Number(e.target.value) || 1) })}
-            className="w-16 rounded border border-input bg-background px-2 py-1 text-sm font-mono text-foreground"
+            label={`${field.label} interval`}
+            onChange={(n) => update({ interval: Math.max(1, n || 1) })}
           />
         </label>
       )}
 
       {state.mode === 'range' && (
-        <div className="flex items-center gap-1 text-sm text-muted-foreground">
-          <input
-            type="number"
-            min={field.min}
-            max={field.max}
-            value={state.rangeStart}
-            onChange={(e) => update({ rangeStart: Number(e.target.value) })}
-            className="w-16 rounded border border-input bg-background px-2 py-1 text-sm font-mono text-foreground"
-          />
-          –
-          <input
-            type="number"
-            min={field.min}
-            max={field.max}
-            value={state.rangeEnd}
-            onChange={(e) => update({ rangeEnd: Number(e.target.value) })}
-            className="w-16 rounded border border-input bg-background px-2 py-1 text-sm font-mono text-foreground"
-          />
+        <div className="flex items-center gap-2 text-xs font-medium text-fg-secondary">
+          <NumberField min={field.min} max={field.max} value={state.rangeStart} label={`${field.label} from`} onChange={(n) => update({ rangeStart: n })} />
+          to
+          <NumberField min={field.min} max={field.max} value={state.rangeEnd} label={`${field.label} to`} onChange={(n) => update({ rangeEnd: n })} />
         </div>
       )}
 
@@ -189,12 +169,13 @@ function CronFieldRow({
               .filter((n) => !isNaN(n))
             update({ specific: nums })
           }}
+          aria-label={`${field.label} values`}
           placeholder={`${field.min}-${field.max}, comma separated`}
-          className="flex-1 min-w-[120px] rounded border border-input bg-background px-2 py-1 text-sm font-mono text-foreground"
+          className={`${TEXT_FIELD} flex-1 min-w-[120px] font-mono`}
         />
       )}
 
-      <code className="ml-auto font-mono text-xs text-muted-foreground">{token}</code>
+      <code className="ml-auto font-mono text-[10px] text-fg-secondary">{token}</code>
     </div>
   )
 }

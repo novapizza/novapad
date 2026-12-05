@@ -5,13 +5,13 @@ import type { ElectronApplication } from 'playwright'
 import { test, expect, sendIPC, setEditorText } from './fixtures'
 
 /**
- * Plugin system: Plugin Manager tab, plugin loading from <userData>/plugins, and the
+ * Plugin system: Settings › Plugins, plugin loading from <userData>/plugins, and the
  * plugin <-> renderer IPC bridge. Each test has its own userData dir, so plugins written here
  * never touch the developer's real plugins folder.
  *
- * The old Plugin Manager *dialog* (close button, Escape, global Reload button, "Active" column)
- * was replaced by the Plugin Manager tab (src/renderer/src/components/PluginManagerTab) — those
- * checks were dropped; reload is driven through `window.api.plugin.reload()` (plugin:reload).
+ * The Plugin manager tab became Settings › Plugins in the Nova restyle (design/STYLEGUIDE.md ›
+ * Settings): a row per plugin (name, "Version x, author" or its error, Details, a switch), then
+ * Reload plugins. The description and the per-plugin Reload live in the plugin's Details tab.
  */
 
 function writePlugin(userDataDir: string, name: string, pkg: Record<string, unknown>, source: string): void {
@@ -37,18 +37,20 @@ async function requestReply(electronApp: ElectronApplication, channel: string): 
 }
 
 test.describe('Plugin system', () => {
-  test('PLG-Manager — opens via menu IPC and shows the empty state', async ({ electronApp, page }) => {
-    const tab = page.locator('[data-testid="plugin-manager-tab"]')
+  test('PLG-Manager — menu IPC opens Settings › Plugins with the empty state', async ({ electronApp, page }) => {
+    const section = page.getByTestId('plugin-manager-tab')
 
-    await test.step('plugin manager is hidden initially and opens via menu:plugin-manager', async () => {
-      await expect(tab).not.toBeVisible()
+    await test.step('Settings is closed initially; menu:plugin-manager opens it at Plugins', async () => {
+      await expect(page.getByTestId('settings-tab')).toHaveCount(0)
       await sendIPC(electronApp, 'menu:plugin-manager')
-      await expect(tab).toBeVisible({ timeout: 2_000 })
+      await expect(section).toBeVisible({ timeout: 2_000 })
+      await expect(page.getByTestId('settings-category-plugins')).toHaveAttribute('aria-current', 'true')
+      await expect(page.locator('[data-tab-kind="pluginManager"]')).toHaveCount(0)
     })
 
     await test.step('shows the empty state when no plugins are installed', async () => {
-      await expect(page.locator('[data-testid="plugin-empty-state"]')).toBeVisible()
-      await expect(tab.getByText('No plugins installed.')).toBeVisible()
+      await expect(page.getByTestId('plugin-empty-state')).toBeVisible()
+      await expect(section.getByText('No plugins yet')).toBeVisible()
     })
   })
 
@@ -80,34 +82,44 @@ test.describe('Plugin system', () => {
     })
 
     await sendIPC(electronApp, 'menu:plugin-manager')
-    const okRow = page.locator('[data-testid="plugin-row-e2e-test-plugin"]')
+    const okRow = page.getByTestId('plugin-row-e2e-test-plugin')
 
     await test.step('valid plugin lists its metadata with no error', async () => {
       await expect(okRow).toBeVisible({ timeout: 3_000 })
-      await expect(okRow.getByText('v1.2.3')).toBeVisible()
-      await expect(okRow.getByText('Tester')).toBeVisible()
-      await expect(okRow.getByText('E2E test plugin')).toBeVisible()
-      await expect(okRow.getByText('Error', { exact: true })).toHaveCount(0)
-      await expect(okRow.getByRole('button', { name: 'Disable' })).toBeAttached() // enabled = active
+      await expect(okRow.getByText('Version 1.2.3, Tester')).toBeVisible()
+      await expect(okRow.locator('.text-danger-text')).toHaveCount(0)
+      // enabled = active
+      await expect(okRow.getByRole('switch', { name: 'Use e2e-test-plugin' })).toHaveAttribute('aria-checked', 'true')
     })
 
-    await test.step('throwing activate() and missing activate() both show Error', async () => {
-      for (const name of ['e2e-error-plugin', 'e2e-noactivate-plugin']) {
-        const row = page.locator(`[data-testid="plugin-row-${name}"]`)
-        await expect(row).toBeVisible()
-        await expect(row.getByText('Error', { exact: true })).toBeVisible()
-      }
-      await expect(
-        page.locator('[data-testid="plugin-row-e2e-noactivate-plugin"] [title="Missing activate() export"]')
-      ).toBeVisible()
+    await test.step('throwing activate() and missing activate() both show their error', async () => {
+      const errorRow = page.getByTestId('plugin-row-e2e-error-plugin')
+      await expect(errorRow.locator('.text-danger-text')).toHaveText('Boom!')
+      const noActivateRow = page.getByTestId('plugin-row-e2e-noactivate-plugin')
+      await expect(noActivateRow.locator('.text-danger-text')).toHaveText('Missing activate() export')
     })
 
-    await test.step('per-plugin Reload button is re-enabled after reload completes', async () => {
-      await okRow.hover()
-      const reloadBtn = okRow.getByTitle('Reload')
+    await test.step('Reload plugins is re-enabled after the reload completes', async () => {
+      const reloadAll = page.getByRole('button', { name: 'Reload plugins' })
+      await reloadAll.click()
+      await expect(reloadAll).toBeEnabled({ timeout: 3_000 })
+      await expect(okRow).toBeVisible()
+    })
+
+    await test.step('Details closes Settings and opens the plugin tab with its description', async () => {
+      await okRow.getByRole('button', { name: 'Details' }).click()
+      await expect(page.getByTestId('settings-tab')).toHaveCount(0)
+      const detail = page.getByTestId('plugin-detail-tab')
+      await expect(detail).toBeVisible()
+      await expect(detail.getByText('E2E test plugin')).toBeVisible()
+      await expect(page.locator('[data-tab-kind="pluginDetail"]')).toHaveCount(1)
+    })
+
+    await test.step('per-plugin Reload (in Details) is re-enabled after reload completes', async () => {
+      const reloadBtn = page.getByRole('button', { name: 'Reload e2e-test-plugin' })
       await reloadBtn.click()
       await expect(reloadBtn).toBeEnabled({ timeout: 3_000 })
-      await expect(okRow).toBeVisible()
+      await expect(page.getByTestId('plugin-detail-tab')).toBeVisible()
     })
   })
 

@@ -3,7 +3,7 @@ import * as monaco from 'monaco-editor'
 import ReactMarkdown, { type Options as MarkdownOptions } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
-import { ChevronDown, ChevronUp, Eye, Search, X, FileCode, FileDown } from 'lucide-react'
+import { ChevronDown, ChevronUp, Search, X, FileCode, FileDown } from 'lucide-react'
 import {
   DiagramRenderer,
   bootstrapDiagramRenderers,
@@ -15,7 +15,11 @@ import { useUIStore } from '../../store/uiStore'
 import { useEditorStore } from '../../store/editorStore'
 import { useConfigStore } from '../../store/configStore'
 import { runCommand } from '../../commands/registry'
-import { usePreviewFullscreen } from '../preview/previewFullscreen'
+import { usePreviewFullscreen, PreviewHeader } from '../preview/previewFullscreen'
+import { Icon } from '../nova/Icon'
+import { OnStrip } from '../nova/OnStrip'
+import { MessageBox } from '../nova/Feedback'
+import { BARE_ICON_BUTTON, ICON_BUTTON, TEXT_FIELD } from '../nova/button-classes'
 import { downloadText, buildStandaloneHtml } from '../../utils/exportDoc'
 import { cn } from '../../lib/utils'
 import { MarkdownBlockEditor } from './MarkdownBlockEditor'
@@ -28,9 +32,9 @@ import {
   stripSourceRanges,
 } from './sourceRange'
 
-// Highlight.js stylesheet — dynamically swapped between light/dark via the
-// effect below so code blocks match the rest of the editor theme.
-import 'highlight.js/styles/github.css'
+// Code-block colours: the .hljs-* rules in styles/tailwind.css map
+// highlight.js's classes to the syntax roles (syn-*), so both themes and
+// Settings › Editor colours apply. No highlight.js stylesheet.
 
 // ── Mermaid block: ported from exifmaster-pro's MarkdownPreview, trimmed to
 //    the essentials (no zoom modal / export toolbar for v1). merslim's
@@ -44,13 +48,11 @@ const MermaidBlock = React.memo(function MermaidBlock({ code }: { code: string }
 
   if (error) {
     return (
-      <div className="my-3 p-2 bg-destructive/10 border border-destructive/30 rounded text-destructive text-xs font-mono">
-        Diagram error: {error}
-      </div>
+      <MessageBox kind="error" title="Couldn't draw diagram" detail={error} className="my-3" />
     )
   }
   return (
-    <div className="my-3 flex justify-center overflow-x-auto rounded p-2">
+    <div className="my-3 flex justify-center overflow-x-auto p-2">
       <React.Fragment key={themeNonce}>
         <DiagramRenderer source={code} handleRef={handleRef} onError={(msg) => setError(msg)} />
       </React.Fragment>
@@ -58,7 +60,7 @@ const MermaidBlock = React.memo(function MermaidBlock({ code }: { code: string }
   )
 })
 
-// Stable components prop — referential equality matters here to avoid
+// Stable components prop: referential equality matters here to avoid
 // remounting every MermaidBlock on each keystroke.
 const MARKDOWN_COMPONENTS = {
   code({ className, children }: { className?: string; children?: React.ReactNode }) {
@@ -144,7 +146,7 @@ const MarkdownBody = React.memo(function MarkdownBody({
 interface BlockEdit {
   start: number
   end: number
-  /** Source slice as rendered — re-checked against the model before applying. */
+  /** Source slice as rendered: re-checked against the model before applying. */
   original: string
   top: number
   height: number
@@ -159,10 +161,9 @@ const toLf = (s: string): string => s.replace(/\r\n?/g, '\n')
  */
 export const MarkdownPreviewPane: React.FC = () => {
   const [content, setContent] = useState('')
-  const setMarkdownPreview = useUIStore((s) => s.setMarkdownPreview)
-  const { sectionClass, Toggle: FullscreenToggle } = usePreviewFullscreen()
+  const { sectionClass } = usePreviewFullscreen()
   const bodyRef = useRef<HTMLDivElement>(null)
-  // The rendered document only — search and export must not see the edit box.
+  // The rendered document only: search and export must not see the edit box.
   const mdRef = useRef<HTMLDivElement>(null)
   const title = useEditorStore((s) => {
     const buf = s.buffers.find((b) => b.id === s.activeId)
@@ -210,7 +211,7 @@ export const MarkdownPreviewPane: React.FC = () => {
   }
 
   // Ctrl+F is routed here by the `search.find` command when the preview owns
-  // focus (or is fullscreen) — see commands/definitions.ts.
+  // focus (or is fullscreen): see commands/definitions.ts.
   useEffect(() => {
     const onFind = (): void => openSearch()
     window.addEventListener('md-preview:find', onFind)
@@ -281,8 +282,8 @@ export const MarkdownPreviewPane: React.FC = () => {
     downloadText(`${baseName}.html`, renderedHtml(), 'text/html;charset=utf-8')
   const exportPdf = async () => {
     const res = await window.api.print.toPdf(renderedHtml(), `${baseName}.pdf`)
-    if (res?.error) useUIStore.getState().addToast(`PDF export failed: ${res.error}`, 'error')
-    else if (!res?.canceled) useUIStore.getState().addToast('Saved PDF.', 'info')
+    if (res?.error) useUIStore.getState().addToast("Couldn't export PDF", 'error', { detail: res.error })
+    else if (!res?.canceled) useUIStore.getState().addToast('Exported to PDF', 'success')
   }
 
   // Read the editor's current model + watch content changes. Re-runs when the
@@ -332,7 +333,7 @@ export const MarkdownPreviewPane: React.FC = () => {
     const range = parseSourceRange(block?.getAttribute(SOURCE_ATTR))
     if (!block || !range) return
     if (readOnly) {
-      useUIStore.getState().addToast('This file is read-only.', 'info')
+      useUIStore.getState().addToast('File is read-only', 'warn')
       return
     }
     window.getSelection()?.removeAllRanges()
@@ -354,7 +355,7 @@ export const MarkdownPreviewPane: React.FC = () => {
     if (!cur || !model || model.isDisposed() || toLf(text) === toLf(cur.original)) return true
     const range = monaco.Range.fromPositions(model.getPositionAt(cur.start), model.getPositionAt(cur.end))
     if (model.getValueInRange(range) !== cur.original) {
-      useUIStore.getState().addToast('The document changed while you were editing — edit not applied.', 'error')
+      useUIStore.getState().addToast("Couldn't apply edit", 'error', { detail: 'The file changed while you edited the block' })
       return false
     }
     model.pushStackElement()
@@ -380,108 +381,81 @@ export const MarkdownPreviewPane: React.FC = () => {
 
   return (
     <section className={sectionClass} data-md-preview>
-      <header className="px-3 py-2 border-b border-border flex items-center gap-2 bg-secondary/30">
-        <Eye size={14} className="text-muted-foreground" />
-        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Markdown Preview
-        </span>
-        <div className="ml-auto flex items-center gap-1">
-          <button
-            onClick={() => (searchOpen ? closeSearch() : openSearch())}
-            aria-label="Search in preview"
-            aria-pressed={searchOpen}
-            title="Search in preview (Ctrl+F while the preview is focused)"
-            className={cn(
-              'p-1 rounded hover:bg-secondary transition-colors',
-              searchOpen ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <Search size={14} />
-          </button>
-          <button
-            onClick={exportHtml}
-            aria-label="Export as HTML"
-            title="Export as HTML"
-            className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <FileCode size={14} />
-          </button>
-          <button
-            onClick={exportPdf}
-            aria-label="Export as PDF"
-            title="Export as PDF"
-            className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <FileDown size={14} />
-          </button>
-          {FullscreenToggle}
-          <button
-            onClick={() => setMarkdownPreview(false)}
-            aria-label="Close preview"
-            title="Close preview (Ctrl+Alt+Shift+M)"
-            className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <X size={14} />
-          </button>
-        </div>
-      </header>
+      <PreviewHeader kind="Markdown">
+        <button
+          type="button"
+          onClick={() => (searchOpen ? closeSearch() : openSearch())}
+          aria-label="Search in preview"
+          aria-pressed={searchOpen}
+          data-tip="Search"
+          className={`${ICON_BUTTON} relative group/on`}
+        >
+          <Icon icon={Search} size={16} />
+          {searchOpen && <OnStrip />}
+        </button>
+        <button type="button" onClick={exportHtml} aria-label="Export as HTML" data-tip="Export HTML" className={ICON_BUTTON}>
+          <Icon icon={FileCode} size={16} />
+        </button>
+        <button type="button" onClick={exportPdf} aria-label="Export as PDF" data-tip="Export PDF" className={ICON_BUTTON}>
+          <Icon icon={FileDown} size={16} />
+        </button>
+      </PreviewHeader>
       {searchOpen && (
-        <div className="px-3 py-1.5 border-b border-border flex items-center gap-2 bg-secondary/20">
-          <Search size={13} className="text-muted-foreground shrink-0" />
-          <input
-            ref={searchInputRef}
-            className="flex-1 min-w-0 bg-input border border-border rounded px-2 py-0.5 text-sm text-foreground outline-none focus:border-ring"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value)
-              setActiveIdx(0)
-            }}
-            onKeyDown={searchKeyDown}
-            placeholder="Search in preview…"
-            autoFocus
-            spellCheck={false}
-            data-testid="md-preview-search-input"
-          />
-          <span className="text-xs text-muted-foreground tabular-nums shrink-0" data-testid="md-preview-search-count">
-            {matchCount > 0 ? `${activeIdx + 1}/${matchCount}` : query ? 'No results' : ''}
+        <div className="h-[53px] pb-px px-2.5 shrink-0 flex items-center gap-3 bg-toolbar edge-b">
+          <div className="relative flex-1 min-w-0">
+            <Icon icon={Search} size={16} className="absolute left-[7px] top-1/2 -translate-y-1/2 text-fg-tertiary pointer-events-none" />
+            <input
+              ref={searchInputRef}
+              className={`${TEXT_FIELD} w-full pl-[30px]`}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setActiveIdx(0)
+              }}
+              onKeyDown={searchKeyDown}
+              placeholder="Search in preview"
+              autoFocus
+              spellCheck={false}
+              data-testid="md-preview-search-input"
+            />
+          </div>
+          <span className="shrink-0 text-[10px] font-medium text-fg-secondary tabular-nums" data-testid="md-preview-search-count">
+            {matchCount > 0 ? `${activeIdx + 1} of ${matchCount}` : query ? 'No matches' : ''}
           </span>
           <button
+            type="button"
             onClick={() => gotoMatch(-1)}
             disabled={matchCount === 0}
             aria-label="Previous match"
-            title="Previous match (Shift+Enter)"
-            className="p-0.5 rounded hover:bg-secondary text-muted-foreground hover:text-foreground disabled:opacity-40 transition-colors"
+            data-tip="Previous (⇧↩)"
+            className={ICON_BUTTON}
           >
-            <ChevronUp size={14} />
+            <Icon icon={ChevronUp} size={16} />
           </button>
           <button
+            type="button"
             onClick={() => gotoMatch(1)}
             disabled={matchCount === 0}
             aria-label="Next match"
-            title="Next match (Enter)"
-            className="p-0.5 rounded hover:bg-secondary text-muted-foreground hover:text-foreground disabled:opacity-40 transition-colors"
+            data-tip="Next (↩)"
+            className={ICON_BUTTON}
           >
-            <ChevronDown size={14} />
+            <Icon icon={ChevronDown} size={16} />
           </button>
-          <button
-            onClick={closeSearch}
-            aria-label="Close search"
-            title="Close search (Esc)"
-            className="p-0.5 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <X size={14} />
+          <button type="button" onClick={closeSearch} aria-label="Close search" data-tip="Close (Esc)" className={BARE_ICON_BUTTON}>
+            <Icon icon={X} size={16} />
           </button>
         </div>
       )}
-      {/* tabIndex — clicking the body must focus it so Ctrl+F routes here. */}
+      {/* tabIndex: clicking the body must focus it so Ctrl+F routes here. */}
       <div
         ref={bodyRef}
         tabIndex={-1}
-        className={cn('flex-1 overflow-auto p-4 markdown-body outline-none', editEnabled && 'md-editable')}
+        className={cn('flex-1 overflow-auto p-4 markdown-body select-text outline-none', editEnabled && 'md-editable')}
         onMouseDown={editEnabled ? onBodyMouseDown : undefined}
         onDoubleClick={editEnabled ? onBodyDoubleClick : undefined}
       >
-        {/* relative — the edit box is positioned over its block and scrolls with it. */}
+        {/* relative: the edit box is positioned over its block and scrolls with it. */}
         <div className="relative">
           <div ref={mdRef}>
             <MarkdownBody content={content} editable={editEnabled} singleDollarMath={singleDollarMath} />

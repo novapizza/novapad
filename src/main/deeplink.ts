@@ -255,8 +255,8 @@ function fileNameFromUrl(target: URL): string {
   return base || 'untitled.txt'
 }
 
-function notify(message: string, level: 'info' | 'warn' | 'error'): void {
-  deps?.sendToRenderer('ui:show-toast', message, level)
+function notify(message: string, level: 'info' | 'warn' | 'error', detail?: string): void {
+  deps?.sendToRenderer('ui:show-toast', message, level, detail)
 }
 
 function focusWindow(): void {
@@ -280,7 +280,7 @@ export function handleDeeplinkUrl(raw: string): void {
       const parsed = parseDeeplink(raw)
       if (!parsed) {
         console.warn('[deeplink] rejected malformed URL:', raw.slice(0, 200))
-        notify('Ignored an invalid or unsupported deeplink.', 'warn')
+        notify("Couldn't open link", 'warn', "It isn't a NovaPad link")
         return
       }
 
@@ -328,7 +328,7 @@ export function handleDeeplinkUrl(raw: string): void {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       console.error('[deeplink] failed:', msg)
-      notify(`Couldn't open link: ${msg}`, 'error')
+      notify("Couldn't open link", 'error', msg)
     }
   })()
 }

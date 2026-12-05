@@ -162,7 +162,7 @@ function collectRedFlags(node: PlanNode, rawAttrs: Map<string, Record<string, an
   if (node.physicalOp === 'Table Scan') {
     redFlags.push({
       type: 'Table Scan',
-      description: `Full table scan on ${node.objectName ?? 'table'} (access_type: ALL) — add an index on the WHERE/JOIN columns.`,
+      description: `Full table scan on ${node.objectName ?? 'table'} (access_type: ALL). Add an index on the WHERE/JOIN columns.`,
       nodeId: node.nodeId,
       severity: 'high',
     });
@@ -172,7 +172,7 @@ function collectRedFlags(node: PlanNode, rawAttrs: Map<string, Record<string, an
     if (raw['using_filesort']) {
       redFlags.push({
         type: 'Sort Without Index',
-        description: `${node.objectName ?? 'table'} requires a filesort — add an index that matches the ORDER BY clause.`,
+        description: `${node.objectName ?? 'table'} needs a filesort. Add an index that matches the ORDER BY clause.`,
         nodeId: node.nodeId,
         severity: 'high',
       });
@@ -181,7 +181,7 @@ function collectRedFlags(node: PlanNode, rawAttrs: Map<string, Record<string, an
     if (raw['using_temporary']) {
       redFlags.push({
         type: 'Temporary Table',
-        description: `Query uses a temporary table for ${node.objectName ?? 'this operation'} — simplify GROUP BY / DISTINCT or add a covering index.`,
+        description: `Query uses a temporary table for ${node.objectName ?? 'this operation'} . Simplify GROUP BY / DISTINCT or add a covering index.`,
         nodeId: node.nodeId,
         severity: 'medium',
       });

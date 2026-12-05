@@ -1,5 +1,8 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { ChevronRight, ChevronDown, FolderOpen, Folder, FileText, RefreshCw } from 'lucide-react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import {
+  ChevronRight, ChevronDown, FolderOpen, Folder, FileText, RefreshCw, ChevronsDownUp,
+  Pencil, Copy, FolderSearch, FilePlus, FolderPlus, Trash2,
+} from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -7,12 +10,17 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '../ui/context-menu'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { useUIStore } from '../../store/uiStore'
+import { useEditorStore } from '../../store/editorStore'
 import { useFileOps } from '../../hooks/useFileOps'
 import { cn } from '../../lib/utils'
 import { fileManagerName } from '../../utils/platform'
 import { sortTreeEntries } from '../../utils/sortTreeEntries'
+import { Icon } from '../nova/Icon'
+import { PanelHeader } from '../nova/PanelHeader'
+import { EmptyState } from '../nova/Feedback'
+import { ACCENT_BUTTON, BARE_ICON_BUTTON, BARE_ROW_BUTTON, TEXT_FIELD } from '../nova/button-classes'
+import { useKeyTip } from '../editor/TopBar'
 
 interface TreeNode {
   name: string
@@ -56,9 +64,25 @@ interface EditApi {
   cancelEdit: () => void
 }
 
+/** Row indent: the row's own 10px (px-2.5), then 16px per level (copied
+ *  from NovaGitX's sidebar). */
+const indent = (depth: number): number => 10 + depth * 16
+
+/** A tree row (design/STYLEGUIDE.md › Sidebar, Nova › Dense lists): 28px,
+ *  a 14px chevron slot, a 16px icon, the name at the List rank. Under the
+ *  pointer toolbar-hover; the file open in the editor bg-accent
+ *  text-on-accent (a list of places). */
+const ROW = 'w-full h-7 pr-2.5 flex items-center gap-1.5 rounded-md text-left text-[11px] font-medium'
+const ROW_REST = 'text-fg-secondary hover:bg-toolbar-hover hover:text-fg'
+const ROW_CURRENT = 'bg-accent text-on-accent'
+
+const samePath = (a: string | null | undefined, b: string | null | undefined): boolean =>
+  !!a && !!b && a.replace(/\\/g, '/') === b.replace(/\\/g, '/')
+
 /**
- * VSCode-style inline name editor used for Rename and New File/Folder.
+ * VSCode-style inline name editor used for Rename and New file/folder.
  * Electron has no working window.prompt(), so we edit in place instead.
+ * Nova's text field, on a 32px row.
  */
 function InlineEditInput({
   depth,
@@ -80,29 +104,34 @@ function InlineEditInput({
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    el.focus()
-    // Select the basename (minus extension) for file renames, like VSCode.
-    const dot = initialValue.lastIndexOf('.')
-    if (selectBasename && dot > 0) el.setSelectionRange(0, dot)
-    else el.select()
+    const focusField = (): void => {
+      el.focus()
+      // Select the basename (minus extension) for file renames, like VSCode.
+      const dot = initialValue.lastIndexOf('.')
+      if (selectBasename && dot > 0) el.setSelectionRange(0, dot)
+      else el.select()
+    }
+    focusField()
+    // Picked from the context menu, the field mounts while the menu still
+    // holds focus; take it once the menu has closed.
+    const id = requestAnimationFrame(() => {
+      if (el.isConnected && document.activeElement !== el) focusField()
+    })
+    return () => cancelAnimationFrame(id)
   }, [initialValue, selectBasename])
 
   return (
-    <div
-      className="w-full flex items-center gap-1.5 py-1 text-base"
-      style={{ paddingLeft: depth * 14 + 10 }}
-    >
-      <span className="shrink-0 w-[18px]" />
-      <span className="shrink-0 text-primary flex items-center justify-center">
-        {isDir ? <Folder size={18} /> : <FileText size={18} className="text-tab-muted" />}
-      </span>
+    <div className="w-full h-8 flex items-center gap-1.5 text-fg-secondary" style={{ paddingLeft: indent(depth) }}>
+      <span className="shrink-0 w-3.5" />
+      <Icon icon={isDir ? Folder : FileText} size={16} />
       <input
         ref={ref}
         data-testid="inline-edit-input"
         defaultValue={initialValue}
         spellCheck={false}
         autoComplete="off"
-        className="flex-1 min-w-0 bg-input text-foreground border border-primary rounded px-1 py-0 text-base outline-none"
+        aria-label={isDir ? 'Folder name' : 'File name'}
+        className={cn(TEXT_FIELD, 'flex-1 min-w-0')}
         onClick={(e) => e.stopPropagation()}
         onBlur={() => onCancel()}
         onKeyDown={(e) => {
@@ -125,9 +154,10 @@ interface TreeNodeRowProps {
   depth: number
   expanded: Set<string>
   edit: EditApi
+  /** The file open in the editor, marked as the current place. */
+  activePath: string | null
   onToggle: (node: TreeNode) => void
   onOpen: (node: TreeNode) => void
-  onContextMenu: (node: TreeNode) => void
   handleNewFile: (node: TreeNode) => void
   handleNewFolder: (node: TreeNode) => void
   handleRename: (node: TreeNode) => void
@@ -136,9 +166,15 @@ interface TreeNodeRowProps {
   handleReveal: (node: TreeNode) => void
 }
 
-function TreeNodeRow({ node, depth, expanded, edit, onToggle, onOpen, onContextMenu, handleNewFile, handleNewFolder, handleRename, handleDelete, handleCopyPath, handleReveal }: TreeNodeRowProps) {
+function TreeNodeRow(props: TreeNodeRowProps) {
+  const { node, depth, expanded, edit, activePath, onToggle, onOpen, handleNewFile, handleNewFolder, handleRename, handleDelete, handleCopyPath, handleReveal } = props
   const isRenaming = edit.renamingPath === node.path
-  const showCreateRow = node.isDir && expanded.has(node.path) && edit.creating?.dir === node.path
+  const isOpen = node.isDir && expanded.has(node.path)
+  const isCurrent = !node.isDir && samePath(node.path, activePath)
+  const showCreateRow = isOpen && edit.creating?.dir === node.path
+  // New file / New folder open a name field: the menu mustn't hand focus
+  // back to this row when it closes, or the field loses it at once.
+  const keepFocusOnClose = useRef(false)
   return (
     <>
       {isRenaming ? (
@@ -153,48 +189,47 @@ function TreeNodeRow({ node, depth, expanded, edit, onToggle, onOpen, onContextM
       ) : (
         <ContextMenu>
           <ContextMenuTrigger asChild>
-            <div
-              className="w-full flex items-center gap-1.5 py-1 text-base transition-colors hover:bg-explorer-hover cursor-pointer text-explorer-foreground"
-              style={{ paddingLeft: depth * 14 + 10 }}
+            <button
+              type="button"
+              className={cn(ROW, isCurrent ? ROW_CURRENT : ROW_REST)}
+              style={{ paddingLeft: indent(depth) }}
               onClick={() => (node.isDir ? onToggle(node) : onOpen(node))}
-              title={node.path}
+              aria-expanded={node.isDir ? isOpen : undefined}
+              aria-current={isCurrent ? 'page' : undefined}
             >
-              <span className="shrink-0 w-[18px] flex justify-center text-muted-foreground">
-                {node.isDir ? (
-                  expanded.has(node.path) ? <ChevronDown size={18} /> : <ChevronRight size={18} />
-                ) : null}
+              <span className="shrink-0 w-3.5 flex justify-center">
+                {node.isDir && <Icon icon={isOpen ? ChevronDown : ChevronRight} size={14} />}
               </span>
-              <span className="shrink-0 text-primary flex items-center justify-center">
-                {node.isDir ? (
-                  expanded.has(node.path) ? <FolderOpen size={18} /> : <Folder size={18} />
-                ) : (
-                  <FileText size={18} className="text-tab-muted" />
-                )}
-              </span>
+              <Icon icon={node.isDir ? (isOpen ? FolderOpen : Folder) : FileText} size={16} />
               <span className="truncate">{node.name}</span>
-            </div>
+            </button>
           </ContextMenuTrigger>
-          <ContextMenuContent className="w-48">
+          <ContextMenuContent
+            onCloseAutoFocus={(e) => {
+              if (keepFocusOnClose.current) e.preventDefault()
+              keepFocusOnClose.current = false
+            }}
+          >
             {!node.isDir && (
               <>
-                <ContextMenuItem onClick={() => onOpen(node)}>Open</ContextMenuItem>
+                <ContextMenuItem icon={FileText} onSelect={() => onOpen(node)}>Open</ContextMenuItem>
                 <ContextMenuSeparator />
               </>
             )}
-            <ContextMenuItem onClick={() => handleRename(node)}>Rename</ContextMenuItem>
-            <ContextMenuItem onClick={() => handleCopyPath(node)}>Copy Path</ContextMenuItem>
-            <ContextMenuItem onClick={() => handleReveal(node)}>
+            <ContextMenuItem icon={Pencil} onSelect={() => handleRename(node)}>Rename</ContextMenuItem>
+            <ContextMenuItem icon={Copy} onSelect={() => handleCopyPath(node)}>Copy path</ContextMenuItem>
+            <ContextMenuItem icon={FolderSearch} onSelect={() => handleReveal(node)}>
               Reveal in {fileManagerName()}
             </ContextMenuItem>
             <ContextMenuSeparator />
-            <ContextMenuItem onClick={() => handleNewFile(node)}>New File…</ContextMenuItem>
-            <ContextMenuItem onClick={() => handleNewFolder(node)}>New Folder…</ContextMenuItem>
+            <ContextMenuItem icon={FilePlus} onSelect={() => { keepFocusOnClose.current = true; handleNewFile(node) }}>New file…</ContextMenuItem>
+            <ContextMenuItem icon={FolderPlus} onSelect={() => { keepFocusOnClose.current = true; handleNewFolder(node) }}>New folder…</ContextMenuItem>
             <ContextMenuSeparator />
-            <ContextMenuItem onClick={() => handleDelete(node)}>Delete</ContextMenuItem>
+            <ContextMenuItem icon={Trash2} danger onSelect={() => handleDelete(node)}>Delete</ContextMenuItem>
           </ContextMenuContent>
         </ContextMenu>
       )}
-      {node.isDir && expanded.has(node.path) && (
+      {isOpen && (
         <>
           {showCreateRow && (
             <InlineEditInput
@@ -207,22 +242,7 @@ function TreeNodeRow({ node, depth, expanded, edit, onToggle, onOpen, onContextM
             />
           )}
           {node.children?.map((child) => (
-            <TreeNodeRow
-              key={child.path}
-              node={child}
-              depth={depth + 1}
-              expanded={expanded}
-              edit={edit}
-              onToggle={onToggle}
-              onOpen={onOpen}
-              onContextMenu={onContextMenu}
-              handleNewFile={handleNewFile}
-              handleNewFolder={handleNewFolder}
-              handleRename={handleRename}
-              handleDelete={handleDelete}
-              handleCopyPath={handleCopyPath}
-              handleReveal={handleReveal}
-            />
+            <TreeNodeRow key={child.path} {...props} node={child} depth={depth + 1} />
           ))}
         </>
       )}
@@ -230,9 +250,14 @@ function TreeNodeRow({ node, depth, expanded, edit, onToggle, onOpen, onContextM
   )
 }
 
-export function FileBrowserPanel() {
+/** The File browser (design/STYLEGUIDE.md › Sidebar): its header carries
+ *  Open folder, Collapse and Refresh, then the folder's name as a caption
+ *  row over the tree. */
+export function FileBrowserPanel({ onClose }: { onClose: () => void }) {
   const { workspaceFolder, setWorkspaceFolder, setSidebarPanel, expandedFolders, setExpandedFolders } = useUIStore()
   const { openFiles, updateRenamedBuffer } = useFileOps()
+  const activePath = useEditorStore((s) => s.buffers.find((b) => b.id === s.activeId)?.filePath ?? null)
+  const openFolderTip = useKeyTip('Open folder', 'file.openFolder')
   const [tree, setTree] = useState<TreeNode[]>([])
   // expandedFolders lives in uiStore so it can be persisted across sessions.
   const expanded = useMemo(() => new Set(expandedFolders), [expandedFolders])
@@ -265,7 +290,7 @@ export function FileBrowserPanel() {
           if (cancelled) return
           nextTree = updateNodeChildren(nextTree, p, children)
         } catch {
-          // Folder may have been deleted/renamed since save — skip it.
+          // Folder may have been deleted/renamed since save: skip it.
         }
       }
       if (!cancelled) setTree(nextTree)
@@ -334,7 +359,7 @@ export function FileBrowserPanel() {
     if (!trimmed || trimmed === node.name) return
     const newPath = joinPath(parentDir(node.path), trimmed)
     const result = await window.api.file.rename(node.path, newPath)
-    if (result.error) { void window.api.dialog.alert('Error', result.error); return }
+    if (result.error) { void window.api.dialog.alert(`Couldn't rename ${node.name}`, result.error); return }
     // Keep any open tab pointing at the renamed file in sync.
     if (!node.isDir) updateRenamedBuffer(node.path, newPath)
     await refreshParent(node.path)
@@ -350,20 +375,26 @@ export function FileBrowserPanel() {
     const result = pending.kind === 'file'
       ? await window.api.file.create(fp)
       : await window.api.file.mkdir(fp)
-    if (result.error) { void window.api.dialog.alert('Error', result.error); return }
+    if (result.error) {
+      void window.api.dialog.alert(`Couldn't create ${trimmed}`, result.error)
+      return
+    }
     await refreshParent(fp)
     if (pending.kind === 'file') openFiles([fp])
   }, [creating, refreshParent, openFiles])
 
   const handleDelete = useCallback(async (node: TreeNode) => {
+    // file:delete removes for good (no Trash), so the dialog says so.
     const ok = await window.api.dialog.confirm(
-      `Delete "${node.name}"?`,
-      'This cannot be undone.',
+      `Delete ${node.name}?`,
+      node.isDir
+        ? "This deletes the folder and everything in it for good. You can't undo it."
+        : "This deletes the file for good. You can't undo it.",
       'Delete'
     )
     if (!ok) return
     const result = await window.api.file.delete(node.path)
-    if (result.error) { void window.api.dialog.alert('Error', result.error); return }
+    if (result.error) { void window.api.dialog.alert(`Couldn't delete ${node.name}`, result.error); return }
     await refreshParent(node.path)
   }, [refreshParent])
 
@@ -384,44 +415,49 @@ export function FileBrowserPanel() {
     setSidebarPanel('files')
   }
 
+  const handleCollapseAll = useCallback(() => { setExpandedFolders([]) }, [setExpandedFolders])
+
   const edit: EditApi = { renamingPath, creating, commitRename, commitCreate, cancelEdit }
 
   if (!workspaceFolder) {
     return (
-      <div className="flex flex-col h-full overflow-hidden text-foreground">
-        <div className="flex flex-col items-center justify-center flex-1 gap-2.5 p-4 text-muted-foreground text-base text-center">
-          <button
-            className="bg-primary text-primary-foreground px-4 py-2 rounded-md text-sm font-medium hover:bg-primary/90 border-none cursor-pointer"
-            onClick={handleOpenFolder}
-          >
-            Open Folder…
+      <div className="flex flex-col h-full overflow-hidden">
+        <PanelHeader title="File browser" onClose={onClose} />
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 p-2.5">
+          <EmptyState icon={FolderOpen} label="No folder open" className="py-0" />
+          <button type="button" className={ACCENT_BUTTON} onClick={handleOpenFolder}>
+            Open folder…
           </button>
-          <p>Open a folder to browse files.</p>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="flex flex-col h-full overflow-hidden text-foreground relative">
-      <div className="flex items-center justify-between text-sm font-semibold uppercase tracking-wider text-muted-foreground px-3 py-1.5 shrink-0">
-        <span>{workspaceFolder.replace(/\\/g, '/').split('/').pop()}</span>
-        <TooltipProvider delayDuration={300}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                className="bg-transparent border-none cursor-pointer text-muted-foreground p-1 rounded hover:text-foreground hover:bg-secondary"
-                onClick={handleRefresh}
-              >
-                <RefreshCw size={18} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" className="text-base">Refresh</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+    <div className="flex flex-col h-full overflow-hidden relative">
+      <PanelHeader title="File browser" onClose={onClose}>
+        <button type="button" className={BARE_ICON_BUTTON} onClick={handleOpenFolder} data-tip={openFolderTip} aria-label="Open folder">
+          <Icon icon={FolderOpen} size={16} />
+        </button>
+      </PanelHeader>
+      {/* The open folder's name: a caption row at the Item rank over the
+          tree, the group row of Nova › Dense lists. */}
+      <div className="shrink-0 px-2.5 pt-2.5">
+        <div className="h-7 pl-2.5 pr-1 flex items-center gap-1.5 text-[11px] font-semibold text-fg">
+          <Icon icon={FolderOpen} size={16} className="text-fg-secondary" />
+          <span className="flex-1 min-w-0 truncate">{workspaceFolder.replace(/\\/g, '/').split('/').pop()}</span>
+          {/* The folder's own actions sit on its row, so the header keeps
+              room for its title at the default sidebar width. */}
+          <button type="button" className={BARE_ROW_BUTTON} onClick={handleCollapseAll} disabled={expandedFolders.length === 0} data-tip="Collapse" aria-label="Collapse all folders">
+            <Icon icon={ChevronsDownUp} size={14} />
+          </button>
+          <button type="button" className={BARE_ROW_BUTTON} onClick={handleRefresh} data-tip="Refresh" aria-label="Refresh">
+            <Icon icon={RefreshCw} size={14} />
+          </button>
+        </div>
       </div>
-      <div className="flex-1 overflow-y-auto overflow-x-hidden editor-scrollbar select-none py-1">
-        {/* New File/Folder created directly at the workspace root. */}
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 pb-2.5">
+        {/* New file/folder created directly at the workspace root. */}
         {creating?.dir === workspaceFolder && (
           <InlineEditInput
             depth={0}
@@ -433,7 +469,7 @@ export function FileBrowserPanel() {
           />
         )}
         {tree.length === 0 && creating?.dir !== workspaceFolder ? (
-          <div className="p-4 text-muted-foreground text-sm text-center">Empty folder</div>
+          <EmptyState icon={Folder} label="Empty folder" />
         ) : (
           tree.map((node) => (
             <TreeNodeRow
@@ -442,9 +478,9 @@ export function FileBrowserPanel() {
               depth={0}
               expanded={expanded}
               edit={edit}
+              activePath={activePath}
               onToggle={handleToggle}
               onOpen={handleOpen}
-              onContextMenu={() => {}}
               handleNewFile={handleNewFile}
               handleNewFolder={handleNewFolder}
               handleRename={handleRename}
