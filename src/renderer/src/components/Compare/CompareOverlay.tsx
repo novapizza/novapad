@@ -1,23 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  GitCompare, X, ArrowLeftRight, Columns2, AlignJustify, ChevronUp, ChevronDown,
-  WrapText, ChevronsUpDown, Copy, Check,
+  ArrowLeftRight, ArrowRight, Columns2, AlignJustify, ChevronUp, ChevronDown,
+  WrapText, ChevronsUpDown, Copy, CaseSensitive, Pilcrow, FoldVertical, GitCompare,
 } from 'lucide-react'
 import { useUIStore } from '../../store/uiStore'
 import {
   diffNormalised, buildSideBySide, buildUnifiedDisplayRows, buildUnifiedPatch,
   inlineDiff, type SideBySideRow, type UnifiedDisplayRow, type InlineOp,
 } from '../../utils/textDiff'
+import { Icon, type IconComponent } from '../nova/Icon'
+import { OnStrip } from '../nova/OnStrip'
+import { Segmented } from '../nova/Segmented'
+import { EmptyState } from '../nova/Feedback'
+import { ICON_BUTTON } from '../nova/button-classes'
 
 /**
- * Fullscreen overlay launched from a tab's right-click → "Compare with…" →
- * pick another open tab. Both buffer contents come in via uiStore; closing
- * the overlay (Esc / X / "Done") just clears that state.
+ * Compare: a page over the editor (design/STYLEGUIDE.md › Pages over the
+ * editor), launched from a tab's right-click → "Compare with…" → pick another
+ * open tab. It covers everything between the top bar (53px) and the bottom
+ * bar (15px). Its header is a 53px toolbar bar with the title at the Section
+ * rank and the controls at the right. No close button of its own: the top
+ * bar's gear turns into a Back arrow that calls `closeCompare`, and Esc does
+ * the same. Both buffer contents come in via uiStore.
  *
  * Inline highlights and side-by-side / unified algorithms are ported from
- * exifmaster-pro/components/TextDiff.tsx; the input panes are stripped (we
- * already have the two buffers) and styling switched to NovaPad's design
- * tokens so the overlay matches the rest of the app's theme.
+ * exifmaster-pro/components/TextDiff.tsx. Changed lines use the diff roles
+ * (design/STYLEGUIDE.md › Extra colours).
  */
 type ViewMode = 'sidebyside' | 'unified'
 
@@ -34,10 +42,9 @@ export const CompareOverlay: React.FC = () => {
   const [wordWrap, setWordWrap] = useState(true)
   const [activeHunk, setActiveHunk] = useState(0)
   const [expandedHunks, setExpandedHunks] = useState<Set<number>>(new Set())
-  const [copied, setCopied] = useState(false)
 
-  // Esc closes the overlay. Mirrors usePreviewFullscreen's pattern but kept
-  // local because the Compare overlay isn't tied to the preview state.
+  // Esc closes the page. Mirrors usePreviewFullscreen's pattern but kept
+  // local because Compare isn't tied to the preview state.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -56,7 +63,6 @@ export const CompareOverlay: React.FC = () => {
       left={compareLeft}
       right={compareRight}
       onSwap={() => openCompare(compareRight, compareLeft)}
-      onClose={closeCompare}
       ignoreWs={ignoreWs}
       setIgnoreWs={setIgnoreWs}
       ignoreCase={ignoreCase}
@@ -71,8 +77,6 @@ export const CompareOverlay: React.FC = () => {
       setActiveHunk={setActiveHunk}
       expandedHunks={expandedHunks}
       setExpandedHunks={setExpandedHunks}
-      copied={copied}
-      setCopied={setCopied}
     />
   )
 }
@@ -81,7 +85,6 @@ interface CompareViewProps {
   left: { title: string; content: string }
   right: { title: string; content: string }
   onSwap: () => void
-  onClose: () => void
   ignoreWs: boolean
   setIgnoreWs: (v: boolean) => void
   ignoreCase: boolean
@@ -96,16 +99,35 @@ interface CompareViewProps {
   setActiveHunk: (v: number | ((cur: number) => number)) => void
   expandedHunks: Set<number>
   setExpandedHunks: React.Dispatch<React.SetStateAction<Set<number>>>
-  copied: boolean
-  setCopied: (v: boolean) => void
 }
 
+/** A framed icon button that switches an option, with the on strip while
+ *  it's on (Nova › Buttons and controls › On state). */
+const OptionButton: React.FC<{
+  icon: IconComponent
+  tip: string
+  label: string
+  on: boolean
+  onChange: (v: boolean) => void
+}> = ({ icon, tip, label, on, onChange }) => (
+  <button
+    type="button"
+    onClick={() => onChange(!on)}
+    className={`${ICON_BUTTON} relative group/on`}
+    data-tip={tip}
+    aria-label={label}
+    aria-pressed={on}
+  >
+    <Icon icon={icon} size={16} />
+    {on && <OnStrip />}
+  </button>
+)
+
 const CompareView: React.FC<CompareViewProps> = ({
-  left, right, onSwap, onClose,
+  left, right, onSwap,
   ignoreWs, setIgnoreWs, ignoreCase, setIgnoreCase, hideEqual, setHideEqual,
   viewMode, setViewMode, wordWrap, setWordWrap,
   activeHunk, setActiveHunk, expandedHunks, setExpandedHunks,
-  copied, setCopied,
 }) => {
   const { ops, stats } = useMemo(
     () => diffNormalised(left.content, right.content, ignoreWs, ignoreCase),
@@ -153,152 +175,102 @@ const CompareView: React.FC<CompareViewProps> = ({
 
   const handleCopyPatch = () => {
     if (!unifiedPatch) return
-    navigator.clipboard.writeText(unifiedPatch)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+    const { addToast } = useUIStore.getState()
+    navigator.clipboard.writeText(unifiedPatch).then(
+      () => addToast('Patch copied', 'success'),
+      (err: unknown) => addToast("Couldn't copy patch", 'error', { detail: err instanceof Error ? err.message : String(err) })
+    )
   }
 
   const hasDiff = stats.added > 0 || stats.removed > 0
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col h-full overflow-hidden bg-background"
+      className="fixed inset-x-0 top-[53px] bottom-[15px] z-40 flex flex-col overflow-hidden bg-content"
       data-testid="compare-overlay"
     >
-      {/* Header — both titles + close */}
-      <header className="px-3 py-2 border-b border-border flex items-center gap-2 bg-secondary/30">
-        <GitCompare size={14} className="text-muted-foreground" />
-        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Compare
-        </span>
-        <span className="text-xs font-medium text-foreground/80 ml-1 truncate" title={left.title}>
-          {left.title}
-        </span>
-        <ArrowLeftRight size={11} className="text-muted-foreground shrink-0" />
-        <span className="text-xs font-medium text-foreground/80 truncate" title={right.title}>
-          {right.title}
-        </span>
-        <div className="ml-auto flex items-center gap-1">
-          <button
-            onClick={onSwap}
-            aria-label="Swap A and B"
-            title="Swap A and B"
-            className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <ArrowLeftRight size={14} />
-          </button>
-          <button
-            onClick={onClose}
-            aria-label="Close compare"
-            title="Close (Esc)"
-            className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <X size={14} />
-          </button>
-        </div>
-      </header>
-
-      {/* Options bar */}
-      <div className="px-3 py-2 border-b border-border bg-secondary/10 flex flex-wrap items-center gap-2">
-        <CheckboxRow label="Ignore whitespace" checked={ignoreWs} onChange={setIgnoreWs} />
-        <CheckboxRow label="Ignore case" checked={ignoreCase} onChange={setIgnoreCase} />
-        <CheckboxRow label="Hide unchanged" checked={hideEqual} onChange={setHideEqual} />
-
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            onClick={() => setWordWrap(!wordWrap)}
-            title={wordWrap ? 'Disable word wrap' : 'Enable word wrap'}
-            className={
-              'flex items-center gap-1 px-2 py-1 rounded text-[10px] font-bold transition-colors border ' +
-              (wordWrap
-                ? 'bg-primary/10 text-primary border-primary/30'
-                : 'bg-background border-border text-muted-foreground hover:text-foreground')
-            }
-          >
-            <WrapText size={11} /> Wrap
-          </button>
-          <div className="flex bg-secondary rounded p-0.5 gap-0.5">
-            <button
-              onClick={() => setViewMode('sidebyside')}
-              className={
-                'flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded transition-colors ' +
-                (viewMode === 'sidebyside'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground')
-              }
-            >
-              <Columns2 size={11} /> Side by Side
-            </button>
-            <button
-              onClick={() => setViewMode('unified')}
-              className={
-                'flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded transition-colors ' +
-                (viewMode === 'unified'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground')
-              }
-            >
-              <AlignJustify size={11} /> Unified
-            </button>
+      {/* Header: title, the two files and the counts at the left; the
+          controls at the right, groups gap-10, buttons gap-3. */}
+      <header className="h-[53px] pb-px pl-3 pr-2.5 shrink-0 flex items-center gap-10 bg-toolbar edge-b app-drag">
+        <div className="flex-1 min-w-0 flex items-center gap-3">
+          <h2 className="shrink-0 text-sm font-semibold text-fg">Compare</h2>
+          <div className="min-w-0 flex items-center gap-1.5 text-xs font-medium text-fg-secondary">
+            <span className="truncate" data-tip={left.title}>{left.title}</span>
+            <Icon icon={ArrowRight} size={14} className="text-fg-tertiary" />
+            <span className="truncate" data-tip={right.title}>{right.title}</span>
+          </div>
+          <div className="shrink-0 flex items-center gap-2 text-[10px] font-medium tabular-nums">
+            <span className="text-diff-add-text" data-testid="compare-stat-added">+{stats.added}</span>
+            <span className="text-diff-del-text" data-testid="compare-stat-removed">-{stats.removed}</span>
+            <span className="text-fg-secondary" data-testid="compare-stat-equal">{stats.equal} unchanged</span>
+            {!hasDiff && <span className="text-fg-secondary">Files are identical</span>}
           </div>
         </div>
-      </div>
 
-      {/* Stats bar */}
-      <div className="px-3 py-1.5 border-b border-border bg-secondary/5 flex items-center gap-3 text-[11px]">
-        <span className="text-emerald-600 dark:text-emerald-400 font-bold" data-testid="compare-stat-added">
-          +{stats.added}
-        </span>
-        <span className="text-red-600 dark:text-red-400 font-bold" data-testid="compare-stat-removed">
-          -{stats.removed}
-        </span>
-        <span className="text-muted-foreground" data-testid="compare-stat-equal">
-          {stats.equal} unchanged
-        </span>
-        {!hasDiff && (
-          <span className="text-primary font-semibold ml-1">✓ Files are identical</span>
-        )}
-
-        <div className="ml-auto flex items-center gap-2">
+        <div className="shrink-0 flex items-center gap-10">
           {hasDiff && hunkCount > 0 && (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-3">
               <button
+                type="button"
                 onClick={() => setActiveHunk((h) => Math.max(0, h - 1))}
                 disabled={activeHunk === 0}
-                title="Previous change"
+                className={ICON_BUTTON}
+                data-tip="Previous"
                 aria-label="Previous change"
-                className="w-6 h-6 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-all"
               >
-                <ChevronUp size={12} />
+                <Icon icon={ChevronUp} size={16} />
               </button>
-              <span className="text-[10px] font-bold text-muted-foreground tabular-nums min-w-[2.5rem] text-center">
-                {activeHunk + 1}/{hunkCount}
+              <span className="min-w-8 text-center text-[11px] font-medium text-fg-secondary tabular-nums">
+                {activeHunk + 1} of {hunkCount}
               </span>
               <button
+                type="button"
                 onClick={() => setActiveHunk((h) => Math.min(hunkCount - 1, h + 1))}
                 disabled={activeHunk === hunkCount - 1}
-                title="Next change"
+                className={ICON_BUTTON}
+                data-tip="Next"
                 aria-label="Next change"
-                className="w-6 h-6 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-all"
               >
-                <ChevronDown size={12} />
+                <Icon icon={ChevronDown} size={16} />
               </button>
             </div>
           )}
-          <button
-            onClick={handleCopyPatch}
-            disabled={!unifiedPatch}
-            title="Copy unified patch"
-            className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {copied ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
-            {copied ? 'Copied' : 'Copy patch'}
-          </button>
+
+          <div className="flex items-center gap-3">
+            <OptionButton icon={Pilcrow} tip="Whitespace" label="Ignore whitespace" on={ignoreWs} onChange={setIgnoreWs} />
+            <OptionButton icon={CaseSensitive} tip="Case" label="Ignore case" on={ignoreCase} onChange={setIgnoreCase} />
+            <OptionButton icon={FoldVertical} tip="Unchanged" label="Hide unchanged lines" on={hideEqual} onChange={setHideEqual} />
+            <OptionButton icon={WrapText} tip="Wrap" label="Wrap long lines" on={wordWrap} onChange={setWordWrap} />
+            <Segmented<ViewMode>
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { key: 'sidebyside', icon: Columns2, title: 'Side by side', tip: 'Split' },
+                { key: 'unified', icon: AlignJustify, title: 'Unified' },
+              ]}
+            />
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={onSwap} className={ICON_BUTTON} data-tip="Swap" aria-label="Swap sides">
+              <Icon icon={ArrowLeftRight} size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyPatch}
+              disabled={!unifiedPatch}
+              className={ICON_BUTTON}
+              data-tip="Copy patch"
+              aria-label="Copy unified patch"
+            >
+              <Icon icon={Copy} size={16} />
+            </button>
+          </div>
         </div>
-      </div>
+      </header>
 
       {/* Diff body */}
-      <div className="flex-1 overflow-hidden">
+      <div className="flex-1 min-h-0 overflow-hidden">
         {viewMode === 'sidebyside' ? (
           <SideBySideView
             rows={sideRows}
@@ -320,40 +292,17 @@ const CompareView: React.FC<CompareViewProps> = ({
   )
 }
 
-const CheckboxRow: React.FC<{ label: string; checked: boolean; onChange: (v: boolean) => void }> = ({
-  label, checked, onChange,
-}) => (
-  <label className="flex items-center gap-1.5 cursor-pointer select-none">
-    <input
-      type="checkbox"
-      className="w-3.5 h-3.5 rounded border-border text-primary focus:ring-primary"
-      checked={checked}
-      onChange={(e) => onChange(e.target.checked)}
-    />
-    <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">{label}</span>
-  </label>
-)
-
 // ── Inline span renderer ────────────────────────────────────────────────────
 
+/** Changed words inside a changed line: the diff role one step stronger. */
 const InlineSpans: React.FC<{ ops: InlineOp[] }> = ({ ops }) => (
   <>
     {ops.map((op, i) => {
       if (op.type === 'equal') return <span key={i}>{op.text}</span>
-      if (op.type === 'del') {
-        return (
-          <mark
-            key={i}
-            className="bg-red-500/30 text-red-700 dark:text-red-200 rounded-sm px-0.5"
-          >
-            {op.text}
-          </mark>
-        )
-      }
       return (
         <mark
           key={i}
-          className="bg-emerald-500/30 text-emerald-700 dark:text-emerald-200 rounded-sm px-0.5"
+          className={`rounded-sm text-inherit ${op.type === 'del' ? 'bg-diff-del-word' : 'bg-diff-add-word'}`}
         >
           {op.text}
         </mark>
@@ -361,6 +310,24 @@ const InlineSpans: React.FC<{ ops: InlineOp[] }> = ({ ops }) => (
     })}
   </>
 )
+
+/** Instant scroll to a change (Nova › Motion: scrolling jumps, no glide). */
+function scrollToHunk(container: HTMLElement | null, el: HTMLElement | null | undefined): void {
+  if (!el || !container) return
+  container.scrollTo({ top: Math.max(0, el.offsetTop - 48) })
+}
+
+const NO_CHANGES = (
+  <div className="h-full flex items-center justify-center">
+    <EmptyState icon={GitCompare} label="No changes" />
+  </div>
+)
+
+// Shared cell looks. Code keeps the editor font (design/STYLEGUIDE.md ›
+// Differs); line numbers are Meta-rank Manrope.
+const NUM_CELL = 'px-2 py-0.5 text-right align-top select-none text-[10px] font-medium tabular-nums'
+const codeCell = (wordWrap: boolean) =>
+  'px-3 py-0.5 align-top ' + (wordWrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')
 
 // ── Side-by-side view ──────────────────────────────────────────────────────
 
@@ -375,7 +342,7 @@ const SideBySideView: React.FC<{
   const hunkRefs = useRef<(HTMLTableRowElement | null)[]>([])
 
   // Precompute which row index begins each hunk so we can scroll into view
-  // when the user clicks the prev/next change buttons.
+  // when the user clicks the previous / next change buttons.
   const rowToHunkId = useMemo(() => {
     const map = new Map<number, number>()
     let hunkId = 0
@@ -388,23 +355,18 @@ const SideBySideView: React.FC<{
   }, [rows])
 
   useEffect(() => {
-    const el = hunkRefs.current[activeHunk]
-    const container = scrollRef.current
-    if (!el || !container) return
-    container.scrollTo({ top: Math.max(0, el.offsetTop - 48), behavior: 'smooth' })
+    scrollToHunk(scrollRef.current, hunkRefs.current[activeHunk])
   }, [activeHunk])
 
-  if (rows.length === 0) {
-    return (
-      <div className="h-full flex items-center justify-center text-sm text-muted-foreground font-semibold">
-        No differences to show
-      </div>
-    )
-  }
+  if (rows.length === 0) return NO_CHANGES
+
+  // A table header per Nova › Dense lists: on toolbar at the Meta rank,
+  // fg-secondary, a line edge under it, staying put while rows scroll.
+  const TH = 'h-7 px-3 text-left text-[10px] font-medium text-fg-secondary truncate'
 
   return (
     <div ref={scrollRef} className="overflow-auto h-full">
-      <table className={'w-full border-collapse font-mono text-[12px] ' + (wordWrap ? 'table-fixed' : '')}>
+      <table className={'w-full border-collapse font-mono text-xs text-fg ' + (wordWrap ? 'table-fixed' : '')}>
         <colgroup>
           <col className="w-12" />
           <col className="w-1/2" />
@@ -412,16 +374,14 @@ const SideBySideView: React.FC<{
           <col className="w-1/2" />
         </colgroup>
         <thead className="sticky top-0 z-10">
-          <tr className="bg-secondary border-b border-border">
-            <th className="px-2 py-1.5 text-[10px] font-bold text-muted-foreground text-right">#</th>
-            <th className="px-3 py-1.5 text-[10px] font-bold text-muted-foreground text-left uppercase tracking-wider truncate" title={leftTitle}>
-              A · {leftTitle}
-            </th>
-            <th className="px-2 py-1.5 text-[10px] font-bold text-muted-foreground text-right">#</th>
-            <th className="px-3 py-1.5 text-[10px] font-bold text-muted-foreground text-left uppercase tracking-wider truncate" title={rightTitle}>
-              B · {rightTitle}
-            </th>
+          <tr className="bg-toolbar">
+            <th className={NUM_CELL}><span className="sr-only">Line</span></th>
+            <th className={`${TH} font-sans`} data-tip={leftTitle}>{leftTitle}</th>
+            <th className={NUM_CELL}><span className="sr-only">Line</span></th>
+            <th className={`${TH} font-sans`} data-tip={rightTitle}>{rightTitle}</th>
           </tr>
+          {/* The header's line edge, inside the sticky head so it stays. */}
+          <tr aria-hidden><td colSpan={4} className="h-px p-0 bg-line" /></tr>
         </thead>
         <tbody>
           {rows.map((row, idx) => {
@@ -434,72 +394,36 @@ const SideBySideView: React.FC<{
             const isDelRow = row.type === 'delete' || row.type === 'change'
             const isInsRow = row.type === 'insert' || row.type === 'change'
 
+            // A side with no line (the other side added one) sits on toolbar.
+            const leftFill = isDelRow ? 'bg-diff-del text-diff-del-text' : row.left === null ? 'bg-toolbar' : ''
+            const rightFill = isInsRow ? 'bg-diff-add text-diff-add-text' : row.right === null ? 'bg-toolbar' : ''
+
             return (
               <tr
                 key={idx}
                 ref={hunkId !== undefined ? (el) => { hunkRefs.current[hunkId] = el } : undefined}
-                className="border-b border-border/40"
+                className="border-b border-line-subtle"
               >
-                <td
-                  className={
-                    'px-2 py-0.5 text-right select-none border-r text-[10px] ' +
-                    (isDelRow
-                      ? 'bg-red-500/10 border-red-500/30 text-red-500'
-                      : row.left === null
-                        ? 'bg-secondary/40 border-border text-muted-foreground/60'
-                        : 'border-border/40 text-muted-foreground')
-                  }
-                >
+                <td className={`${NUM_CELL} border-r border-line-subtle ${leftFill || 'text-fg-tertiary'}`}>
                   {row.leftNo}
                 </td>
-                <td
-                  className={
-                    'px-3 py-0.5 align-top ' +
-                    (wordWrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre overflow-x-auto') +
-                    ' ' +
-                    (isDelRow
-                      ? 'bg-red-500/10 text-red-700 dark:text-red-200'
-                      : row.left === null
-                        ? 'bg-secondary/40'
-                        : 'text-foreground')
-                  }
-                >
+                <td className={`${codeCell(wordWrap)} ${leftFill}`}>
                   {isDelRow && row.left !== null ? (
                     <span>
-                      <span className="text-red-500 select-none mr-1">-</span>
+                      <span className="select-none mr-1">-</span>
                       {inline ? <InlineSpans ops={inline.left} /> : row.left}
                     </span>
                   ) : row.left !== null ? (
                     <span>{row.left}</span>
                   ) : null}
                 </td>
-                <td
-                  className={
-                    'px-2 py-0.5 text-right select-none border-r border-l text-[10px] ' +
-                    (isInsRow
-                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500'
-                      : row.right === null
-                        ? 'bg-secondary/40 border-border text-muted-foreground/60'
-                        : 'border-border/40 text-muted-foreground')
-                  }
-                >
+                <td className={`${NUM_CELL} border-x border-line-subtle ${rightFill || 'text-fg-tertiary'}`}>
                   {row.rightNo}
                 </td>
-                <td
-                  className={
-                    'px-3 py-0.5 align-top ' +
-                    (wordWrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre overflow-x-auto') +
-                    ' ' +
-                    (isInsRow
-                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-200'
-                      : row.right === null
-                        ? 'bg-secondary/40'
-                        : 'text-foreground')
-                  }
-                >
+                <td className={`${codeCell(wordWrap)} ${rightFill}`}>
                   {isInsRow && row.right !== null ? (
                     <span>
-                      <span className="text-emerald-500 select-none mr-1">+</span>
+                      <span className="select-none mr-1">+</span>
                       {inline ? <InlineSpans ops={inline.right} /> : row.right}
                     </span>
                   ) : row.right !== null ? (
@@ -527,24 +451,15 @@ const UnifiedView: React.FC<{
   const hunkRefs = useRef<(HTMLTableRowElement | null)[]>([])
 
   useEffect(() => {
-    const el = hunkRefs.current[activeHunk]
-    const container = scrollRef.current
-    if (!el || !container) return
-    container.scrollTo({ top: Math.max(0, el.offsetTop - 48), behavior: 'smooth' })
+    scrollToHunk(scrollRef.current, hunkRefs.current[activeHunk])
   }, [activeHunk])
 
-  if (rows.length === 0) {
-    return (
-      <div className="h-full flex items-center justify-center text-sm text-muted-foreground font-semibold">
-        No differences to show
-      </div>
-    )
-  }
+  if (rows.length === 0) return NO_CHANGES
 
   let hunkCounter = -1
   return (
     <div ref={scrollRef} className="overflow-auto h-full">
-      <table className={'w-full border-collapse font-mono text-[12px] ' + (wordWrap ? 'table-fixed' : '')}>
+      <table className={'w-full border-collapse font-mono text-xs text-fg ' + (wordWrap ? 'table-fixed' : '')}>
         <colgroup>
           <col className="w-8" />
           <col className="w-full" />
@@ -558,18 +473,21 @@ const UnifiedView: React.FC<{
                 <tr
                   key={i}
                   ref={(el) => { hunkRefs.current[currentHunk] = el }}
-                  className="bg-secondary/60 border-b border-border"
+                  className="bg-toolbar border-b border-line"
                 >
-                  <td className="px-2 py-0.5 text-muted-foreground select-none text-center text-[10px]">⋯</td>
-                  <td className="px-3 py-0.5 text-muted-foreground font-mono text-[11px] font-semibold tracking-tight">
+                  <td className={`${NUM_CELL} text-center text-fg-tertiary`}>…</td>
+                  <td className="h-7 px-3 py-0.5 text-[11px] text-fg-tertiary">
                     <span className="mr-3">{row.hunkHeader}</span>
                     {row.canExpand && (
+                      // A fold's Show more (Nova › Settings › Folds):
+                      // Control rank, 14px chevron, gap-1.
                       <button
+                        type="button"
                         onClick={() => onExpandHunk(row.hunkIndex!)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
-                        title="Show more context"
+                        className="inline-flex items-center gap-1 font-sans text-xs font-medium text-fg-secondary hover:text-fg"
+                        aria-label="Show more context"
                       >
-                        <ChevronsUpDown size={10} /> more context
+                        <Icon icon={ChevronsUpDown} size={14} /> Show more
                       </button>
                     )}
                   </td>
@@ -579,16 +497,9 @@ const UnifiedView: React.FC<{
 
             if (row.type === 'context') {
               return (
-                <tr key={i} className="border-b border-border/40">
-                  <td className="px-2 py-0.5 text-muted-foreground/60 select-none text-right text-[10px] border-r border-border/40" />
-                  <td
-                    className={
-                      'px-3 py-0.5 text-foreground ' +
-                      (wordWrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')
-                    }
-                  >
-                    {row.text}
-                  </td>
+                <tr key={i} className="border-b border-line-subtle">
+                  <td className={`${NUM_CELL} border-r border-line-subtle`} />
+                  <td className={codeCell(wordWrap)}>{row.text}</td>
                 </tr>
               )
             }
@@ -596,14 +507,9 @@ const UnifiedView: React.FC<{
             if (row.type === 'delete') {
               const ops = row.pairText !== undefined ? inlineDiff(row.text, row.pairText).left : null
               return (
-                <tr key={i} className="bg-red-500/10 border-b border-red-500/20">
-                  <td className="px-2 py-0.5 text-red-500 select-none text-center border-r border-red-500/20">-</td>
-                  <td
-                    className={
-                      'px-3 py-0.5 text-red-700 dark:text-red-200 ' +
-                      (wordWrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')
-                    }
-                  >
+                <tr key={i} className="bg-diff-del text-diff-del-text border-b border-line-subtle">
+                  <td className={`${NUM_CELL} text-center border-r border-line-subtle`}>-</td>
+                  <td className={codeCell(wordWrap)}>
                     {ops ? <InlineSpans ops={ops} /> : row.text}
                   </td>
                 </tr>
@@ -613,14 +519,9 @@ const UnifiedView: React.FC<{
             // insert
             const ops = row.pairText !== undefined ? inlineDiff(row.pairText, row.text).right : null
             return (
-              <tr key={i} className="bg-emerald-500/10 border-b border-emerald-500/20">
-                <td className="px-2 py-0.5 text-emerald-500 select-none text-center border-r border-emerald-500/20">+</td>
-                <td
-                  className={
-                    'px-3 py-0.5 text-emerald-700 dark:text-emerald-200 ' +
-                    (wordWrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')
-                  }
-                >
+              <tr key={i} className="bg-diff-add text-diff-add-text border-b border-line-subtle">
+                <td className={`${NUM_CELL} text-center border-r border-line-subtle`}>+</td>
+                <td className={codeCell(wordWrap)}>
                   {ops ? <InlineSpans ops={ops} /> : row.text}
                 </td>
               </tr>

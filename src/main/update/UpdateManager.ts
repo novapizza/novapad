@@ -6,6 +6,17 @@ import { autoUpdater, UpdateInfo, ProgressInfo } from 'electron-updater'
 const AUTO_INSTALL_GRACE_MS = 30_000
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
 
+/** Settings › About › Auto-update NovaPad, as saved in config.json
+ *  (renderer store/configStore.ts). Off by default and on a bad file. */
+function readAutoUpdateSetting(): boolean {
+  try {
+    const raw = fs.readFileSync(path.join(app.getPath('userData'), 'config', 'config.json'), 'utf8')
+    return (JSON.parse(raw) as { autoUpdate?: unknown }).autoUpdate === true
+  } catch {
+    return false
+  }
+}
+
 export class UpdateManager {
   private win: BrowserWindow
   private manualCheckInFlight = false
@@ -19,12 +30,26 @@ export class UpdateManager {
   private squirrelReady = false
   /** macOS: a manual install is already waiting on Squirrel — ignore repeat clicks. */
   private installPending = false
+  /** Auto-update NovaPad (Nova › Updates and release notes): off, a found
+   *  version waits for the user's Update and nothing installs on quit. */
+  private autoUpdate = false
+  /** Dev preview (NOVAPAD_UPDATE_PREVIEW=1): fakes the whole flow. */
+  private preview = false
+  /** The version found by the last check, waiting for Update. */
+  private availableVersion: string | null = null
+  /** The user's Update is downloading (its failure is reported as such). */
+  private downloadInFlight = false
 
   constructor(win: BrowserWindow) {
     this.win = win
   }
 
   async init(): Promise<void> {
+    if (!app.isPackaged && process.env['NOVAPAD_UPDATE_PREVIEW'] === '1') {
+      this.preview = true
+      this.log('info', 'preview mode (NOVAPAD_UPDATE_PREVIEW)')
+      return
+    }
     if (process.env['E2E_TEST'] === '1') {
       this.log('info', 'disabled (E2E mode)')
       this.disabledReason = 'Updates are turned off in test mode.'
@@ -50,8 +75,7 @@ export class UpdateManager {
     }
 
     this.enabled = true
-    autoUpdater.autoDownload = true
-    autoUpdater.autoInstallOnAppQuit = true
+    this.applyAutoUpdate(readAutoUpdateSetting())
 
     // Override the embedded app-update.yml endpoint so electron-updater fetches
     // latest.yml from the public R2 CDN URL, not the private S3 API used for uploads.
@@ -114,10 +138,28 @@ export class UpdateManager {
     this.win.webContents.send(channel, payload)
   }
 
+  /** A check isn't consent: without Auto-update NovaPad a found version
+   *  waits for the user's Update, and nothing installs on quit. */
+  private applyAutoUpdate(on: boolean): void {
+    this.autoUpdate = on
+    autoUpdater.autoDownload = on
+    autoUpdater.autoInstallOnAppQuit = on
+    if (!on) this.cancelAutoInstall()
+  }
+
+  /** The setting changed in Settings › About. Turned on with a version
+   *  already found, it downloads now. */
+  setAutoUpdate(on: boolean): void {
+    if (!this.enabled) return
+    this.log('info', 'auto-update setting', { on })
+    this.applyAutoUpdate(on)
+    if (on && this.availableVersion && !this.updateDownloaded) void this.download()
+  }
+
   private wireWindowEvents(): void {
     this.win.on('show', () => this.cancelAutoInstall())
     this.win.on('hide', () => {
-      if (this.updateDownloaded) this.scheduleAutoInstall()
+      if (this.updateDownloaded && this.autoUpdate) this.scheduleAutoInstall()
     })
     this.win.on('close', () => {
       if (this.checkInterval !== null) {
@@ -129,6 +171,7 @@ export class UpdateManager {
   }
 
   private scheduleAutoInstall(): void {
+    if (!this.autoUpdate) return
     if (!this.win.isDestroyed() && this.win.isVisible()) {
       this.cancelAutoInstall()
       return
@@ -156,11 +199,14 @@ export class UpdateManager {
     })
 
     autoUpdater.on('update-available', (info: UpdateInfo) => {
-      this.log('info', 'update-available', { version: info.version, manual: this.manualCheckInFlight })
-      this.send('update:available', { version: info.version, manual: this.manualCheckInFlight })
+      this.log('info', 'update-available', { version: info.version, manual: this.manualCheckInFlight, auto: this.autoUpdate })
+      this.availableVersion = info.version
+      this.send('update:available', { version: info.version, manual: this.manualCheckInFlight, downloading: this.autoUpdate })
+      this.manualCheckInFlight = false
     })
 
     autoUpdater.on('update-not-available', (info: UpdateInfo) => {
+      this.availableVersion = null
       this.log('info', 'update-not-available', { version: info.version, manual: this.manualCheckInFlight })
       this.send('update:not-available', { version: info.version, manual: this.manualCheckInFlight })
       this.manualCheckInFlight = false
@@ -182,26 +228,27 @@ export class UpdateManager {
     autoUpdater.on('update-downloaded', (info: UpdateInfo) => {
       this.log('info', 'update-downloaded', { version: info.version })
       this.updateDownloaded = true
+      this.downloadInFlight = false
       this.send('update:downloaded', { version: info.version })
       this.manualCheckInFlight = false
       this.scheduleAutoInstall()
     })
 
     autoUpdater.on('error', (err: Error) => {
-      this.log('error', 'update-error', { message: err.message, manual: this.manualCheckInFlight })
-      this.send('update:error', { message: err.message, manual: this.manualCheckInFlight })
+      this.log('error', 'update-error', { message: err.message, manual: this.manualCheckInFlight, downloading: this.downloadInFlight })
+      this.send('update:error', { message: err.message, manual: this.manualCheckInFlight, download: this.downloadInFlight })
       this.manualCheckInFlight = false
+      this.downloadInFlight = false
     })
   }
 
   async checkForUpdates(manual: boolean): Promise<void> {
+    if (this.preview) {
+      if (manual) this.previewCheck()
+      return
+    }
     if (!this.enabled) {
       if (!manual) return
-      // Dev-only: play the full event sequence so the update toasts can be seen.
-      if (!app.isPackaged && process.env['NOVAPAD_UPDATE_PREVIEW'] === '1') {
-        this.previewUpdateFlow()
-        return
-      }
       // A manual check must always answer, even when updates are off.
       this.log('info', 'manual check while disabled', { reason: this.disabledReason })
       this.send('update:disabled', { reason: this.disabledReason })
@@ -217,24 +264,50 @@ export class UpdateManager {
     }
   }
 
-  /** Dev preview (NOVAPAD_UPDATE_PREVIEW=1): fake checking → available →
-   *  downloading → downloaded. Never runs in a packaged build. */
-  private previewUpdateFlow(): void {
-    const version = `${app.getVersion()}-preview`
-    this.log('info', 'preview update flow', { version })
-    this.send('update:checking', { manual: true })
-    setTimeout(() => this.send('update:available', { version, manual: true }), 1_500)
-    for (let pct = 10; pct <= 100; pct += 10) {
-      setTimeout(() => this.send('update:downloading', { percent: pct }), 1_500 + pct * 30)
+  /** Download the found version: the user's Update in Settings › About. */
+  async download(): Promise<void> {
+    if (this.preview) {
+      this.previewDownload()
+      return
     }
-    setTimeout(() => this.send('update:downloaded', { version }), 5_000)
+    if (!this.enabled || this.updateDownloaded || this.downloadInFlight) return
+    this.log('info', 'download requested', { version: this.availableVersion })
+    this.downloadInFlight = true
+    try {
+      await autoUpdater.downloadUpdate()
+    } catch (err) {
+      // The 'error' event has told the renderer already.
+      this.downloadInFlight = false
+      void err
+    }
+  }
+
+  /** Dev preview (NOVAPAD_UPDATE_PREVIEW=1): a check finds a fake version,
+   *  Update fakes the download. Never runs in a packaged build. */
+  private previewCheck(): void {
+    const version = `${app.getVersion()}-preview`
+    this.log('info', 'preview check', { version })
+    this.send('update:checking', { manual: true })
+    setTimeout(() => this.send('update:available', { version, manual: true, downloading: false }), 1_500)
+  }
+
+  private previewDownload(): void {
+    const version = `${app.getVersion()}-preview`
+    for (let pct = 10; pct <= 100; pct += 10) {
+      setTimeout(() => this.send('update:downloading', { percent: pct }), pct * 30)
+    }
+    setTimeout(() => this.send('update:downloaded', { version }), 3_500)
   }
 
   isCapable(): boolean {
-    return this.enabled
+    return this.enabled || this.preview
   }
 
   quitAndInstall(): void {
+    if (this.preview) {
+      this.log('info', 'preview: quitAndInstall ignored')
+      return
+    }
     if (!this.enabled) return
     this.cancelAutoInstall()
     if (process.platform === 'darwin' && !this.squirrelReady) {

@@ -15,7 +15,7 @@ export function UrlPanel(): React.ReactElement {
   const [tab, setTab] = useState<Tab>('component')
   const [dir, setDir] = useState<Dir>('encode')
   const [input, setInput] = useState('')
-  const { copy, copiedKey } = useCopy()
+  const { copy } = useCopy()
 
   const output = useMemo(() => {
     if (tab === 'component') return dir === 'encode' ? encodeComponent(input) : decodeComponent(input)
@@ -26,67 +26,65 @@ export function UrlPanel(): React.ReactElement {
   const params = useMemo(() => (tab === 'query' ? parseQueryString(input) : []), [tab, input])
 
   return (
-    <div className="space-y-5">
-      <ToolSection title="Mode">
-        <SegGroup
-          options={[
-            { id: 'component', label: 'Component', desc: 'encodeURIComponent — encodes all special chars' },
-            { id: 'full', label: 'Full URL', desc: 'encodeURI — preserves URL structure' },
-            { id: 'query', label: 'Query string', desc: 'Parse a URL or query string into key/value pairs' }
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
-      </ToolSection>
-
-      {tab !== 'query' && (
-        <ToolSection title="Direction">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
+        <ToolSection caption="Mode">
           <SegGroup
             options={[
-              { id: 'encode', label: 'Encode' },
-              { id: 'decode', label: 'Decode' }
+              { id: 'component', label: 'Component', desc: 'encodeURIComponent' },
+              { id: 'full', label: 'Full URL', desc: 'encodeURI' },
+              { id: 'query', label: 'Query string', desc: 'Parameters' }
             ]}
-            value={dir}
-            onChange={setDir}
+            value={tab}
+            onChange={setTab}
           />
         </ToolSection>
-      )}
 
-      <ToolSection title="Input">
+        {tab !== 'query' && (
+          <ToolSection caption="Direction">
+            <SegGroup
+              options={[
+                { id: 'encode', label: 'Encode' },
+                { id: 'decode', label: 'Decode' }
+              ]}
+              value={dir}
+              onChange={setDir}
+            />
+          </ToolSection>
+        )}
+      </div>
+
+      <ToolSection caption="Input">
         <ToolTextarea
           rows={4}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder={tab === 'query' ? 'https://example.com/?a=1&b=hello%20world' : 'Type or paste text…'}
+          placeholder={tab === 'query' ? 'https://example.com/?a=1&b=hello%20world' : 'Type or paste text'}
         />
       </ToolSection>
 
       {tab !== 'query' ? (
-        <ToolSection title="Output" right={<CopyButton value={output} copy={copy} copiedKey={copiedKey} toastLabel="Output" />}>
+        <ToolSection caption="Output" right={<CopyButton value={output} copy={copy} label="Copy output" toastLabel="Output" />}>
           <OutputBlock value={output} />
         </ToolSection>
       ) : (
-        <ToolSection title={`Parameters — ${params.length}`}>
+        <ToolSection caption={`Parameters (${params.length})`}>
           {params.length === 0 ? (
-            <OutputBlock value="" placeholder="No parameters parsed yet" />
+            <p className="text-xs font-medium text-fg-secondary">No parameters yet</p>
           ) : (
-            <div className="overflow-hidden rounded border border-border">
-              <table className="w-full text-sm">
-                <thead className="bg-muted/50 text-muted-foreground">
-                  <tr>
-                    <th className="px-3 py-2 text-left font-medium">Key</th>
-                    <th className="px-3 py-2 text-left font-medium">Decoded value</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {params.map((p, i) => (
-                    <tr key={i} className="border-t border-border">
-                      <td className="px-3 py-1.5 font-mono text-foreground align-top">{p.decodedKey}</td>
-                      <td className="px-3 py-1.5 font-mono text-foreground break-all">{p.decodedValue}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="rounded-lg bg-toolbar border border-line">
+              <div className="h-7 px-3 grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-6 items-center border-b border-line text-[10px] font-medium text-fg-secondary">
+                <span>Key</span>
+                <span>Decoded value</span>
+              </div>
+              <div className="divide-y divide-line-subtle">
+                {params.map((p, i) => (
+                  <div key={i} className="min-h-7 px-3 py-1.5 grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-6 text-[11px] font-mono text-fg">
+                    <span className="break-all">{p.decodedKey}</span>
+                    <span className="break-all">{p.decodedValue}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </ToolSection>

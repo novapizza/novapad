@@ -18,7 +18,7 @@ test('file mode: opens focused, hints without a folder, Escape closes', async ({
   })
 
   await test.step('with no folder open, shows the "open a folder" hint', async () => {
-    await expect(page.getByText('No folder is open.')).toBeVisible()
+    await expect(palette.getByText('Open a folder to search its files')).toBeVisible()
     await expect(page.getByTestId('command-palette-file')).toHaveCount(0)
   })
 
@@ -85,7 +85,7 @@ test('file mode: lists, fuzzy-filters and opens files from the open folder', asy
       await expect(page.getByTestId('command-palette-scope')).toContainText(path.basename(dir))
       await page.getByTestId('command-palette-close-folder').click()
       await expect(page.getByTestId('command-palette-scope')).toHaveCount(0)
-      await expect(page.getByText('No folder is open.')).toBeVisible()
+      await expect(palette.getByText('Open a folder to search its files')).toBeVisible()
       await expect(page.locator('[data-tab-title="readme.txt"]')).toBeVisible() // tabs stay open
     })
   } finally {
@@ -108,8 +108,9 @@ test('command mode: lists, filters by label and keywords, switches modes', async
 
   await test.step('fuzzy-filters by label and shows the platform-formatted binding', async () => {
     await input.fill('>dup')
-    await expect(rows.first()).toContainText('Duplicate Line')
-    await expect(rows.first()).toContainText(IS_MAC ? '⌘D' : 'Ctrl+D')
+    await expect(rows.first()).toContainText('Duplicate line')
+    // The binding renders as key caps, one per key.
+    await expect(rows.first().locator('kbd')).toHaveText(IS_MAC ? ['⌘', 'D'] : ['Ctrl', 'D'])
   })
 
   await test.step('matches keywords, not just the label ("charset" finds the encoding commands)', async () => {
@@ -119,7 +120,7 @@ test('command mode: lists, filters by label and keywords, switches modes', async
 
   await test.step('a query matching nothing says so', async () => {
     await input.fill('>zzzzqqqq')
-    await expect(page.getByText('No matching commands')).toBeVisible()
+    await expect(palette.getByText('No matches', { exact: true })).toBeVisible()
   })
 
   await test.step('deleting ">" switches to file mode without closing; typing it back returns', async () => {
@@ -143,7 +144,9 @@ test('command mode: Enter runs the selected command after the palette closes', a
   await input.press('Enter')
 
   await expect(page.getByTestId('command-palette')).not.toBeVisible()
-  await expect(page.getByText('Find Next ↓')).toBeVisible()
+  const findPanel = page.getByRole('dialog', { name: 'Find' })
+  await expect(findPanel).toBeVisible()
+  await expect(findPanel.getByRole('button', { name: 'Find next' })).toBeVisible()
 })
 
 test('command mode: editor commands are absent when no editor is open', async ({ electronApp, page }) => {
@@ -153,6 +156,6 @@ test('command mode: editor commands are absent when no editor is open', async ({
 
   const input = page.getByTestId('command-palette-input')
   await expect(input).toBeVisible()
-  await input.fill('>Duplicate Line')
-  await expect(page.getByText('No matching commands')).toBeVisible()
+  await input.fill('>Duplicate line')
+  await expect(page.getByTestId('command-palette').getByText('No matches', { exact: true })).toBeVisible()
 })

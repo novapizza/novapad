@@ -2,398 +2,525 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Typography: html font-size 13px → 1rem = 13px (Tailwind text-base). Icons in app chrome use 18px (Lucide size / size-[18px]). */
+/* Colour roles: Nova Style Guide › Colour (~/Documents/SaaS/Nova/STYLEGUIDE.md),
+   values as in Lumia's src/index.css; layout of this block copied from
+   NovaGitX's index.css on 2026-12-05. Restyled components use only these
+   roles (bg-toolbar, text-fg-secondary, border-line, bg-accent…), never raw
+   colours. Light in :root, dark in .dark: NovaPad keeps its .dark class
+   (Tailwind darkMode 'class'), and main.tsx sets it before the first paint
+   so the app starts dark. NovaPad's own roles (syn-*, editor marks, diff-*)
+   are in design/STYLEGUIDE.md › Extra colours. */
+:root {
+  /* Surfaces */
+  --color-background: #f5f5f5;
+  --color-content: #f0f0f0;
+  --color-toolbar: #f7f7f7;
+  --color-elevated: #ffffff;
+  --color-toolbar-hover: #ececec;
+  --color-elevated-hover: #f4f4f4;
+  --color-hover-overlay: rgba(0, 0, 0, 0.045);
+  --color-scrim: rgba(29, 29, 29, 0.45);
+
+  /* Lines: see-through, they blend with what they sit on */
+  --color-line-subtle: rgba(29, 29, 29, 0.1);
+  --color-line: rgba(29, 29, 29, 0.14);
+  --color-line-strong: rgba(29, 29, 29, 0.22);
+
+  /* Text and icons */
+  --color-fg: #1d1d1d;
+  --color-fg-secondary: #575757;
+  --color-fg-tertiary: #6a6a6a;
+  --color-fg-disabled: #b1b1b1;
+  --color-fg-faint: #c1c1c1;
+
+  /* Accent (one value in both themes) */
+  --color-accent: #7440d5;
+  --color-accent-hover: #6931c8;
+  --color-accent-text: var(--color-accent);
+  --color-accent-text-hover: oklch(0.40 0.21 293.5);
+  --color-on-accent: #ffffff;
+  --color-focus: var(--color-accent);
+
+  /* Tooltip: dark in both themes */
+  --color-tooltip: #1d1d1d;
+  --color-tooltip-ring: #343434;
+  --color-on-tooltip: #ffffff;
+
+  /* Status */
+  --color-danger: #d41828;
+  --color-danger-hover: #c3001f;
+  --color-on-danger: #ffffff;
+  --color-danger-subtle: #ffecea;
+  --color-danger-text: #c21725;
+  --color-danger-text-hover: oklch(0.401 0.2 25);
+  --color-warning-subtle: #ffead9;
+  --color-warning-text: #b95a00;
+  --color-warning-text-hover: oklch(0.453 0.147 52.4);
+  --color-warning-line: #e4c9b5;
+  --color-success-subtle: #e0f9e7;
+  --color-success-text: #007742;
+
+  /* NovaPad: syntax colours (content). Today's NovaPad Light palette;
+     Settings › Editor colours overrides them per mode. */
+  --color-syn-keyword: #a21caf;
+  --color-syn-string: #237a46;
+  --color-syn-number: #a94d06;
+  --color-syn-literal: #0e7490;
+  --color-syn-comment: #6f6a85;
+  --color-syn-type: #0e7490;
+  --color-syn-function: #1d4ed8;
+  --color-syn-punctuation: #5b5672;
+
+  /* NovaPad: editor marks, solid, in the accent's hue */
+  --color-editor-selection: color-mix(in oklab, var(--color-content), var(--color-accent) 18%);
+  --color-find-match: color-mix(in oklab, var(--color-content), var(--color-accent) 28%);
+  --color-find-match-current: color-mix(in oklab, var(--color-content), var(--color-accent) 45%);
+
+  /* NovaPad: current line and bookmarks (Settings › Editor colours can
+     override them per mode) */
+  --color-editor-line: var(--color-hover-overlay);
+  --color-editor-bookmark: var(--color-accent);
+
+  /* NovaPad: diff lines from the status pairs (as NovaGitX) */
+  --tag-mix: 12%;
+  --color-diff-add: var(--color-success-subtle);
+  --color-diff-add-text: var(--color-success-text);
+  --color-diff-add-word: color-mix(in srgb, var(--color-success-subtle), var(--color-success-text) var(--tag-mix));
+  --color-diff-del: var(--color-danger-subtle);
+  --color-diff-del-text: var(--color-danger-text);
+  --color-diff-del-word: color-mix(in srgb, var(--color-danger-subtle), var(--color-danger-text) var(--tag-mix));
+
+  /* Selected row or card: an inset accent outline */
+  --selection-ring: 1.5px;
+  /* The off toggle's knob */
+  --toggle-knob-off: var(--color-fg-tertiary);
+  --toggle-knob-off-hover: var(--color-fg-secondary);
+
+  /* Icon line widths in screen pixels (Nova › Icons); light mode adds the
+     dark-ink boost, .dark takes it off again. */
+  --icon-stroke: 1.25px;
+  --icon-stroke-sm: 1px;
+  --icon-stroke-boost: 0.35px;
+  --icon-line: calc(var(--icon-stroke) + var(--icon-stroke-boost));
+  --icon-line-sm: calc(var(--icon-stroke-sm) + var(--icon-stroke-boost));
+
+
+  /* NovaPad: note tints (content colours, the user's pick per note; fixed
+     whatever the theme picks). Today's values, as hex. 'default' is the
+     card's own bg-toolbar. */
+  --color-note-yellow: #fcf1c5;
+  --color-note-green: #cbebd7;
+  --color-note-blue: #cee3f8;
+  --color-note-pink: #f8d8e3;
+  --color-note-purple: #e6daf6;
+}
+
+.dark {
+  --color-background: #131313;
+  --color-content: #0e0e0e;
+  --color-toolbar: #151515;
+  --color-elevated: #1d1d1d;
+  --color-toolbar-hover: #212121;
+  --color-elevated-hover: #282828;
+  --color-hover-overlay: rgba(255, 255, 255, 0.05);
+  --color-scrim: rgba(8, 8, 8, 0.72);
+
+  --color-line-subtle: rgba(231, 231, 231, 0.07);
+  --color-line: rgba(231, 231, 231, 0.12);
+  --color-line-strong: rgba(231, 231, 231, 0.22);
+
+  --color-fg: #e7e7e7;
+  --color-fg-secondary: #b4b4b4;
+  --color-fg-tertiary: #888888;
+  --color-fg-disabled: #535353;
+  --color-fg-faint: #464646;
+
+  --color-accent-text-hover: oklch(0.64 0.2 293.5);
+
+  --color-danger: #db232f;
+  --color-danger-hover: #c91927;
+  --color-danger-subtle: #371210;
+  --color-danger-text: #e84b50;
+  --color-danger-text-hover: oklch(0.754 0.154 22.8);
+  --color-warning-subtle: #421e00;
+  --color-warning-text: #e67a2a;
+  --color-warning-text-hover: oklch(0.81 0.122 52.1);
+  --color-warning-line: #421e00;
+  --color-success-subtle: #002712;
+  --color-success-text: #6dd797;
+
+  --color-syn-keyword: #f0abfc;
+  --color-syn-string: #9be3b4;
+  --color-syn-number: #fcd34d;
+  --color-syn-literal: #67e8f9;
+  --color-syn-comment: #8b86a3;
+  --color-syn-type: #67e8f9;
+  --color-syn-function: #93c5fd;
+  --color-syn-punctuation: #a9a3bf;
+
+  --color-editor-selection: color-mix(in oklab, var(--color-content), var(--color-accent) 35%);
+  --color-find-match: color-mix(in oklab, var(--color-content), var(--color-accent) 50%);
+  --color-find-match-current: color-mix(in oklab, var(--color-content), var(--color-accent) 75%);
+
+  --tag-mix: 20%;
+  --selection-ring: 1px;
+  --toggle-knob-off: var(--color-fg-secondary);
+  --toggle-knob-off-hover: var(--color-fg);
+
+  --icon-line: var(--icon-stroke);
+  --icon-line-sm: var(--icon-stroke-sm);
+
+
+  --color-note-yellow: #595236;
+  --color-note-green: #34513e;
+  --color-note-blue: #344a60;
+  --color-note-pink: #603949;
+  --color-note-purple: #4b3965;
+}
+
+/* Native widgets (select lists, scroll bars) in the app's theme. */
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+
 @layer base {
+  * { border-color: var(--color-line); }
   html, body, #root {
     height: 100%;
     width: 100%;
     overflow: hidden;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-    /* --ui-font-size sets 1rem, so it scales rem-based text AND spacing.
-     * Text sized in px (text-[12px] etc.) is not affected. */
-    font-size: var(--ui-font-size);
+  }
+  body {
+    font-family: 'Manrope Variable', Manrope, sans-serif;
+    background: var(--color-background);
+    color: var(--color-fg);
+    margin: 0;
     line-height: 1.5;
+    user-select: none;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+  button { font-family: inherit; font-size: inherit; }
+  /* Key caps are Manrope like every label (Nova › Key caps), not the
+     browser's monospace. */
+  kbd { font-family: inherit; }
+  /* Text fields take a selection; nothing else does (Nova › Type). Monaco's
+     own text area and the places listed in design/STYLEGUIDE.md › Differs
+     opt in with .select-text. */
+  input, textarea, [contenteditable="true"] { user-select: text; }
 
-  button {
-    font-family: inherit;
-    font-size: inherit;
+  /* The arrow on every control; the pointing hand only on links to a web
+     page, which opt in with cursor-pointer (Nova › Tooltips and cursors). */
+  a, button, [role="button"], [role="menuitem"], [role="tab"], select, summary, label,
+  input[type="checkbox"], input[type="radio"], input[type="range"] {
+    cursor: default;
   }
+  a, img { -webkit-user-drag: none; }
 
-  /* Global scrollbar defaults */
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+  /* Keyboard focus: one 2px ring, drawn inside the control (Nova › Keyboard
+     and focus). In @layer base so a utility can still turn it off. */
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
   }
-  ::-webkit-scrollbar-track {
-    background: var(--scrollbar-track, hsl(var(--muted)));
+  select[data-mouse-focus]:focus-visible { outline: none; }
+
+  select option {
+    background-color: var(--color-elevated);
+    color: var(--color-fg);
   }
-  ::-webkit-scrollbar-thumb {
-    background: hsl(var(--muted-foreground) / 0.3);
-    border-radius: 4px;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--muted-foreground) / 0.5);
-  }
+}
 
-  :root {
-    /* NovaPad Light (Nova Suite tokens). Named themes in utils/themes.ts
-     * override these; NovaPad (dark) lives in .dark below. */
-    --background: 0 0% 100%;
-    --foreground: 250 33% 14.1%;
+/* System scroll bars (Nova › Scrolling): no ::-webkit-scrollbar styling,
+   only the thumb colour. Inherits, so html covers every scroll area. Monaco
+   draws its own (design/STYLEGUIDE.md › Differs). */
+html { scrollbar-color: var(--color-line) transparent; }
 
-    --card: 0 0% 100%;
-    --card-foreground: 250 33% 14.1%;
+/* Icons (components/nova/Icon.tsx): one line width in screen pixels at
+   every size; 1px at 14 / 16 / 20px, 1.25px at 24px, plus 0.35px for dark
+   icons on light grounds (every icon in light mode except on fills). */
+.icon { stroke-width: var(--icon-line); }
+.icon:not(.icon-24) { stroke-width: var(--icon-line-sm); }
+.icon * { vector-effect: non-scaling-stroke; }
+html:not(.dark) :is(.text-on-accent, .text-on-danger, .text-white) {
+  --icon-line: var(--icon-stroke);
+  --icon-line-sm: var(--icon-stroke-sm);
+}
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 250 33% 14.1%;
+/* Bar edges: a 1px line inside the bar that stops 1px short of each side,
+   so it never stacks on the system's window outline (Nova › Lines and
+   depth). A bar adds the line's 1px to its height. */
+.edge-b, .edge-t {
+  background-image: linear-gradient(var(--color-line), var(--color-line));
+  background-size: calc(100% - 2px) 1px;
+  background-repeat: no-repeat;
+}
+.edge-b { background-position: center bottom; }
+.edge-t { background-position: center top; }
 
-    --primary: 295 72% 39.8%;
-    --primary-foreground: 0 0% 100%;
+/* Window drag regions: the top bar and page headers move the window;
+   controls inside stay clickable. */
+.app-drag { -webkit-app-region: drag; }
+.app-drag :is(button, a, input, select, textarea, label, [role="button"], [data-no-drag]) {
+  -webkit-app-region: no-drag;
+}
 
-    --secondary: 253 33% 94.7%;
-    --secondary-foreground: 250 33% 14.1%;
+/* Hover overlay (Nova › Hover › Rows): a flat layer over a row under the
+   pointer, inside its edge. It goes while the pointer is on one of the
+   row's buttons, so only the button shows a hover. Instant. */
+.hover-overlay { position: relative; }
+.hover-overlay:not(:disabled):not([aria-disabled="true"]):hover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-hover-overlay);
+  pointer-events: none;
+}
+.hover-overlay:has(button:hover)::after { content: none !important; }
 
-    --muted: 253 33% 94.7%;
-    --muted-foreground: 251 14% 39.2%;
+/* Selected row: the inset accent outline (Nova › Colour › Selection ring). */
+.selection-ring { box-shadow: inset 0 0 0 var(--selection-ring) var(--color-accent); }
 
-    --accent: 296 48% 93.9%;
-    --accent-foreground: 250 33% 14.1%;
+/* ── Motion: only Nova's list (STYLEGUIDE › Motion) ── */
 
-    --destructive: 0 72% 50.6%;
-    --destructive-foreground: 0 0% 100%;
+/* Toasts slide down from under the top bar and fade in (200ms), fade out
+   in place (300ms). Keep exitMs in components/nova/Toast.tsx the same. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(calc(-100% - 8px)); }
+  to { opacity: 1; transform: none; }
+}
+.toast-in { animation: toast-in 200ms cubic-bezier(0.2, 0, 0, 1) both; }
+@keyframes toast-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.toast-out { animation: toast-out 300ms cubic-bezier(0.2, 0, 0, 1) both; }
 
-    --border: 249 13% 89.6%;
-    --input: 248 10% 83.9%;
-    --ring: 295 72% 39.8%;
+/* Segmented control: the pill slides 160ms. Toggle knob: 160ms. */
+.segmented-pill-slide {
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1), width 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+.segmented-clip-slide { transition: clip-path 160ms cubic-bezier(0.2, 0, 0, 1); }
+.toggle-knob { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
 
-    --radius: 0.25rem;
-    /* Per-size radii behind rounded-sm/md/lg. The defaults reproduce the old
-     * calc() scale exactly (rounded-sm still clamps to 0), so existing themes
-     * are unchanged; a named theme can override each one. --radius-default
-     * backs plain `rounded` (Tailwind's own 0.25rem). */
-    --radius-default: 0.25rem;
-    --radius-lg: var(--radius);
-    --radius-md: calc(var(--radius) - 2px);
-    --radius-sm: calc(var(--radius) - 4px);
-    --ui-font-size: 13px;
-
-    /* Editor-specific tokens */
-    --toolbar: 252 33% 97.1%;
-    --toolbar-foreground: 251 14% 39.2%;
-    --toolbar-border: 249 13% 89.6%;
-    --tab-active: 0 0% 100%;
-    --tab-inactive: 252 33% 97.1%;
-    --tab-hover: 250 17% 92.9%;
-    --tab-foreground: 250 33% 14.1%;
-    --tab-muted: 251 14% 39.2%;
-    --statusbar: 252 33% 97.1%;
-    --statusbar-foreground: 251 14% 39.2%;
-    --explorer: 252 33% 97.1%;
-    --explorer-foreground: 251 14% 39.2%;
-    --explorer-hover: 250 17% 92.9%;
-    --explorer-active: 281 42% 92.5%;
-    --gutter: 0 0% 100%;
-    --gutter-foreground: 251 12% 57.5%;
-    --line-highlight: 240 7% 97.1%;
-
-    --sidebar-background: 252 33% 97.1%;
-    --sidebar-foreground: 251 14% 39.2%;
-    --sidebar-primary: 295 72% 39.8%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 281 42% 92.5%;
-    --sidebar-accent-foreground: 250 33% 14.1%;
-    --sidebar-border: 249 13% 89.6%;
-    --sidebar-ring: 295 72% 39.8%;
-
-    /* JSON syntax tokens, from the NovaPad Light syntax palette (keyword
-     * fuchsia, green strings, cyan literals, amber numbers). The .dark block
-     * below uses the NovaPad (dark) pastels. */
-    --tok-key: 295 72% 39.8%;
-    --tok-string: 144 55% 30.8%;
-    --tok-bool: 193 82% 31%;
-    --tok-null: 251 12% 57.5%;
-    --tok-num: 26 90% 37.1%;
-    --tok-brace: 251 14% 39.2%;
-
-    /* Sticky-note tints. Low-saturation backgrounds only — note text keeps
-     * text-foreground, so these must stay light enough for dark body text.
-     * The 'default' tint reuses --card and has no variable of its own. */
-    --note-yellow:  48 90% 88%;
-    --note-green:  142 45% 86%;
-    --note-blue:   210 75% 89%;
-    --note-pink:   340 70% 91%;
-    --note-purple: 265 60% 91%;
-  }
-
-  .dark {
-    /* NovaPad (dark, the default theme): Nova Suite Night surfaces with the
-     * NovaPad fuchsia accent, kept in sync with the Monaco 'novapad-dark'
-     * theme (editor.background #0b0a10). Dracula is an optional named theme
-     * in utils/themes.ts. */
-    --background: 250 23% 5.1%;
-    --foreground: 254 45% 94.3%;
-
-    --card: 255 24% 9.8%;
-    --card-foreground: 254 45% 94.3%;
-
-    --popover: 255 24% 9.8%;
-    --popover-foreground: 254 45% 94.3%;
-
-    --primary: 291 93% 82.9%;
-    --primary-foreground: 255 24% 9.8%;
-
-    --secondary: 250 33% 14.1%;
-    --secondary-foreground: 254 45% 94.3%;
-
-    --muted: 250 33% 14.1%;
-    --muted-foreground: 253 18% 69.4%;
-
-    --accent: 275 22% 20%;
-    --accent-foreground: 254 45% 94.3%;
-
-    --destructive: 0 91% 70.8%;
-    --destructive-foreground: 255 24% 9.8%;
-
-    --border: 253 12% 14.7%;
-    --input: 249 7% 20.2%;
-    --ring: 291 93% 82.9%;
-
-    --toolbar: 253 24% 7.3%;
-    --toolbar-foreground: 253 18% 69.4%;
-    --toolbar-border: 253 12% 14.7%;
-    --tab-active: 250 23% 5.1%;
-    --tab-inactive: 253 24% 7.3%;
-    --tab-hover: 253 14% 12.7%;
-    --tab-foreground: 254 45% 94.3%;
-    --tab-muted: 253 18% 69.4%;
-    --statusbar: 253 24% 7.3%;
-    --statusbar-foreground: 253 18% 69.4%;
-    --explorer: 253 24% 7.3%;
-    --explorer-foreground: 253 18% 69.4%;
-    --explorer-hover: 253 14% 12.7%;
-    --explorer-active: 270 21% 14.9%;
-    --gutter: 250 23% 5.1%;
-    --gutter-foreground: 251 14% 45.9%;
-    --line-highlight: 252 12% 8.4%;
-
-    --sidebar-background: 253 24% 7.3%;
-    --sidebar-foreground: 253 18% 69.4%;
-    --sidebar-primary: 291 93% 82.9%;
-    --sidebar-primary-foreground: 255 24% 9.8%;
-    --sidebar-accent: 270 21% 14.9%;
-    --sidebar-accent-foreground: 254 45% 94.3%;
-    --sidebar-border: 253 12% 14.7%;
-    --sidebar-ring: 291 93% 82.9%;
-
-    /* JSON preview tokens — NovaPad (dark) syntax palette */
-    --tok-key: 291 93% 82.9%;
-    --tok-string: 141 56% 74.9%;
-    --tok-bool: 187 92% 69%;
-    --tok-null: 251 14% 45.9%;
-    --tok-num: 46 97% 64.5%;
-    --tok-brace: 253 18% 69.4%;
-
-    /* Sticky-note tints, dark variant. Desaturated and darkened to sit just
-     * above --card so light body text stays readable. */
-    --note-yellow:  48 25% 28%;
-    --note-green:  142 22% 26%;
-    --note-blue:   210 30% 29%;
-    --note-pink:   335 25% 30%;
-    --note-purple: 265 28% 31%;
-  }
+@media (prefers-reduced-motion: reduce) {
+  .toast-in, .toast-out { animation: none; }
+  .segmented-pill-slide, .segmented-clip-slide, .toggle-knob { transition: none; }
 }
 
 @layer components {
-  /* Syntax-highlight token classes used by JsonPreviewPane's highlightJson /
-   * highlightTs (output is injected via dangerouslySetInnerHTML, so these
-   * have to be raw CSS classes — Tailwind utility classes inside the HTML
-   * string aren't extracted by the JIT). */
-  .json-tok-key    { color: hsl(var(--tok-key));    }
-  .json-tok-string { color: hsl(var(--tok-string)); }
-  .json-tok-bool   { color: hsl(var(--tok-bool));   }
-  .json-tok-null   { color: hsl(var(--tok-null));   }
-  .json-tok-num    { color: hsl(var(--tok-num));    }
-  .json-tok-brace  { color: hsl(var(--tok-brace));  }
-  .json-tok-keyword { color: hsl(var(--tok-bool)); font-weight: 700; }
-  .json-tok-type    { color: hsl(var(--tok-string)); }
+  /* Token classes for the JSON preview's highlightJson / highlightTs output
+   * (injected HTML, so raw CSS, not utilities). The syntax roles, as in
+   * Monaco: keys like keywords, true / false / null as literals. */
+  .json-tok-key    { color: var(--color-syn-keyword); }
+  .json-tok-string { color: var(--color-syn-string); }
+  .json-tok-bool   { color: var(--color-syn-literal); }
+  .json-tok-null   { color: var(--color-syn-literal); }
+  .json-tok-num    { color: var(--color-syn-number); }
+  .json-tok-brace  { color: var(--color-syn-punctuation); }
+  .json-tok-keyword { color: var(--color-syn-keyword); }
+  .json-tok-type    { color: var(--color-syn-type); }
 }
 
-@layer base {
-  * {
-    @apply border-border;
-  }
-}
 
 @layer utilities {
+  /* The editor font for code (design/STYLEGUIDE.md › Differs). */
   .font-mono {
     font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', 'Courier New', monospace;
   }
-  .editor-scrollbar::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-  .editor-scrollbar::-webkit-scrollbar-track {
-    background: var(--scrollbar-track, hsl(var(--muted)));
-  }
-  .editor-scrollbar::-webkit-scrollbar-thumb {
-    background: hsl(var(--muted-foreground) / 0.3);
-    border-radius: 5px;
-  }
-  .editor-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--muted-foreground) / 0.5);
-  }
-  /* Monaco decoration className — cannot be Tailwind utilities */
-  .viewport-highlight {
-    background: hsl(var(--primary) / 0.15);
-  }
   .eol-marker {
-    color: hsl(var(--muted-foreground) / 0.55);
+    color: var(--color-fg-faint);
     font-size: 0.85em;
     margin-left: 2px;
   }
 
-  /* ── Markdown Preview pane (react-markdown output) ──────────────────────── */
-  .markdown-body { color: hsl(var(--foreground)); line-height: 1.65; font-size: 14px; }
+  /* ── Markdown preview (react-markdown output) ──────────────────────────
+     The document keeps its own type sizes (design/STYLEGUIDE.md › Previews);
+     colours and edges come from the roles, so both themes follow. */
+  .markdown-body { color: var(--color-fg); line-height: 1.65; font-size: 14px; }
   .markdown-body h1, .markdown-body h2, .markdown-body h3,
   .markdown-body h4, .markdown-body h5, .markdown-body h6 {
-    font-weight: 700; line-height: 1.25; margin: 1.4em 0 0.5em; color: hsl(var(--foreground));
+    font-weight: 700; line-height: 1.25; margin: 1.4em 0 0.5em; color: var(--color-fg);
   }
-  .markdown-body h1 { font-size: 1.85em; border-bottom: 1px solid hsl(var(--border)); padding-bottom: 0.25em; }
-  .markdown-body h2 { font-size: 1.45em; border-bottom: 1px solid hsl(var(--border)); padding-bottom: 0.2em; }
+  .markdown-body h1 { font-size: 1.85em; border-bottom: 1px solid var(--color-line); padding-bottom: 0.25em; }
+  .markdown-body h2 { font-size: 1.45em; border-bottom: 1px solid var(--color-line); padding-bottom: 0.2em; }
   .markdown-body h3 { font-size: 1.2em; }
   .markdown-body h4 { font-size: 1.05em; }
   .markdown-body p { margin: 0.6em 0; }
-  .markdown-body a { color: hsl(var(--primary)); text-decoration: underline; }
+  /* Nova's link: fg with a line-strong underline that turns fg under the pointer. */
+  .markdown-body a {
+    color: var(--color-fg);
+    text-decoration: underline;
+    text-decoration-color: var(--color-line-strong);
+    text-underline-offset: 2px;
+  }
+  .markdown-body a:hover { text-decoration-color: var(--color-fg); }
   .markdown-body ul, .markdown-body ol { padding-left: 1.6em; margin: 0.5em 0; }
+  .markdown-body ul { list-style: disc; }
+  .markdown-body ol { list-style: decimal; }
   .markdown-body li { margin: 0.2em 0; }
-  .markdown-body li > input[type="checkbox"] { margin-right: 0.4em; }
+  .markdown-body li > input[type="checkbox"] { margin-right: 0.4em; accent-color: var(--color-accent); }
   .markdown-body blockquote {
-    border-left: 3px solid hsl(var(--primary));
-    margin: 0.8em 0; padding: 0.3em 0.9em;
-    background: hsl(var(--muted) / 0.4);
-    color: hsl(var(--muted-foreground));
-    border-radius: 0 4px 4px 0;
+    border-left: 2px solid var(--color-line-strong);
+    margin: 0.8em 0; padding: 0.1em 0.9em;
+    color: var(--color-fg-secondary);
   }
   .markdown-body code {
-    background: hsl(var(--muted));
-    border: 1px solid hsl(var(--border));
-    border-radius: 3px;
+    background: var(--color-toolbar);
+    border: 1px solid var(--color-line);
+    border-radius: 4px;
     padding: 0.1em 0.35em;
     font-family: 'JetBrains Mono', Consolas, Menlo, monospace;
     font-size: 0.88em;
   }
   .markdown-body pre {
-    background: hsl(var(--muted));
-    border: 1px solid hsl(var(--border));
-    border-radius: 6px;
+    background: var(--color-toolbar);
+    border: 1px solid var(--color-line);
+    border-radius: 8px;
     padding: 0.9em 1.1em;
     overflow-x: auto;
     margin: 0.9em 0;
+    color: var(--color-fg);
   }
   .markdown-body pre code { background: none; border: none; padding: 0; font-size: 0.85em; }
   .markdown-body table { border-collapse: collapse; width: 100%; margin: 1em 0; }
   .markdown-body th, .markdown-body td {
-    border: 1px solid hsl(var(--border));
+    border: 1px solid var(--color-line);
     padding: 0.45em 0.8em;
     text-align: left;
   }
-  .markdown-body th { background: hsl(var(--muted)); font-weight: 700; }
-  .markdown-body tr:nth-child(even) td { background: hsl(var(--muted) / 0.4); }
-  .markdown-body hr { border: none; border-top: 1px solid hsl(var(--border)); margin: 1.5em 0; }
+  .markdown-body th { background: var(--color-toolbar); font-weight: 700; }
+  .markdown-body hr { border: none; border-top: 1px solid var(--color-line); margin: 1.5em 0; }
   .markdown-body img { max-width: 100%; border-radius: 4px; }
-  .markdown-body strong { color: hsl(var(--foreground)); }
-  .markdown-body del { color: hsl(var(--muted-foreground)); }
-  /* highlight.js github.css renders white-on-white in dark mode → invert tones */
-  .dark .markdown-body pre, .dark .markdown-body code { color: hsl(var(--foreground)); }
-  .dark .markdown-body .hljs-keyword,
-  .dark .markdown-body .hljs-built_in,
-  .dark .markdown-body .hljs-type { color: #c792ea; }
-  .dark .markdown-body .hljs-string,
-  .dark .markdown-body .hljs-regexp { color: #c3e88d; }
-  .dark .markdown-body .hljs-number,
-  .dark .markdown-body .hljs-literal { color: #f78c6c; }
-  .dark .markdown-body .hljs-comment { color: #676e95; font-style: italic; }
-  .dark .markdown-body .hljs-function,
-  .dark .markdown-body .hljs-title { color: #82aaff; }
-  .dark .markdown-body .hljs-variable,
-  .dark .markdown-body .hljs-attr { color: #f07178; }
+  .markdown-body strong { color: var(--color-fg); }
+  .markdown-body del { color: var(--color-fg-tertiary); }
+  /* Code blocks: highlight.js classes on the syntax roles (Monaco's mapping
+     in utils/monacoThemes.ts), one set for both themes. */
+  .markdown-body .hljs-keyword,
+  .markdown-body .hljs-doctag,
+  .markdown-body .hljs-template-tag,
+  .markdown-body .hljs-meta .hljs-keyword,
+  .markdown-body .hljs-selector-tag,
+  .markdown-body .hljs-name,
+  .markdown-body .hljs-tag { color: var(--color-syn-keyword); }
+  .markdown-body .hljs-string,
+  .markdown-body .hljs-meta .hljs-string,
+  .markdown-body .hljs-addition,
+  .markdown-body .hljs-template-variable { color: var(--color-syn-string); }
+  .markdown-body .hljs-number,
+  .markdown-body .hljs-bullet { color: var(--color-syn-number); }
+  .markdown-body .hljs-literal,
+  .markdown-body .hljs-symbol,
+  .markdown-body .hljs-variable.language_ { color: var(--color-syn-literal); }
+  .markdown-body .hljs-comment,
+  .markdown-body .hljs-quote { color: var(--color-syn-comment); font-style: italic; }
+  .markdown-body .hljs-type,
+  .markdown-body .hljs-built_in,
+  .markdown-body .hljs-title.class_,
+  .markdown-body .hljs-title.class_.inherited__,
+  .markdown-body .hljs-regexp,
+  .markdown-body .hljs-selector-class,
+  .markdown-body .hljs-selector-id { color: var(--color-syn-type); }
+  .markdown-body .hljs-title,
+  .markdown-body .hljs-title.function_,
+  .markdown-body .hljs-function,
+  .markdown-body .hljs-section,
+  .markdown-body .hljs-attr,
+  .markdown-body .hljs-attribute,
+  .markdown-body .hljs-selector-attr,
+  .markdown-body .hljs-selector-pseudo { color: var(--color-syn-function); }
+  .markdown-body .hljs-punctuation,
+  .markdown-body .hljs-operator,
+  .markdown-body .hljs-meta { color: var(--color-syn-punctuation); }
+  .markdown-body .hljs-deletion { color: var(--color-diff-del-text); }
+  .markdown-body .hljs-emphasis { font-style: italic; }
+  .markdown-body .hljs-strong { font-weight: 700; }
   /* LaTeX (KaTeX): wide display formulas scroll instead of overflowing the pane. */
   .markdown-body .katex-display,
   .ai-markdown .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
   .markdown-body .katex-error,
   .ai-markdown .katex-error { font-family: ui-monospace, Consolas, monospace; font-size: 0.85em; }
-  /* Edit-in-preview: outline the block a double-click would edit — the
-     innermost one, except inside a quote, where the whole quote is edited. */
+  /* Edit-in-preview: outline the block a double-click would edit (the
+     innermost one, except inside a quote, where the whole quote is edited). */
   .markdown-body.md-editable [data-md-src]:not(blockquote [data-md-src]):hover:not(:has([data-md-src]:hover)),
   .markdown-body.md-editable blockquote[data-md-src]:hover:not(:has(blockquote:hover)) {
-    outline: 1px dashed hsl(var(--primary) / 0.45);
+    outline: 1px solid var(--color-line-strong);
     outline-offset: 2px;
   }
 
-  /* In-preview search matches (CSS Custom Highlight API — no DOM mutation).
+  /* In-preview search matches (CSS Custom Highlight API, no DOM mutation).
      Only color/background/text-decoration are valid inside ::highlight. */
   ::highlight(md-preview-search) {
-    background-color: rgba(255, 200, 0, 0.35);
+    background-color: var(--color-find-match);
   }
   ::highlight(md-preview-search-active) {
-    background-color: rgba(255, 140, 0, 0.85);
-    color: #000;
+    background-color: var(--color-find-match-current);
+    color: var(--color-fg);
   }
 
-  /* ── AI assistant chat bubbles (react-markdown output) ───────────────────────
-     Tighter than .markdown-body: the panel is narrow and a transcript reads as
-     a conversation, not a document, so headings stay small and margins stay
-     compact. Code blocks scroll horizontally instead of widening the panel. */
+  /* ── AI assistant answers (react-markdown output) ──────────────────────────
+     Roles only (design/STYLEGUIDE.md › Side panels). Tighter than
+     .markdown-body: the panel is narrow and a transcript reads as a
+     conversation, so headings stay at the body size and margins stay compact.
+     Links take Nova's link look; code sits on toolbar with a line edge, in
+     the editor font; code blocks scroll sideways instead of widening the
+     panel. */
   .ai-markdown { line-height: 1.55; }
   .ai-markdown > *:first-child { margin-top: 0; }
   .ai-markdown > *:last-child { margin-bottom: 0; }
   .ai-markdown p { margin: 0.4em 0; }
   .ai-markdown h1, .ai-markdown h2, .ai-markdown h3,
   .ai-markdown h4, .ai-markdown h5, .ai-markdown h6 {
-    font-weight: 600; font-size: 1em; margin: 0.8em 0 0.3em; color: hsl(var(--foreground));
+    font-weight: 600; font-size: 1em; margin: 0.8em 0 0.3em; color: var(--color-fg);
   }
   .ai-markdown ul, .ai-markdown ol { padding-left: 1.3em; margin: 0.4em 0; }
   .ai-markdown ul { list-style: disc; }
   .ai-markdown ol { list-style: decimal; }
   .ai-markdown li { margin: 0.15em 0; }
-  .ai-markdown a { color: hsl(var(--primary)); text-decoration: underline; }
-  .ai-markdown strong { font-weight: 600; color: hsl(var(--foreground)); }
+  .ai-markdown a {
+    color: var(--color-fg);
+    text-decoration: underline;
+    text-decoration-color: var(--color-line-strong);
+    text-underline-offset: 2px;
+  }
+  .ai-markdown a:hover { text-decoration-color: var(--color-fg); }
+  .ai-markdown strong { font-weight: 600; color: var(--color-fg); }
+  .ai-markdown del { color: var(--color-fg-tertiary); }
   .ai-markdown code {
-    background: hsl(var(--muted));
-    border: 1px solid hsl(var(--border));
-    border-radius: 3px;
+    background: var(--color-toolbar);
+    border: 1px solid var(--color-line);
+    border-radius: 4px;
     padding: 0.05em 0.3em;
     font-family: 'JetBrains Mono', Consolas, Menlo, monospace;
     font-size: 0.9em;
+    color: var(--color-fg);
     overflow-wrap: anywhere;
   }
   .ai-markdown pre {
-    background: hsl(var(--muted));
-    border: 1px solid hsl(var(--border));
-    border-radius: 5px;
+    background: var(--color-toolbar);
+    border: 1px solid var(--color-line);
+    border-radius: 6px;
     padding: 0.6em 0.7em;
     overflow-x: auto;
     margin: 0.5em 0;
+    color: var(--color-fg);
   }
   .ai-markdown pre code {
     background: none; border: none; padding: 0;
     font-size: 0.88em; overflow-wrap: normal; white-space: pre;
   }
   .ai-markdown blockquote {
-    border-left: 2px solid hsl(var(--border));
+    border-left: 1px solid var(--color-line-strong);
     margin: 0.5em 0; padding: 0.1em 0.7em;
-    color: hsl(var(--muted-foreground));
+    color: var(--color-fg-tertiary);
   }
   .ai-markdown table { border-collapse: collapse; margin: 0.5em 0; display: block; overflow-x: auto; }
   .ai-markdown th, .ai-markdown td {
-    border: 1px solid hsl(var(--border));
+    border: 1px solid var(--color-line);
     padding: 0.25em 0.5em;
     text-align: left;
     white-space: nowrap;
   }
-  .ai-markdown th { background: hsl(var(--muted)); font-weight: 600; }
-  .ai-markdown hr { border: none; border-top: 1px solid hsl(var(--border)); margin: 0.8em 0; }
+  .ai-markdown th { background: var(--color-toolbar); font-weight: 600; color: var(--color-fg); }
+  .ai-markdown hr { border: none; border-top: 1px solid var(--color-line); margin: 0.8em 0; }
 }

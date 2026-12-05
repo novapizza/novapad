@@ -48,7 +48,8 @@ export const PRIMITIVE_ROW_H = 22
 export const MAX_VISIBLE_ENTRIES = 8
 const NODE_V_GAP = 18
 const NODE_H_GAP = 80
-const EDGE_COLORS = ['#2563eb', '#7c3aed', '#0d9488', '#d97706', '#e11d48', '#6366f1']
+// Diagram edges in line-strong (design/STYLEGUIDE.md › Previews › Diagrams).
+const EDGE_COLOR = 'var(--color-line-strong)'
 
 function nodeHeight(primitiveEntries: { key: string; value: unknown }[]): number {
   return NODE_HEADER_H + Math.min(primitiveEntries.length, MAX_VISIBLE_ENTRIES) * PRIMITIVE_ROW_H + 12
@@ -198,7 +199,7 @@ export function applyLayout(tree: DiagramTree, collapsedIds: Set<string>): Diagr
     const cx = node.x
     const cy = node.y + node.height / 2
     const path = `M ${px} ${py} C ${px + NODE_H_GAP / 2} ${py} ${cx - NODE_H_GAP / 2} ${cy} ${cx} ${cy}`
-    const color = EDGE_COLORS[parent.depth % EDGE_COLORS.length]
+    const color = EDGE_COLOR
     edges.push({ fromId: parent.id, toId: node.id, path, color })
   }
 

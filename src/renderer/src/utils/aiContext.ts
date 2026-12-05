@@ -87,7 +87,7 @@ export function buildDocContext(mode?: ContextMode): DocContext {
       fileName,
       language,
       notice:
-        'This file is too large to send in full. Select the part you want the assistant to look at.'
+        'File too large to send in full. Select the part to send.'
     }
   }
   if (buffer.isLargeFile && requested === 'document') {
@@ -97,14 +97,14 @@ export function buildDocContext(mode?: ContextMode): DocContext {
         fileName,
         language,
         notice:
-          'This file is too large to send in full. Select the part you want the assistant to look at.'
+          'File too large to send in full. Select the part to send.'
       }
     }
     resolved = 'selection'
-    notice = 'Large file — sending the selection only.'
+    notice = 'Large file: sending the selection only'
   } else if (requested === 'selection') {
     if (!hasSelection) {
-      return { ...EMPTY, fileName, language, notice: 'Nothing is selected.' }
+      return { ...EMPTY, fileName, language, notice: 'Nothing selected' }
     }
     resolved = 'selection'
   } else if (requested === 'document') {
@@ -126,8 +126,8 @@ export function buildDocContext(mode?: ContextMode): DocContext {
     text = text.slice(0, cap)
     truncated = true
     notice =
-      `Only the first ${formatBytes(cap)} of ${formatBytes(fullLength)} was sent ` +
-      `(limit set in Settings → AI Assistant).`
+      `Sent the first ${formatBytes(cap)} of ${formatBytes(fullLength)} ` +
+      `(the limit in “Settings › AI assistant › Limit context to”)`
   }
 
   const lineCount = range.endLineNumber - range.startLineNumber + 1
@@ -135,7 +135,7 @@ export function buildDocContext(mode?: ContextMode): DocContext {
     resolved === 'selection' ? 'selection' : 'whole document',
     `${lineCount.toLocaleString()} line${lineCount === 1 ? '' : 's'}`,
     formatBytes(text.length)
-  ].join(' · ')
+  ].join(', ')
 
   return {
     text,

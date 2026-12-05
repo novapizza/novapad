@@ -91,7 +91,7 @@ export function useFileOps() {
       // "Cannot create a string longer than 0x1fffffe8 characters".
       const route = stat.exists ? routeFileOpen(fp, stat.size) : 'normal'
       if (route === 'tooLarge') {
-        addToast(tooLargeMessage(fp, stat.size), 'error')
+        addToast("Couldn't open file", 'error', { detail: tooLargeMessage(fp, stat.size) })
         continue
       }
       if (route === 'largeJson') {
@@ -102,7 +102,7 @@ export function useFileOps() {
 
       const result = await window.api.file.read(fp)
       if (result.error) {
-        addToast(`Failed to open: ${result.error}`, 'error')
+        addToast(`Couldn't open ${fp.replace(/\\/g, '/').split('/').pop() ?? fp}`, 'error', { detail: result.error })
         continue
       }
 
@@ -155,7 +155,7 @@ export function useFileOps() {
       const route = stat.exists ? routeFileOpen(buf.filePath, stat.size) : 'normal'
       if (route === 'tooLarge') {
         useEditorStore.getState().updateBuffer(id, { missing: true, loaded: true })
-        addToast(tooLargeMessage(buf.filePath, stat.size), 'error')
+        addToast(`Couldn't open ${buf.title}`, 'error', { detail: tooLargeMessage(buf.filePath, stat.size) })
         return false
       }
       if (route === 'largeJson') {
@@ -166,7 +166,7 @@ export function useFileOps() {
       const result = await window.api.file.read(buf.filePath)
       if (result.error) {
         useEditorStore.getState().updateBuffer(id, { missing: true, loaded: true })
-        addToast(`File not found: ${buf.title}`, 'warn')
+        addToast(`Couldn't find ${buf.title}`, 'warn')
         return false
       }
 
@@ -341,9 +341,10 @@ export function useFileOps() {
     if (externallyChangedCount > 0) {
       addToast(
         externallyChangedCount === 1
-          ? 'A restored file changed on disk while the app was closed — your unsaved version is shown.'
-          : `${externallyChangedCount} restored files changed on disk while the app was closed — your unsaved versions are shown.`,
-        'warn'
+          ? 'Restored file changed on disk'
+          : `${externallyChangedCount} restored files changed on disk`,
+        'warn',
+        { detail: externallyChangedCount === 1 ? 'It changed while NovaPad was closed. Your unsaved version is shown.' : 'They changed while NovaPad was closed. Your unsaved versions are shown.' }
       )
     }
 
@@ -480,7 +481,7 @@ export function useFileOps() {
     const content = buf.model?.getValue() ?? buf.content
     const result = await window.api.file.write(filePath, content, buf.encoding, buf.eol, buf.hasBom)
     if (result.error) {
-      addToast(`Save failed: ${result.error}`, 'error')
+      addToast("Couldn't save file", 'error', { detail: result.error })
       return false
     }
 
@@ -522,7 +523,7 @@ export function useFileOps() {
     const content = buf.model?.getValue() ?? buf.content
     const result = await window.api.file.write(res.filePath, content, buf.encoding, buf.eol, buf.hasBom)
     if (result.error) {
-      addToast(`Save failed: ${result.error}`, 'error')
+      addToast("Couldn't save file", 'error', { detail: result.error })
       return false
     }
 
@@ -556,9 +557,9 @@ export function useFileOps() {
     if (!buf) return
     if (buf.isDirty) {
       const ok = await window.api.dialog.confirm(
-        `'${buf.title}' has unsaved changes.`,
-        'Your changes will be lost if you close without saving.',
-        'Close anyway'
+        `Close ${buf.title} without saving?`,
+        'Your changes will be lost.',
+        'Close without saving'
       )
       if (!ok) return
       // The buffer may have been closed or saved while the modal was up.
@@ -580,7 +581,7 @@ export function useFileOps() {
     // only auto-reloads clean buffers.)
     if (buf.isDirty) {
       const ok = await window.api.dialog.confirm(
-        `Reload '${buf.title}' from disk?`,
+        `Reload ${buf.title} from disk?`,
         'Your unsaved changes will be lost.',
         'Reload'
       )
@@ -588,7 +589,7 @@ export function useFileOps() {
     }
     if (buf.kind === 'largeJson') { await reloadLargeJson(id); return }
     const result = await window.api.file.read(buf.filePath)
-    if (result.error) { addToast(`Reload failed: ${result.error}`, 'error'); return }
+    if (result.error) { addToast(`Couldn't reload ${buf.title}`, 'error', { detail: result.error }); return }
     buf.model?.setValue(result.content)
     updateBuffer(id, {
       content: result.content,

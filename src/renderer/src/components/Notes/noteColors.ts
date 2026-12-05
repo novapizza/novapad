@@ -1,34 +1,32 @@
 import type { NoteColor } from '../../store/notesStore'
 
 /**
- * Note tint → Tailwind class. Values resolve from CSS variables (see the
- * `:root` / `.dark` blocks in styles/tailwind.css and the Solarized overrides
- * in utils/themes.ts) so a theme switch repaints instantly. Never use inline
- * `style` colours here — those would survive a theme change.
- *
- * 'default' reuses the existing card surface; it has no variable of its own.
+ * Note tints (design/STYLEGUIDE.md › Extra colours): content colours, the
+ * user's pick per note, fixed whatever the theme picks. Values live once in
+ * styles/tailwind.css (`--color-note-*`, light and dark), so a mode switch
+ * repaints at once. 'default' is the card's own `toolbar` fill (Nova › Cards).
  */
 export const NOTE_BG: Record<NoteColor, string> = {
-  default: 'bg-card',
-  yellow: 'bg-[hsl(var(--note-yellow))]',
-  green: 'bg-[hsl(var(--note-green))]',
-  blue: 'bg-[hsl(var(--note-blue))]',
-  pink: 'bg-[hsl(var(--note-pink))]',
-  purple: 'bg-[hsl(var(--note-purple))]'
+  default: 'bg-toolbar',
+  yellow: 'bg-[var(--color-note-yellow)]',
+  green: 'bg-[var(--color-note-green)]',
+  blue: 'bg-[var(--color-note-blue)]',
+  pink: 'bg-[var(--color-note-pink)]',
+  purple: 'bg-[var(--color-note-purple)]'
 }
 
 export interface NoteSwatch {
   color: NoteColor
   label: string
-  /** Small square shown in the overflow menu. */
-  swatchClass: string
+  /** The swatch's colour, for swatchFill() (lib/swatch.ts). */
+  fill: string
 }
 
 export const NOTE_SWATCHES: NoteSwatch[] = [
-  { color: 'default', label: 'Default', swatchClass: 'bg-secondary' },
-  { color: 'yellow', label: 'Yellow', swatchClass: 'bg-[hsl(var(--note-yellow))]' },
-  { color: 'green', label: 'Green', swatchClass: 'bg-[hsl(var(--note-green))]' },
-  { color: 'blue', label: 'Blue', swatchClass: 'bg-[hsl(var(--note-blue))]' },
-  { color: 'pink', label: 'Pink', swatchClass: 'bg-[hsl(var(--note-pink))]' },
-  { color: 'purple', label: 'Purple', swatchClass: 'bg-[hsl(var(--note-purple))]' }
+  { color: 'default', label: 'Default', fill: 'var(--color-toolbar)' },
+  { color: 'yellow', label: 'Yellow', fill: 'var(--color-note-yellow)' },
+  { color: 'green', label: 'Green', fill: 'var(--color-note-green)' },
+  { color: 'blue', label: 'Blue', fill: 'var(--color-note-blue)' },
+  { color: 'pink', label: 'Pink', fill: 'var(--color-note-pink)' },
+  { color: 'purple', label: 'Purple', fill: 'var(--color-note-purple)' }
 ]

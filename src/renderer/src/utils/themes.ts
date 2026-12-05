@@ -1,308 +1,233 @@
+import { DEFAULTS, contrast, deriveRoles, formatColor, parseColor, validPick, type ThemePicks } from '../lib/theme-colors'
+
 /**
- * Theme catalog. A theme is data: a base (light/dark, which drives the `.dark`
- * class + Monaco base), an optional set of CSS-variable token overrides applied
- * on top of that base, the Monaco theme name, and a few colors for the gallery
- * card preview.
+ * NovaPad's theme model (design/STYLEGUIDE.md › Settings › Appearance and
+ * Editor colours; Jasper, 2026-12-05).
  *
- * `dark` (NovaPad, the default) and `light` (NovaPad Light) carry no token
- * overrides — they rely on the static `.dark` / `:root` blocks in tailwind.css.
- * Named themes like `paper`, `solarized-light` and `dracula` override the tokens. The
- * ids `dark` / `light` predate the NovaPad themes and are kept so saved configs
- * and the View ▸ Toggle Theme action keep working. Adding a theme = one entry here.
+ * - The **mode** is light or dark (`config.theme`), switched by the top
+ *   bar's moon / sun and View › Toggle Theme. The window's colours come from
+ *   the Nova roles in tailwind.css plus the user's custom theme picks
+ *   (lib/themePicks.ts).
+ * - **Editor colours** colour the user's text: per mode a preset (NovaPad,
+ *   Dracula; NovaPad, Paper, Solarized Light) and any roles the user changed
+ *   (`config.editorColours`). They set the syn-* and editor mark roles, so
+ *   Monaco, the JSON preview and Markdown code all follow.
+ *
+ * Paper, Solarized Light and Dracula used to be whole-app themes; a saved
+ * one migrates to its mode plus that preset (migrateTheme).
  */
 
-export type ThemeBase = 'light' | 'dark'
+export type ThemeMode = 'light' | 'dark'
 
-export interface ThemePreview {
-  chrome: string
-  bg: string
-  text: string
-  accent: string
-  kw: string
-  str: string
-  com: string
-  num: string
+/** `config.theme` as a mode; anything that isn't 'light' reads as dark
+ *  (Nova: apps start dark). */
+export function modeOf(theme: string | null | undefined): ThemeMode {
+  if (theme === 'light' || theme === 'paper' || theme === 'solarized-light') return 'light'
+  return 'dark'
 }
 
-export interface ThemeDef {
-  id: string
+/** The top bar asks for the theme's base (light or dark). */
+export function getTheme(id: string): { id: ThemeMode; base: ThemeMode } {
+  const mode = modeOf(id)
+  return { id: mode, base: mode }
+}
+
+const MODE_KEY = 'novapad-theme-mode'
+
+/** The mode on `<html>`: the `.dark` class (Tailwind darkMode 'class').
+ *  Remembered in localStorage for public/theme-prepaint.js. */
+export function applyTheme(theme: string): void {
+  const mode = modeOf(theme)
+  document.documentElement.classList.toggle('dark', mode === 'dark')
+  try { localStorage.setItem(MODE_KEY, mode) } catch { /* storage off: no pre-paint mode */ }
+}
+
+export function currentMode(): ThemeMode {
+  return document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+}
+
+// ── Editor colours ──────────────────────────────────────────────────────────
+
+/** Text styles: the syn-* roles (design/STYLEGUIDE.md › Extra colours). */
+export const SYN_ROLES = ['keyword', 'string', 'number', 'literal', 'comment', 'type', 'function', 'punctuation'] as const
+export type SynRole = typeof SYN_ROLES[number]
+
+/** Editor marks: role name → CSS variable. Current line and bookmarks
+ *  have no role in tailwind.css; their defaults are the fallbacks here. */
+export const MARK_ROLES = ['selection', 'find-match', 'find-match-current', 'line', 'bookmark'] as const
+export type MarkRole = typeof MARK_ROLES[number]
+
+export const MARK_VAR: Record<MarkRole, string> = {
+  'selection': '--color-editor-selection',
+  'find-match': '--color-find-match',
+  'find-match-current': '--color-find-match-current',
+  'line': '--color-editor-line',
+  'bookmark': '--color-editor-bookmark',
+}
+
+/** A mark's colour in CSS, its default as the fallback. */
+export const MARK_CSS: Record<MarkRole, string> = {
+  'selection': 'var(--color-editor-selection)',
+  'find-match': 'var(--color-find-match)',
+  'find-match-current': 'var(--color-find-match-current)',
+  'line': 'var(--color-editor-line, var(--color-hover-overlay))',
+  'bookmark': 'var(--color-editor-bookmark, var(--color-accent))',
+}
+
+export type EditorRole = SynRole | MarkRole
+export type PresetId = 'novapad' | 'dracula' | 'paper' | 'solarized-light'
+
+export interface EditorPreset {
+  id: PresetId
   name: string
-  sub: string
-  base: ThemeBase
-  /** Monaco theme name (registered in monacoThemes.ts). */
-  monaco: string
-  /** CSS variable overrides ('--x' → 'H S% L%'). Absent → use base defaults. */
-  tokens?: Record<string, string>
-  /** Colors for the Settings gallery card mock. */
-  preview: ThemePreview
+  /** The text styles, content colours (design/STYLEGUIDE.md › Differs). */
+  syn: Record<SynRole, string>
 }
 
-// Solarized Light — canonical palette mapped onto the app's token set.
-const SOLARIZED_LIGHT_TOKENS: Record<string, string> = {
-  '--background': '46 42% 88%',
-  '--foreground': '194 14% 40%',
-  '--card': '44 87% 94%',
-  '--card-foreground': '194 14% 40%',
-  '--popover': '44 87% 94%',
-  '--popover-foreground': '194 14% 40%',
-  '--primary': '205 69% 49%',
-  '--primary-foreground': '44 87% 97%',
-  '--secondary': '46 42% 85%',
-  '--secondary-foreground': '194 14% 40%',
-  '--muted': '46 42% 86%',
-  '--muted-foreground': '186 8% 50%',
-  '--accent': '205 69% 49%',
-  '--accent-foreground': '44 87% 97%',
-  '--destructive': '1 71% 52%',
-  '--destructive-foreground': '44 87% 97%',
-  '--border': '46 30% 80%',
-  '--input': '46 30% 80%',
-  '--ring': '205 69% 49%',
-  '--toolbar': '46 42% 86%',
-  '--toolbar-foreground': '194 14% 40%',
-  '--toolbar-border': '46 30% 80%',
-  '--tab-active': '44 87% 94%',
-  '--tab-inactive': '46 42% 86%',
-  '--tab-hover': '46 50% 90%',
-  '--tab-foreground': '194 14% 40%',
-  '--tab-muted': '186 8% 55%',
-  '--statusbar': '205 69% 45%',
-  '--statusbar-foreground': '44 87% 97%',
-  '--explorer': '46 42% 89%',
-  '--explorer-foreground': '194 14% 40%',
-  '--explorer-hover': '46 50% 84%',
-  '--explorer-active': '205 50% 85%',
-  '--gutter': '46 42% 88%',
-  '--gutter-foreground': '186 8% 60%',
-  '--line-highlight': '46 50% 90%',
-  '--sidebar-background': '46 42% 89%',
-  '--sidebar-foreground': '194 14% 40%',
-  '--sidebar-primary': '205 69% 49%',
-  '--sidebar-primary-foreground': '44 87% 97%',
-  '--sidebar-accent': '46 50% 84%',
-  '--sidebar-accent-foreground': '194 14% 40%',
-  '--sidebar-border': '46 30% 80%',
-  '--sidebar-ring': '205 69% 49%',
-  '--tok-key': '205 69% 45%',
-  '--tok-string': '175 59% 35%',
-  '--tok-bool': '237 43% 55%',
-  '--tok-null': '186 8% 50%',
-  '--tok-num': '18 80% 44%',
-  '--tok-brace': '196 13% 45%',
-  // Sticky-note tints. The :root tints are tuned against a white --card;
-  // Solarized's is cream (44 87% 94%), so these are re-tuned onto Solarized's
-  // own accent hues to stop them reading as cold patches on a warm surface.
-  // Listing them here also enrols them in ALL_TOKEN_KEYS, so switching away
-  // from Solarized clears them rather than leaking into the next theme.
-  '--note-yellow': '45 60% 85%',
-  '--note-green': '68 35% 84%',
-  '--note-blue': '205 45% 87%',
-  '--note-pink': '331 40% 89%',
-  '--note-purple': '237 35% 88%'
+/** NovaPad's own text styles, exactly as in styles/tailwind.css (keep the
+ *  two in step): the cards draw them, and they're the base a changed role
+ *  or a custom base starts from. */
+const NOVAPAD_SYN: Record<ThemeMode, Record<SynRole, string>> = {
+  dark: {
+    keyword: '#f0abfc', string: '#9be3b4', number: '#fcd34d', literal: '#67e8f9',
+    comment: '#8b86a3', type: '#67e8f9', function: '#93c5fd', punctuation: '#a9a3bf',
+  },
+  light: {
+    keyword: '#a21caf', string: '#237a46', number: '#a94d06', literal: '#0e7490',
+    comment: '#6f6a85', type: '#0e7490', function: '#1d4ed8', punctuation: '#5b5672',
+  },
 }
 
-// Dracula — the pre-1.6.8 dark chrome, now an optional theme. Hue ~231 chrome
-// kept in sync with the Monaco 'dracula' editor theme (editor.background #282a36).
-const DRACULA_TOKENS: Record<string, string> = {
-  '--background': '231 15% 18%',
-  '--foreground': '60 30% 96%',
-  '--card': '232 14% 21%',
-  '--card-foreground': '60 30% 96%',
-  '--popover': '232 14% 21%',
-  '--popover-foreground': '60 30% 96%',
-  '--primary': '262 80% 70%',
-  '--primary-foreground': '0 0% 100%',
-  '--secondary': '232 14% 26%',
-  '--secondary-foreground': '60 30% 96%',
-  '--muted': '232 14% 24%',
-  '--muted-foreground': '225 20% 62%',
-  '--accent': '262 80% 70%',
-  '--accent-foreground': '0 0% 100%',
-  '--destructive': '0 62% 55%',
-  '--destructive-foreground': '0 0% 100%',
-  '--border': '232 14% 27%',
-  '--input': '232 14% 27%',
-  '--ring': '262 80% 70%',
-  '--toolbar': '231 15% 16%',
-  '--toolbar-foreground': '60 20% 88%',
-  '--toolbar-border': '232 14% 25%',
-  '--tab-active': '231 15% 18%',
-  '--tab-inactive': '231 15% 14%',
-  '--tab-hover': '231 15% 20%',
-  '--tab-foreground': '60 30% 96%',
-  '--tab-muted': '225 15% 58%',
-  '--statusbar': '262 55% 45%',
-  '--statusbar-foreground': '0 0% 100%',
-  '--explorer': '231 15% 15%',
-  '--explorer-foreground': '60 20% 86%',
-  '--explorer-hover': '232 14% 24%',
-  '--explorer-active': '232 14% 31%',
-  '--gutter': '231 15% 16%',
-  '--gutter-foreground': '225 15% 45%',
-  '--line-highlight': '232 14% 26%',
-  '--sidebar-background': '231 15% 15%',
-  '--sidebar-foreground': '60 20% 86%',
-  '--sidebar-primary': '262 80% 70%',
-  '--sidebar-primary-foreground': '0 0% 100%',
-  '--sidebar-accent': '232 14% 24%',
-  '--sidebar-accent-foreground': '60 30% 96%',
-  '--sidebar-border': '232 14% 25%',
-  '--sidebar-ring': '262 80% 70%',
-  '--tok-key': '191 97% 77%',
-  '--tok-string': '65 92% 76%',
-  '--tok-bool': '326 100% 74%',
-  '--tok-null': '225 27% 65%',
-  '--tok-num': '265 89% 78%',
-  '--tok-brace': '60 30% 90%',
-  '--note-yellow': '48 25% 28%',
-  '--note-green': '142 22% 26%',
-  '--note-blue': '210 30% 29%',
-  '--note-pink': '335 25% 30%',
-  '--note-purple': '265 28% 31%'
+/** Presets per mode, from the Monaco themes they replace (DRACULA_RULES,
+ *  NOVAPAD_PAPER_RULES, SOLARIZED_LIGHT_RULES before 2026-12-05). Each
+ *  colour is held to 4.5:1 on content when applied (ensureContrast). */
+export const EDITOR_PRESETS: Record<ThemeMode, EditorPreset[]> = {
+  dark: [
+    { id: 'novapad', name: 'NovaPad', syn: NOVAPAD_SYN.dark },
+    {
+      // Dracula's official palette (https://draculatheme.com, MIT).
+      id: 'dracula', name: 'Dracula',
+      syn: {
+        keyword: '#ff79c6', string: '#f1fa8c', number: '#bd93f9', literal: '#bd93f9',
+        comment: '#6272a4', type: '#8be9fd', function: '#50fa7b', punctuation: '#f8f8f2',
+      },
+    },
+  ],
+  light: [
+    { id: 'novapad', name: 'NovaPad', syn: NOVAPAD_SYN.light },
+    {
+      id: 'paper', name: 'Paper',
+      syn: {
+        keyword: '#a21caf', string: '#237a46', number: '#b45309', literal: '#0e7490',
+        comment: '#8c8c8c', type: '#0e7490', function: '#1d4ed8', punctuation: '#666666',
+      },
+    },
+    {
+      // Ethan Schoonover's Solarized palette.
+      id: 'solarized-light', name: 'Solarized Light',
+      syn: {
+        keyword: '#859900', string: '#2aa198', number: '#d33682', literal: '#cb4b16',
+        comment: '#93a1a1', type: '#b58900', function: '#268bd2', punctuation: '#657b83',
+      },
+    },
+  ],
 }
 
-// NovaPad Paper — a calm, near-colourless light theme (see
-// .docs/features/rebrand/light-theme-vs-claude.md). Rules:
-//  - greys are pure grey (0% saturation), no purple tint;
-//  - the frame (toolbar, tabs, status bar, sidebar) is the same white as the
-//    content, separated by hairlines;
-//  - hover and selected states are grey; fuchsia is kept only for emphasis
-//    (primary buttons, focus ring, cursor, active-tab marker);
-//  - 14px UI base (scales rem text and spacing; the editor font is separate)
-//    and rounder corners (6 / 8 / 10px).
-const PAPER_TOKENS: Record<string, string> = {
-  '--background': '0 0% 100%',
-  '--foreground': '0 0% 9.8%',
-  '--card': '0 0% 100%',
-  '--card-foreground': '0 0% 9.8%',
-  '--popover': '0 0% 100%',
-  '--popover-foreground': '0 0% 9.8%',
-  '--primary': '295 72% 39.8%',
-  '--primary-foreground': '0 0% 100%',
-  '--secondary': '0 0% 95.3%',
-  '--secondary-foreground': '0 0% 9.8%',
-  '--muted': '0 0% 95.3%',
-  '--muted-foreground': '0 0% 40%',
-  '--accent': '0 0% 94.9%',
-  '--accent-foreground': '0 0% 9.8%',
-  '--destructive': '0 72% 50.6%',
-  '--destructive-foreground': '0 0% 100%',
-  '--border': '0 0% 89.8%',
-  '--input': '0 0% 87.8%',
-  '--ring': '295 72% 39.8%',
-  '--toolbar': '0 0% 100%',
-  '--toolbar-foreground': '0 0% 40%',
-  '--toolbar-border': '0 0% 89.8%',
-  '--tab-active': '0 0% 100%',
-  '--tab-inactive': '0 0% 100%',
-  '--tab-hover': '0 0% 94.9%',
-  '--tab-foreground': '0 0% 9.8%',
-  '--tab-muted': '0 0% 40%',
-  '--statusbar': '0 0% 100%',
-  '--statusbar-foreground': '0 0% 40%',
-  '--explorer': '0 0% 100%',
-  '--explorer-foreground': '0 0% 20%',
-  '--explorer-hover': '0 0% 94.9%',
-  '--explorer-active': '0 0% 89.8%',
-  '--gutter': '0 0% 100%',
-  '--gutter-foreground': '0 0% 60%',
-  '--line-highlight': '0 0% 97.3%',
-  '--sidebar-background': '0 0% 100%',
-  '--sidebar-foreground': '0 0% 20%',
-  '--sidebar-primary': '295 72% 39.8%',
-  '--sidebar-primary-foreground': '0 0% 100%',
-  '--sidebar-accent': '0 0% 89.8%',
-  '--sidebar-accent-foreground': '0 0% 9.8%',
-  '--sidebar-border': '0 0% 89.8%',
-  '--sidebar-ring': '295 72% 39.8%',
-  // Syntax hues stay as NovaPad Light; only the neutral ones lose their tint.
-  '--tok-key': '295 72% 39.8%',
-  '--tok-string': '144 55% 30.8%',
-  '--tok-bool': '193 82% 31%',
-  '--tok-null': '0 0% 55%',
-  '--tok-num': '26 90% 37.1%',
-  '--tok-brace': '0 0% 40%',
-  // Not 'H S% L%' values: these are used as-is (see tailwind.css).
-  '--scrollbar-track': 'transparent',
-  '--ui-font-size': '14px',
-  '--radius-default': '6px',
-  '--radius-sm': '6px',
-  '--radius-md': '8px',
-  '--radius-lg': '10px'
+export interface ModeColours {
+  preset: PresetId
+  /** Roles the user changed, `#rrggbb`. */
+  overrides: Partial<Record<EditorRole, string>>
+}
+export type EditorColours = Record<ThemeMode, ModeColours>
+
+export const EDITOR_COLOURS_DEFAULT: EditorColours = {
+  dark: { preset: 'novapad', overrides: {} },
+  light: { preset: 'novapad', overrides: {} },
 }
 
-export const THEMES: ThemeDef[] = [
-  {
-    id: 'dark',
-    name: 'NovaPad',
-    sub: 'Default',
-    base: 'dark',
-    monaco: 'novapad-dark',
-    preview: { chrome: '#100e17', bg: '#0b0a10', text: '#edeaf7', accent: '#f0abfc', kw: '#f0abfc', str: '#9be3b4', com: '#6b6585', num: '#fcd34d' }
-  },
-  {
-    id: 'light',
-    name: 'NovaPad Light',
-    sub: 'Light',
-    base: 'light',
-    monaco: 'novapad-light',
-    preview: { chrome: '#f6f5fa', bg: '#ffffff', text: '#1c1830', accent: '#a21caf', kw: '#a21caf', str: '#237a46', com: '#8a85a0', num: '#b45309' }
-  },
-  {
-    id: 'paper',
-    name: 'NovaPad Paper',
-    sub: 'Neutral',
-    base: 'light',
-    monaco: 'novapad-paper',
-    tokens: PAPER_TOKENS,
-    preview: { chrome: '#ffffff', bg: '#ffffff', text: '#191919', accent: '#a21caf', kw: '#a21caf', str: '#237a46', com: '#8c8c8c', num: '#b45309' }
-  },
-  {
-    id: 'solarized-light',
-    name: 'Solarized Light',
-    sub: 'Warm',
-    base: 'light',
-    monaco: 'solarized-light',
-    tokens: SOLARIZED_LIGHT_TOKENS,
-    preview: { chrome: '#eee8d5', bg: '#fdf6e3', text: '#657b83', accent: '#268bd2', kw: '#859900', str: '#2aa198', com: '#93a1a1', num: '#cb4b16' }
-  },
-  {
-    id: 'dracula',
-    name: 'Dracula',
-    sub: 'Optional',
-    base: 'dark',
-    monaco: 'dracula',
-    tokens: DRACULA_TOKENS,
-    preview: { chrome: '#21222c', bg: '#282a36', text: '#f8f8f2', accent: '#bd93f9', kw: '#ff79c6', str: '#f1fa8c', com: '#6272a4', num: '#bd93f9' }
+const ALL_ROLES: readonly string[] = [...SYN_ROLES, ...MARK_ROLES]
+
+/** A saved value as a clean EditorColours: unknown presets and malformed
+ *  colours fall back to the default, never an exception. */
+export function cleanEditorColours(raw: unknown): EditorColours {
+  const out: EditorColours = { dark: { preset: 'novapad', overrides: {} }, light: { preset: 'novapad', overrides: {} } }
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  for (const mode of ['dark', 'light'] as const) {
+    const m = (src[mode] && typeof src[mode] === 'object' ? src[mode] : {}) as Record<string, unknown>
+    if (EDITOR_PRESETS[mode].some((p) => p.id === m.preset)) out[mode].preset = m.preset as PresetId
+    const ov = (m.overrides && typeof m.overrides === 'object' ? m.overrides : {}) as Record<string, unknown>
+    for (const [role, v] of Object.entries(ov)) {
+      const hex = validPick(v)
+      if (hex && ALL_ROLES.includes(role)) out[mode].overrides[role as EditorRole] = hex
+    }
   }
-]
-
-/** Every token any theme may override — used to fully reset before applying.
- * Built from every theme, so a token only one theme sets is still cleared
- * when switching away from it. */
-const ALL_TOKEN_KEYS: string[] = [...new Set(THEMES.flatMap((t) => Object.keys(t.tokens ?? {})))]
-
-export function getTheme(id: string): ThemeDef {
-  return THEMES.find((t) => t.id === id) ?? THEMES[0]
+  return out
 }
 
-/** Monaco theme name for a given app theme id. */
-export function monacoThemeFor(id: string): string {
-  return getTheme(id).monaco
+/** A saved named theme ('paper', 'solarized-light', 'dracula') as its mode
+ *  plus that editor-colour preset; null for 'light' / 'dark'. */
+export function migrateTheme(theme: string): { mode: ThemeMode; preset: PresetId } | null {
+  if (theme === 'paper' || theme === 'solarized-light') return { mode: 'light', preset: theme }
+  if (theme === 'dracula') return { mode: 'dark', preset: 'dracula' }
+  return null
 }
 
-/**
- * Apply a theme to the document: toggle the `.dark` base class and set/clear the
- * CSS-variable overrides on <html>. (Monaco's theme is applied separately by the
- * editor panes via monacoThemeFor.)
- */
-export function applyTheme(id: string): void {
-  const def = getTheme(id)
-  const root = document.documentElement
-  root.classList.toggle('dark', def.base === 'dark')
-  for (const key of ALL_TOKEN_KEYS) {
-    const v = def.tokens?.[key]
-    if (v) root.style.setProperty(key, v)
-    else root.style.removeProperty(key)
+export function presetOf(mode: ThemeMode, id: PresetId): EditorPreset {
+  return EDITOR_PRESETS[mode].find((p) => p.id === id) ?? EDITOR_PRESETS[mode][0]
+}
+
+/** The content role for a mode under the theme picks (the editor's fill). */
+export function contentFor(mode: ThemeMode, picks: ThemePicks): string {
+  return deriveRoles(picks, mode, { neutrals: true }).content ?? DEFAULTS[mode].content
+}
+
+/** A text colour held to `min`:1 on `bg` (WCAG 2): its lightness moves away
+ *  from the ground, hue and chroma kept (Nova › Colour › Contrast
+ *  minimums). A colour that already reads comes back unchanged. */
+export function ensureContrast(hex: string, bg: string, min = 4.5): string {
+  if (contrast(hex, bg) >= min) return hex.toLowerCase()
+  const c = parseColor(hex)
+  const ground = parseColor(bg)
+  const up = ground.l < 0.5
+  // Search L between the colour's own and the far end of the range.
+  let lo = c.l, hi = up ? 1 : 0
+  for (let i = 0; i < 16; i++) {
+    const mid = (lo + hi) / 2
+    if (contrast(formatColor({ ...c, l: mid, alpha: 1 }), bg) >= min) hi = mid
+    else lo = mid
   }
+  return formatColor({ ...c, l: hi, alpha: 1 })
+}
+
+/** A mode's text styles as applied: the preset, the user's changes, each
+ *  held to 4.5:1 on that mode's content. */
+export function synFor(mode: ThemeMode, colours: ModeColours, picks: ThemePicks): Record<SynRole, string> {
+  const bg = contentFor(mode, picks)
+  const base = presetOf(mode, colours.preset).syn
+  const out = {} as Record<SynRole, string>
+  for (const role of SYN_ROLES) out[role] = ensureContrast(colours.overrides[role] ?? base[role], bg)
+  return out
+}
+
+/** The CSS for the editor colours of both modes (selectors as
+ *  lib/theme-colors.ts themeCss: dark on `html.dark.dark`, light on
+ *  `:root:not(.dark)`). A mode with the NovaPad preset, no changes and the
+ *  default base writes nothing, so the defaults apply untouched. */
+export function editorColoursCss(colours: EditorColours, picks: ThemePicks): string {
+  const blocks: string[] = []
+  for (const mode of ['dark', 'light'] as const) {
+    const m = colours[mode]
+    const base = mode === 'dark' ? picks.darkBase : picks.lightBase
+    const decls: string[] = []
+    const synChanged = m.preset !== 'novapad' || SYN_ROLES.some((r) => m.overrides[r]) || !!validPick(base)
+    if (synChanged) {
+      for (const [role, v] of Object.entries(synFor(mode, m, picks))) decls.push(`--color-syn-${role}: ${v};`)
+    }
+    for (const role of MARK_ROLES) {
+      const v = m.overrides[role]
+      if (v) decls.push(`${MARK_VAR[role]}: ${v};`)
+    }
+    if (decls.length) blocks.push(`${mode === 'dark' ? 'html.dark.dark' : ':root:not(.dark)'} { ${decls.join(' ')} }`)
+  }
+  return blocks.join('\n')
 }

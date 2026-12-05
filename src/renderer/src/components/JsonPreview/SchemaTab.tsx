@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react'
-import { Check, ShieldCheck } from 'lucide-react'
-import { ErrorRow } from './shared'
+import { ShieldCheck } from 'lucide-react'
+import { ErrorRow, TAB_BAR_STACK } from './shared'
+import { Icon } from '../nova/Icon'
+import { Select } from '../nova/SettingsRows'
+import { MessageBox } from '../nova/Feedback'
+import { ACCENT_BUTTON, TEXT_AREA } from '../nova/button-classes'
 
-// ajv pulled lazily on first mount of this tab — adds ~120KB only when needed.
+// ajv pulled lazily on first mount of this tab: adds ~120KB only when needed.
 type AjvModule = typeof import('ajv')
 type AddFormatsModule = typeof import('ajv-formats')
 
@@ -15,7 +19,7 @@ interface SchemaError {
 export function SchemaTab({ content }: { content: string }) {
   const [schemaText, setSchemaText] = useState('')
   const [result, setResult] = useState<{ valid: boolean; errors: SchemaError[]; schemas?: string[]; selected?: string } | null>(null)
-  const [topError, setTopError] = useState<string | null>(null)
+  const [topError, setTopError] = useState<{ title: string; detail?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [ajvMod, setAjvMod] = useState<{ Ajv: AjvModule['default']; addFormats: AddFormatsModule['default'] } | null>(null)
 
@@ -36,21 +40,21 @@ export function SchemaTab({ content }: { content: string }) {
     setTopError(null)
     setResult(null)
     if (!ajvMod) {
-      setTopError('Schema validator still loading…')
+      setTopError({ title: "Couldn't validate yet", detail: 'The validator is still loading' })
       return
     }
     let schemaParsed: unknown
     try {
       schemaParsed = JSON.parse(schemaText.trim())
     } catch {
-      setTopError('Schema is not valid JSON.')
+      setTopError({ title: "Schema isn't valid JSON" })
       return
     }
     let payloadParsed: unknown
     try {
       payloadParsed = JSON.parse(content.trim())
     } catch {
-      setTopError('Buffer content is not valid JSON.')
+      setTopError({ title: "File isn't valid JSON" })
       return
     }
     const sp = schemaParsed as Record<string, unknown>
@@ -64,12 +68,12 @@ export function SchemaTab({ content }: { content: string }) {
       availableSchemas.push(...Object.keys(defs))
       const chosen = overrideSchemaName ?? availableSchemas[0] ?? ''
       if (!chosen) {
-        setTopError('No schemas found in components.schemas / definitions.')
+        setTopError({ title: 'No schemas in the spec', detail: 'Looked in components.schemas and definitions' })
         return
       }
       const picked = (defs as Record<string, unknown>)[chosen]
       if (!picked) {
-        setTopError(`Schema "${chosen}" not found in spec.`)
+        setTopError({ title: `Couldn't find schema ${chosen}` })
         return
       }
       // Inline definitions so $refs in the picked schema can resolve.
@@ -94,7 +98,7 @@ export function SchemaTab({ content }: { content: string }) {
         selected: isOpenApi ? overrideSchemaName ?? availableSchemas[0] : undefined,
       })
     } catch (e) {
-      setTopError(`Schema compilation failed: ${e instanceof Error ? e.message : String(e)}`)
+      setTopError({ title: "Couldn't compile schema", detail: e instanceof Error ? e.message : String(e) })
     } finally {
       setBusy(false)
     }
@@ -102,58 +106,61 @@ export function SchemaTab({ content }: { content: string }) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="px-3 py-2 border-b border-border bg-secondary/10 flex flex-col gap-2">
+      <div className={TAB_BAR_STACK}>
         <textarea
           value={schemaText}
           onChange={(e) => setSchemaText(e.target.value)}
-          placeholder="Paste JSON Schema or OpenAPI/Swagger spec here…"
+          placeholder="Paste a JSON Schema or an OpenAPI / Swagger spec"
+          aria-label="Schema"
           spellCheck={false}
-          className="w-full h-24 resize-none rounded border border-border bg-background px-2 py-1.5 text-[13px] font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+          className={`${TEXT_AREA} w-full h-24 font-mono`}
         />
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={() => handleValidate()}
             disabled={busy || !ajvMod}
-            className="flex items-center gap-1.5 px-3 py-1 rounded text-[12px] font-bold bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
+            className={ACCENT_BUTTON}
           >
-            <ShieldCheck size={12} />
+            <Icon icon={ShieldCheck} size={16} />
             {busy ? 'Validating…' : 'Validate'}
           </button>
           {result?.schemas && result.schemas.length > 0 && (
-            <select
+            <Select<string>
               value={result.selected ?? ''}
-              onChange={(e) => handleValidate(e.target.value)}
-              className="text-[12px] px-2 py-1 rounded border border-border bg-background"
-            >
-              {result.schemas.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => handleValidate(v)}
+              label="Schema"
+              options={result.schemas.map((s) => ({ value: s, label: s }))}
+            />
           )}
         </div>
       </div>
-      {topError && <ErrorRow msg={topError} />}
-      <div className="flex-1 overflow-auto p-3">
+      {topError && <ErrorRow title={topError.title} detail={topError.detail} />}
+      <div className="flex-1 overflow-auto p-2.5 select-text">
         {!result ? (
-          <p className="text-muted-foreground text-[13px] italic">
-            Paste a JSON Schema or OpenAPI spec and click Validate. Buffer content is the payload.
-          </p>
+          topError ? null : (
+            <p className="text-xs text-fg-secondary">
+              Paste a JSON Schema or OpenAPI spec, then Validate. The file is checked against it.
+            </p>
+          )
         ) : result.valid ? (
-          <p className="text-emerald-500 font-semibold text-sm flex items-center gap-2">
-            <Check size={14} /> Valid — payload matches schema.
-          </p>
+          <MessageBox kind="success" title="Valid" detail="The file matches the schema" />
         ) : (
-          <div className="space-y-1.5">
-            <p className="text-red-500 font-semibold text-sm">{result.errors.length} validation error(s):</p>
-            {result.errors.map((e, i) => (
-              <div key={i} className="px-2 py-1.5 bg-red-500/5 border border-red-500/30 rounded text-[13px]">
-                <code className="font-mono text-red-600 dark:text-red-400 font-bold">{e.path}</code>
-                <span className="ml-2 text-foreground">{e.message}</span>
-                <span className="ml-1 text-muted-foreground text-[11px]">({e.keyword})</span>
-              </div>
-            ))}
+          <div className="flex flex-col gap-2.5">
+            <MessageBox
+              kind="error"
+              title={result.errors.length === 1 ? '1 error' : `${result.errors.length} errors`}
+              detail="The file doesn't match the schema"
+            />
+            <div className="divide-y divide-line-subtle">
+              {result.errors.map((e, i) => (
+                <div key={i} className="min-h-7 py-1.5 px-1 text-[13px]">
+                  <span className="font-mono text-danger-text">{e.path}</span>
+                  <span className="ml-2 text-fg">{e.message}</span>
+                  <span className="ml-1 text-[10px] font-medium text-fg-tertiary">({e.keyword})</span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>

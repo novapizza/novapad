@@ -169,6 +169,11 @@ interface ElectronAPI {
     getVersion: () => Promise<string>
   }
 
+  /** Windows/Linux: recolour the native window controls (titleBarOverlay). */
+  titleBar: {
+    setOverlay: (colors: { color: string; symbolColor: string }) => void
+  }
+
   zoom: {
     get: () => number
     set: (level: number) => number
@@ -179,7 +184,9 @@ interface ElectronAPI {
 
   update: {
     check: () => Promise<void>
+    download: () => Promise<void>
     install: () => Promise<void>
+    setAuto: (on: boolean) => Promise<void>
     capable: () => Promise<boolean>
   }
 

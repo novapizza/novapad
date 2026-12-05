@@ -1,15 +1,17 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react'
-import {
-  Braces, X, Wrench, GitCompare, Code2, Unlink, Network, ShieldCheck, Search, FileJson, FileCode,
-} from 'lucide-react'
+import { FileJson, FileCode } from 'lucide-react'
 import { useUIStore } from '../../store/uiStore'
 import { useEditorStore } from '../../store/editorStore'
-import { usePreviewFullscreen } from '../preview/previewFullscreen'
+import { usePreviewFullscreen, PreviewHeader } from '../preview/previewFullscreen'
+import { Icon } from '../nova/Icon'
+import { Segmented } from '../nova/Segmented'
+import { Wait } from '../nova/Feedback'
+import { ICON_BUTTON } from '../nova/button-classes'
 import { downloadText } from '../../utils/exportDoc'
 import { inferJsonSchema } from '../../utils/inferJsonSchema'
 import { FormatTab } from './FormatTab'
 
-// Format is the default tab → bundled with the pane shell so the first render
+// Format is the default tab, bundled with the pane shell so the first render
 // has no Suspense flash. Every other tab is code-split into its own chunk and
 // only fetched when the user clicks that tab. This keeps the initial pane
 // payload to ~Format + shell instead of ~all 8 tabs at once.
@@ -23,35 +25,26 @@ const UnescapeTab = lazy(() => import('./UnescapeTab'))
 
 type JsonTab = 'format' | 'repair' | 'diagram' | 'extract' | 'diff' | 'schema' | 'ts' | 'unescape'
 
-const TABS: Array<{ id: JsonTab; label: string; icon: React.ComponentType<{ size?: number; className?: string }> }> = [
-  { id: 'format', label: 'Format', icon: Braces },
-  { id: 'repair', label: 'Repair', icon: Wrench },
-  { id: 'diagram', label: 'Diagram', icon: Network },
-  { id: 'extract', label: 'Extract', icon: Search },
-  { id: 'diff', label: 'Diff', icon: GitCompare },
-  { id: 'schema', label: 'Schema', icon: ShieldCheck },
-  { id: 'ts', label: 'TS', icon: Code2 },
-  { id: 'unescape', label: 'Unescape', icon: Unlink },
+const TABS: Array<{ key: JsonTab; label: string }> = [
+  { key: 'format', label: 'Format' },
+  { key: 'repair', label: 'Repair' },
+  { key: 'diff', label: 'Diff' },
+  { key: 'extract', label: 'Extract' },
+  { key: 'schema', label: 'Schema' },
+  { key: 'ts', label: 'TS' },
+  { key: 'unescape', label: 'Unescape' },
+  { key: 'diagram', label: 'Diagram' },
 ]
 
-function TabFallback() {
-  return (
-    <div className="flex items-center justify-center h-full text-[13px] text-muted-foreground">
-      Loading…
-    </div>
-  )
-}
-
 /**
- * JSON Mighty preview pane — opens via Ctrl+P on a JSON buffer. Subscribes to
+ * JSON preview pane: opens via Ctrl+P on a JSON buffer. Subscribes to
  * the active Monaco model so its content tracks every keystroke. Renders a
  * tab strip at the top; each tab is a self-contained operation against the
  * current buffer (and, for Diff, optionally a second buffer or pasted JSON).
  */
 export const JsonPreviewPane: React.FC = () => {
   const [content, setContent] = useState('')
-  const setShowPreview = useUIStore((s) => s.setShowPreview)
-  const { sectionClass, Toggle: FullscreenToggle } = usePreviewFullscreen()
+  const { sectionClass } = usePreviewFullscreen()
   const [tab, setTab] = useState<JsonTab>('format')
 
   // Subscribe to whichever buffer is active in the editor store rather than to
@@ -87,7 +80,7 @@ export const JsonPreviewPane: React.FC = () => {
       const schema = inferJsonSchema(JSON.parse(content))
       downloadText(`${baseName}.schema.json`, JSON.stringify(schema, null, 2), 'application/json;charset=utf-8')
     } catch {
-      useUIStore.getState().addToast('Cannot infer schema — content is not valid JSON.', 'warn')
+      useUIStore.getState().addToast("Couldn't infer schema", 'error', { detail: "The file isn't valid JSON" })
     }
   }
 
@@ -103,67 +96,24 @@ export const JsonPreviewPane: React.FC = () => {
 
   return (
     <section className={sectionClass}>
-      <header className="px-3 py-2 border-b border-border flex items-center gap-2 bg-secondary/30">
-        <Braces size={14} className="text-muted-foreground" />
-        <span className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">
-          JSON Mighty Tools
-        </span>
-        <div className="ml-auto flex items-center gap-1">
-          <button
-            onClick={exportJson}
-            aria-label="Export formatted JSON"
-            title="Export formatted JSON"
-            className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <FileJson size={14} />
-          </button>
-          <button
-            onClick={exportSchema}
-            aria-label="Export inferred JSON Schema"
-            title="Export inferred JSON Schema"
-            className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <FileCode size={14} />
-          </button>
-          {FullscreenToggle}
-          <button
-            onClick={() => setShowPreview(false)}
-            aria-label="Close preview"
-            title="Close preview (Ctrl+P)"
-            className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <X size={14} />
-          </button>
-        </div>
-      </header>
+      <PreviewHeader kind="JSON">
+        <button type="button" onClick={exportJson} aria-label="Export formatted JSON" data-tip="Export JSON" className={ICON_BUTTON}>
+          <Icon icon={FileJson} size={16} />
+        </button>
+        <button type="button" onClick={exportSchema} aria-label="Export inferred JSON Schema" data-tip="Export schema" className={ICON_BUTTON}>
+          <Icon icon={FileCode} size={16} />
+        </button>
+      </PreviewHeader>
 
-      {/* Tab strip — horizontal scroll fallback for narrow panes */}
-      <div className="flex items-center gap-0.5 px-2 py-1.5 border-b border-border bg-secondary/10 overflow-x-auto">
-        {TABS.map((t) => {
-          const Icon = t.icon
-          const active = tab === t.id
-          return (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={
-                'flex items-center gap-1.5 px-2.5 py-1 rounded text-[12px] font-semibold transition-colors whitespace-nowrap ' +
-                (active
-                  ? 'bg-primary text-primary-foreground'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-secondary')
-              }
-            >
-              <Icon size={11} />
-              {t.label}
-            </button>
-          )
-        })}
+      {/* The tools, one segmented control; scrolls sideways in a narrow pane. */}
+      <div className="h-[53px] pb-px px-2.5 shrink-0 flex items-center overflow-x-auto bg-toolbar edge-b">
+        <Segmented<JsonTab> value={tab} onChange={setTab} options={TABS} />
       </div>
 
       <div className="flex-1 overflow-hidden">
         {tab === 'format' && <FormatTab content={content} />}
         {tab !== 'format' && (
-          <Suspense fallback={<TabFallback />}>
+          <Suspense fallback={<Wait label="Loading…" className="h-full" />}>
             {tab === 'repair' && <RepairTab content={content} />}
             {tab === 'diagram' && <DiagramTab content={content} />}
             {tab === 'extract' && <ExtractTab content={content} />}

@@ -28,6 +28,7 @@ import { PluginLoader } from './plugins/PluginLoader'
 import { SessionManager } from './sessions/SessionManager'
 import { installNavigationGuards } from './windows/navigationGuards'
 import { loadRecents } from './recentFiles'
+import { THEME_CHROME } from '../shared/themeChrome'
 
 // Mirror of the <meta> CSP in src/renderer/index.html, plus frame-ancestors
 // (which <meta> ignores). Keep the two in sync. style-src keeps 'unsafe-inline'
@@ -219,7 +220,23 @@ function createWindow(): void {
     // MenuBar. setMenuBarVisibility(false) below + a re-hide inside buildMenu
     // keep the native bar permanently invisible.
     autoHideMenuBar: false,
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    // Nova › Window chrome: macOS keeps the traffic lights at (20, 19) in the
+    // 53px top bar. Windows and Linux hide the native frame's title bar and
+    // draw the window controls over the right end of the same top bar
+    // (titleBarOverlay, 52px: the bar's content without its edge line). The
+    // renderer recolours them with the theme (window:set-title-bar-overlay).
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    ...(process.platform === 'darwin'
+      ? { trafficLightPosition: { x: 20, y: 19 } }
+      : {
+          titleBarOverlay: {
+            color: THEME_CHROME.dark.toolbar,
+            symbolColor: THEME_CHROME.dark.fgSecondary,
+            height: 52
+          }
+        }),
+    // The app starts dark (Nova › Colour); no white flash before the first paint.
+    backgroundColor: THEME_CHROME.dark.background,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,
@@ -424,6 +441,24 @@ ipcMain.on('window:toggle-maximize', () => {
   if (!win) return
   if (win.isMaximized()) win.unmaximize()
   else win.maximize()
+})
+
+// Windows/Linux: recolour the native window controls when the theme changes
+// (Nova › Window chrome › Shared copy of values). Only '#rrggbb' is accepted.
+const HEX_COLOR = /^#[0-9a-f]{6}$/i
+ipcMain.on('window:set-title-bar-overlay', (event, colors: unknown) => {
+  if (process.platform === 'darwin') return
+  const win = BrowserWindow.fromWebContents(event.sender)
+  if (!win || win !== mainWindow) return
+  const c = colors as { color?: unknown; symbolColor?: unknown } | null
+  const color = typeof c?.color === 'string' && HEX_COLOR.test(c.color) ? c.color : null
+  const symbolColor = typeof c?.symbolColor === 'string' && HEX_COLOR.test(c.symbolColor) ? c.symbolColor : null
+  if (!color || !symbolColor) return
+  try {
+    win.setTitleBarOverlay({ color, symbolColor, height: 52 })
+  } catch {
+    // Window managers without overlay support: nothing to recolour.
+  }
 })
 
 // Bidirectional state sync: renderer → main (update native menu checkboxes)

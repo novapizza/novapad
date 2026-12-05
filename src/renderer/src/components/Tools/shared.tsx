@@ -1,95 +1,98 @@
-import React, { useCallback, useState } from 'react'
-import { Copy, Check } from 'lucide-react'
+import React, { useCallback } from 'react'
+import { Copy } from 'lucide-react'
 import { useUIStore } from '../../store/uiStore'
+import { Icon } from '../nova/Icon'
+import { Segmented } from '../nova/Segmented'
+import { ICON_BUTTON, TEXT_AREA, TEXT_FIELD } from '../nova/button-classes'
 
-/** Copy-to-clipboard with a transient "copied" flash, shared by every tool panel. */
-export function useCopy(): { copy: (text: string, toastLabel?: string) => void; copiedKey: string | null } {
-  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+/* The Tools dialog's parts (design/STYLEGUIDE.md › Dialogs › Tools): fields
+   are Nova's text fields, options a segmented control, results read-only
+   fields with a Copy ICON_BUTTON. Values the user types or a tool computes
+   (hashes, tokens, code) use the editor font; labels stay Manrope. */
+
+/** Copy a value and say so in a toast ("Hash copied", Nova › Words). */
+export function useCopy(): { copy: (text: string, toastLabel?: string) => void } {
   const copy = useCallback((text: string, toastLabel?: string) => {
     if (!text) return
     void navigator.clipboard.writeText(text).then(
-      () => {
-        setCopiedKey(text)
-        setTimeout(() => setCopiedKey((k) => (k === text ? null : k)), 1500)
-        if (toastLabel) useUIStore.getState().addToast(`${toastLabel} copied`, 'info')
-      },
-      () => useUIStore.getState().addToast('Could not access the clipboard', 'error')
+      () => useUIStore.getState().addToast(toastLabel ? `${toastLabel} copied` : 'Copied', 'success'),
+      (err: unknown) =>
+        useUIStore.getState().addToast("Couldn't copy", 'error', { detail: err instanceof Error ? err.message : String(err) })
     )
   }, [])
-  return { copy, copiedKey }
+  return { copy }
 }
 
-/** Small icon-only copy button bound to a useCopy() instance. */
+/** The Copy ICON_BUTTON beside a result. */
 export function CopyButton({
   value,
   copy,
-  copiedKey,
-  title = 'Copy',
+  label = 'Copy',
   toastLabel
 }: {
   value: string
   copy: (text: string, toastLabel?: string) => void
-  copiedKey: string | null
-  title?: string
+  /** What it copies, for assistive tech ("Copy hash"). */
+  label?: string
   toastLabel?: string
 }): React.ReactElement {
-  const isCopied = copiedKey === value && !!value
   return (
     <button
       type="button"
       onClick={() => copy(value, toastLabel)}
       disabled={!value}
-      title={title}
-      className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-40 transition-colors"
+      className={ICON_BUTTON}
+      data-tip="Copy"
+      aria-label={label}
     >
-      {isCopied ? <Check size={13} className="text-green-500" /> : <Copy size={13} />}
-      {isCopied ? 'Copied' : 'Copy'}
+      <Icon icon={Copy} size={16} />
     </button>
   )
 }
 
-/** Section title used in tool panels. */
-export function ToolSection({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }): React.ReactElement {
+/** A block in a tool: its caption (Caption rank) with optional controls at
+ *  the right, then its fields. */
+export function ToolSection({ caption, children, right }: { caption: string; children: React.ReactNode; right?: React.ReactNode }): React.ReactElement {
   return (
     <section className="space-y-2">
-      <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</span>
-        {right}
+      <div className="min-h-8 flex items-center justify-between gap-3">
+        <span className="text-xs font-medium text-fg-secondary">{caption}</span>
+        {right && <div className="flex items-center gap-3">{right}</div>}
       </div>
       {children}
     </section>
   )
 }
 
-/** A labelled read-only output row with a copy button. */
+/** A labelled read-only result field with its Copy button. */
 export function OutputField({
   label,
   value,
   mono = true,
-  copy,
-  copiedKey
+  copy
 }: {
   label: string
   value: string
   mono?: boolean
   copy: (text: string, toastLabel?: string) => void
-  copiedKey: string | null
 }): React.ReactElement {
   return (
-    <div className="flex items-center gap-2">
-      <span className="w-20 shrink-0 text-xs text-muted-foreground">{label}</span>
+    <div className="flex items-center gap-3">
+      <span className="w-16 shrink-0 text-xs font-medium text-fg-secondary">{label}</span>
       <input
         readOnly
         value={value}
+        aria-label={label}
         onFocus={(e) => e.currentTarget.select()}
-        className={`flex-1 min-w-0 rounded border border-input bg-background px-2 py-1.5 text-sm text-foreground ${mono ? 'font-mono' : ''}`}
+        className={`${TEXT_FIELD} flex-1 min-w-0 ${mono ? 'font-mono' : ''}`}
       />
-      <CopyButton value={value} copy={copy} copiedKey={copiedKey} toastLabel={label} />
+      <CopyButton value={value} copy={copy} label={`Copy ${label}`} toastLabel={label} />
     </div>
   )
 }
 
-/** Segmented button group for choosing one of a small set of options. */
+/** One choice of a few: Nova's segmented control. `desc` becomes the
+ *  option's tooltip. */
 export function SegGroup<T extends string>({
   options,
   value,
@@ -100,42 +103,63 @@ export function SegGroup<T extends string>({
   onChange: (v: T) => void
 }): React.ReactElement {
   return (
-    <div className="flex flex-wrap gap-1.5">
-      {options.map((opt) => (
-        <button
-          key={opt.id}
-          type="button"
-          onClick={() => onChange(opt.id)}
-          title={opt.desc}
-          className={`rounded-md border px-3 py-1.5 text-sm transition-colors ${
-            value === opt.id
-              ? 'border-primary bg-primary/10 text-primary font-medium'
-              : 'border-border text-muted-foreground hover:bg-secondary hover:text-foreground'
-          }`}
-        >
-          {opt.label}
-        </button>
-      ))}
+    <div className="flex">
+      <Segmented
+        value={value}
+        onChange={onChange}
+        options={options.map((o) => ({ key: o.id, label: o.label, tip: o.desc }))}
+      />
     </div>
   )
 }
 
-/** Standard textarea styled with theme tokens. */
+/** A multi-line field for the tool's input (the user's text: editor font). */
 export function ToolTextarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>): React.ReactElement {
   const { className, ...rest } = props
+  return <textarea spellCheck={false} {...rest} className={`${TEXT_AREA} w-full font-mono ${className ?? ''}`} />
+}
+
+/** A read-only multi-line result, copied with the Copy button in its
+ *  section's header. */
+export function OutputBlock({ value, placeholder, rows = 6, label = 'Output' }: { value: string; placeholder?: string; rows?: number; label?: string }): React.ReactElement {
   return (
     <textarea
-      {...rest}
-      className={`w-full rounded border border-input bg-background px-3 py-2 text-sm font-mono text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 resize-y ${className ?? ''}`}
+      readOnly
+      value={value}
+      rows={rows}
+      aria-label={label}
+      placeholder={placeholder ?? 'Output shows here'}
+      spellCheck={false}
+      className={`${TEXT_AREA} w-full font-mono`}
     />
   )
 }
 
-/** Read-only output block (monospace, wraps). */
-export function OutputBlock({ value, placeholder }: { value: string; placeholder?: string }): React.ReactElement {
+/** A number field: Nova's text field, 64px wide. */
+export function NumberField({
+  value,
+  onChange,
+  min,
+  max,
+  label,
+  className = ''
+}: {
+  value: number
+  onChange: (n: number) => void
+  min?: number
+  max?: number
+  label: string
+  className?: string
+}): React.ReactElement {
   return (
-    <pre className="min-h-[120px] max-h-[50vh] overflow-auto rounded border border-border bg-muted/40 p-3 text-xs font-mono text-foreground whitespace-pre-wrap break-all">
-      {value || <span className="text-muted-foreground">{placeholder ?? 'Output appears here'}</span>}
-    </pre>
+    <input
+      type="number"
+      min={min}
+      max={max}
+      value={value}
+      aria-label={label}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className={`${TEXT_FIELD} w-16 tabular-nums ${className}`}
+    />
   )
 }

@@ -28,7 +28,7 @@ test.describe('Deeplink read-only buffers', () => {
       const tab = page.locator('[data-tab-title="report.md"]')
       await expect(tab).toBeVisible()
       await expect(tab.locator('[data-testid="tab-readonly-icon"]')).toBeVisible()
-      await expect(tab).toHaveAttribute('title', PAYLOAD.sourceUrl)
+      await expect(tab).toHaveAttribute('data-tip', PAYLOAD.sourceUrl)
 
       // StatusBar reflects the remote source and read-only state.
       await expect(page.locator('[data-testid="statusbar-filepath"]')).toHaveText(PAYLOAD.sourceUrl)
@@ -59,8 +59,8 @@ test.describe('Deeplink read-only buffers', () => {
     await sendDeeplink(electronApp, { ...PAYLOAD, preview: true })
     // Read-only tab still appears…
     await expect(page.locator('[data-tab-title="report.md"]')).toBeVisible()
-    // …and the Markdown Preview pane is shown alongside it.
-    await expect(page.getByText('Markdown Preview')).toBeVisible({ timeout: 10_000 })
+    // …and the Markdown preview pane (header "Markdown") is shown alongside it.
+    await expect(page.getByRole('heading', { name: 'Markdown', exact: true })).toBeVisible({ timeout: 10_000 })
   })
 
   test('new verb creates an editable (non-read-only) tab with inline content', async ({ page, electronApp }) => {

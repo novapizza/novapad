@@ -89,10 +89,9 @@ export function registerPluginHandlers(): void {
     if (fs.existsSync(targetPath)) {
       const confirm = await dialog.showMessageBox(win, {
         type: 'question',
-        buttons: ['Overwrite', 'Cancel'],
+        buttons: ['Replace', 'Cancel'],
         defaultId: 1,
-        title: 'Plugin Already Exists',
-        message: `Plugin "${pluginName}" is already installed. Overwrite?`
+        message: `Replace the installed ${pluginName} plugin?`
       })
       if (confirm.response !== 0) return null
 

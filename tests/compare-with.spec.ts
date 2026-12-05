@@ -5,7 +5,7 @@
 import { test, expect, sendIPC, setEditorText } from './fixtures'
 
 test.describe('Compare with… (tab right-click)', () => {
-  test('right-click → Compare with… → pick another tab → overlay opens with diff, Esc closes it', async ({ page, electronApp }) => {
+  test('right-click → Compare with… → pick another tab → overlay opens with diff, Esc or Back closes it', async ({ page, electronApp }) => {
     const overlay = page.getByTestId('compare-overlay')
 
     await test.step('two buffers with different content', async () => {
@@ -21,8 +21,10 @@ test.describe('Compare with… (tab right-click)', () => {
       await page.getByTestId('compare-with-new 1').click()
 
       await expect(overlay).toBeVisible({ timeout: 5_000 })
-      await expect(overlay.getByText('new 1', { exact: true })).toBeVisible()
-      await expect(overlay.getByText('new 2', { exact: true })).toBeVisible()
+      // The page's header names both files (the diff's column headers repeat them).
+      const header = overlay.getByRole('banner')
+      await expect(header.getByText('new 1', { exact: true })).toBeVisible()
+      await expect(header.getByText('new 2', { exact: true })).toBeVisible()
       // "four" is added and "two"→"TWO" is a change, so neither stat can be zero.
       await expect(page.getByTestId('compare-stat-added')).toBeVisible()
       await expect(page.getByTestId('compare-stat-removed')).toBeVisible()
@@ -32,6 +34,15 @@ test.describe('Compare with… (tab right-click)', () => {
 
     await test.step('Esc closes the overlay', async () => {
       await page.keyboard.press('Escape')
+      await expect(overlay).toHaveCount(0)
+    })
+
+    await test.step("the top bar's Back arrow closes the page too", async () => {
+      await page.locator('[data-tab-title="new 2"]').click({ button: 'right' })
+      await page.getByText('Compare with…').click()
+      await page.getByTestId('compare-with-new 1').click()
+      await expect(overlay).toBeVisible({ timeout: 5_000 })
+      await page.getByTestId('page-back').click()
       await expect(overlay).toHaveCount(0)
     })
   })

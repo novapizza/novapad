@@ -167,6 +167,13 @@ const api = {
     getVersion: (): Promise<string> => ipcRenderer.invoke('app:get-version')
   },
 
+  // Windows/Linux title bar: the native window controls (titleBarOverlay)
+  // follow the theme. Colours are '#rrggbb'; main validates them.
+  titleBar: {
+    setOverlay: (colors: { color: string; symbolColor: string }): void =>
+      ipcRenderer.send('window:set-title-bar-overlay', colors)
+  },
+
   // Whole-window zoom (UI + editor). Each method returns the resulting zoom level
   // so the renderer can persist it. Level 0 = 100%.
   zoom: {
@@ -181,8 +188,12 @@ const api = {
   update: {
     /** Trigger a manual update check. Renderer should show feedback toasts. */
     check: (): Promise<void> => ipcRenderer.invoke('update:check'),
+    /** Download the version the last check found (Settings › About › Update). */
+    download: (): Promise<void> => ipcRenderer.invoke('update:download'),
     /** Quit the app and install the downloaded update. */
     install: (): Promise<void> => ipcRenderer.invoke('update:install'),
+    /** Settings › About › Auto-update NovaPad changed. */
+    setAuto: (on: boolean): Promise<void> => ipcRenderer.invoke('update:set-auto', on),
     /** Query whether auto-update is capable (packaged + writable install dir). */
     capable: (): Promise<boolean> => ipcRenderer.invoke('update:capable')
   },

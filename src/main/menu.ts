@@ -72,7 +72,7 @@ export function buildMenu(win: BrowserWindow, recentFiles: string[] = []): void 
         },
         { type: 'separator' },
         {
-          label: 'Open...',
+          label: 'Open…',
           ...displayKey('CmdOrCtrl+O'),
           click: async () => {
             // Single "All Files" filter only — Windows persists the user's
@@ -91,7 +91,7 @@ export function buildMenu(win: BrowserWindow, recentFiles: string[] = []): void 
           }
         },
         {
-          label: 'Open Folder...',
+          label: 'Open Folder…',
           ...displayKey('CmdOrCtrl+Shift+O'),
           click: async () => {
             const result = await dialog.showOpenDialog(win, {
@@ -113,7 +113,7 @@ export function buildMenu(win: BrowserWindow, recentFiles: string[] = []): void 
           click: () => win.webContents.send('menu:file-save')
         },
         {
-          label: 'Save As...',
+          label: 'Save As…',
           ...displayKey('CmdOrCtrl+Shift+S'),
           click: () => win.webContents.send('menu:file-save-as')
         },
@@ -222,8 +222,8 @@ export function buildMenu(win: BrowserWindow, recentFiles: string[] = []): void 
         {
           label: 'Insert',
           submenu: [
-            { label: 'Date && Time — Short', click: () => win.webContents.send('editor:command', 'insertDateTimeShort') },
-            { label: 'Date && Time — Long', click: () => win.webContents.send('editor:command', 'insertDateTimeLong') }
+            { label: 'Date && Time (Short)', click: () => win.webContents.send('editor:command', 'insertDateTimeShort') },
+            { label: 'Date && Time (Long)', click: () => win.webContents.send('editor:command', 'insertDateTimeLong') }
           ]
         },
         { type: 'separator' },
@@ -278,42 +278,42 @@ export function buildMenu(win: BrowserWindow, recentFiles: string[] = []): void 
       label: '&Search',
       submenu: [
         {
-          label: 'Find...',
+          label: 'Find…',
           ...displayKey('CmdOrCtrl+F'),
           click: () => win.webContents.send('menu:find')
         },
         {
-          label: 'Replace...',
+          label: 'Replace…',
           ...displayKey('CmdOrCtrl+H'),
           click: () => win.webContents.send('menu:replace')
         },
         {
-          label: 'Find in Files...',
+          label: 'Find in Files…',
           ...displayKey('CmdOrCtrl+Shift+F'),
           click: () => win.webContents.send('menu:find-in-files')
         },
         { type: 'separator' },
         {
-          label: 'Command Palette...',
+          label: 'Command Palette…',
           ...displayKey('CmdOrCtrl+Shift+P'),
           click: () => win.webContents.send('menu:command-palette')
         },
         {
           // Moved off CmdOrCtrl+Shift+P, which the Command Palette now owns;
           // CmdOrCtrl+E is VS Code's own alias for the file finder.
-          label: 'Go to File...',
+          label: 'Go to File…',
           ...displayKey('CmdOrCtrl+E'),
           click: () => win.webContents.send('menu:goto-file')
         },
         {
-          label: 'Mark...',
+          label: 'Mark…',
           // No accelerator on macOS — ⌘+M is the standard minimize-window shortcut.
           ...(isMac ? {} : { accelerator: 'Ctrl+M' }),
           click: () => win.webContents.send('menu:mark')
         },
         { type: 'separator' },
         {
-          label: 'Go to Line...',
+          label: 'Go to Line…',
           ...displayKey('CmdOrCtrl+G'),
           click: () => win.webContents.send('editor:command', 'goToLine')
         },
@@ -576,7 +576,7 @@ export function buildMenu(win: BrowserWindow, recentFiles: string[] = []): void 
       id: 'plugins-menu',
       submenu: [
         {
-          label: 'Plugin Manager...',
+          label: 'Plugin Manager…',
           enabled: true,
           click: () => win.webContents.send('menu:plugin-manager')
         },
@@ -627,7 +627,7 @@ export function buildMenu(win: BrowserWindow, recentFiles: string[] = []): void 
         }]),
         { type: 'separator' },
         {
-          label: 'Check for Updates...',
+          label: 'Check for Updates…',
           click: () => win.webContents.send('menu:check-for-updates')
         },
         { type: 'separator' },

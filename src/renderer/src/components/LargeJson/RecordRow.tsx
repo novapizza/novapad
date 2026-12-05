@@ -1,7 +1,15 @@
 import React, { memo, useMemo } from 'react'
 import { ChevronDown, ChevronRight, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { JsonTreeNode } from '../JsonPreview/shared'
-import { cn } from '../../lib/utils'
+import { Icon } from '../nova/Icon'
+import { MessageBox, Wait } from '../nova/Feedback'
+
+/** A row's own actions are 24px bare buttons (Nova › Dense lists):
+ *  BARE_ICON_BUTTON / BARE_DANGER_ICON_BUTTON at 24px with a 14px icon. */
+const ROW_BUTTON_BASE =
+  'w-6 h-6 inline-flex items-center justify-center rounded-md flex-shrink-0 border border-transparent text-fg-secondary enabled:hover:bg-toolbar-hover enabled:hover:border-line-subtle disabled:text-fg-disabled'
+const ROW_BUTTON = `${ROW_BUTTON_BASE} enabled:hover:text-fg`
+const ROW_DANGER_BUTTON = `${ROW_BUTTON_BASE} enabled:hover:text-danger-text`
 
 export type RowStatus = 'original' | 'edited' | 'deleted'
 
@@ -35,78 +43,80 @@ export const RecordRow = memo(function RecordRow({ index, text, status, expanded
   }, [expanded, text])
 
   const deleted = status === 'deleted'
+  const state = status === 'edited' ? 'Edited' : deleted ? 'Deleted' : null
+  // A dense row (Nova › Cards, lists › Dense lists): 40px with its second
+  // line, line-subtle between rows, the hover-overlay layer under the
+  // pointer, the row's own 24px bare buttons shown while it's under the
+  // pointer. A deleted record reads struck through in fg-tertiary, not faded.
   return (
     <div
-      className={cn('border-b border-border/60', deleted && 'opacity-50')}
+      className="border-b border-line-subtle"
       data-testid="ljson-row"
       data-record-index={index}
       data-record-status={status}
     >
-      <div className="flex items-center gap-1 pr-2 group hover:bg-secondary/40">
+      <div className="group hover-overlay h-10 flex items-center gap-2 pr-2.5">
         <button
           type="button"
           aria-expanded={expanded}
-          className="flex items-center gap-2 flex-1 min-w-0 px-2 py-1 text-left"
+          className="h-full flex items-center gap-2 flex-1 min-w-0 pl-2.5 text-left outline-none focus-visible:outline-none"
           onClick={() => onToggle(index)}
         >
-          <span className="text-foreground/60 shrink-0">
-            {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          </span>
-          <span className="text-[11px] font-mono text-muted-foreground w-[7ch] shrink-0 text-right tabular-nums">
-            {index.toLocaleString()}
-          </span>
-          {status === 'edited' && (
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-primary shrink-0">edited</span>
-          )}
-          {deleted && (
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-destructive shrink-0">deleted</span>
-          )}
-          <span className={cn('text-[12px] font-mono truncate text-foreground/90', deleted && 'line-through')}>
-            {text === undefined ? <span className="italic text-muted-foreground">loading…</span> : preview(text)}
+          <Icon icon={expanded ? ChevronDown : ChevronRight} size={14} className="text-fg-secondary" />
+          <span className="flex-1 min-w-0 flex flex-col">
+            <span className="flex items-center gap-2 text-[10px] font-medium tabular-nums">
+              <span className="text-fg-secondary">Record {index.toLocaleString()}</span>
+              {state && (
+                <span className={deleted ? 'text-danger-text' : 'text-accent-text'}>{state}</span>
+              )}
+            </span>
+            <span className={`truncate font-mono text-[11px] ${deleted ? 'line-through text-fg-tertiary' : 'text-fg'}`}>
+              {text === undefined ? <span className="text-fg-tertiary">Loading…</span> : preview(text)}
+            </span>
           </span>
         </button>
-        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+        <div className="flex items-center gap-1 shrink-0 invisible group-hover:visible group-focus-within:visible">
           {status !== 'original' && (
             <button
               type="button"
-              title="Revert to original"
+              data-tip="Revert"
               aria-label="Revert record"
-              className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground"
+              className={ROW_BUTTON}
               onClick={() => onRevert(index)}
             >
-              <RotateCcw size={13} />
+              <Icon icon={RotateCcw} size={14} />
             </button>
           )}
           {!deleted && (
             <button
               type="button"
-              title="Edit record"
+              data-tip="Edit"
               aria-label="Edit record"
-              className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground"
+              className={ROW_BUTTON}
               onClick={() => onEdit(index)}
             >
-              <Pencil size={13} />
+              <Icon icon={Pencil} size={14} />
             </button>
           )}
           {!deleted && (
             <button
               type="button"
-              title="Delete record"
+              data-tip="Delete"
               aria-label="Delete record"
-              className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-destructive"
+              className={ROW_DANGER_BUTTON}
               onClick={() => onDelete(index)}
             >
-              <Trash2 size={13} />
+              <Icon icon={Trash2} size={14} />
             </button>
           )}
         </div>
       </div>
       {expanded && (
-        <div className="pl-8 pr-2 pb-2">
+        <div className="pl-8 pr-2.5 pb-2 select-text">
           {text === undefined ? (
-            <div className="text-[12px] italic text-muted-foreground py-1">Loading…</div>
+            <Wait label="Loading record…" />
           ) : parsed.error ? (
-            <div className="text-[12px] text-destructive py-1 font-mono">Invalid JSON: {parsed.error}</div>
+            <MessageBox kind="error" title="Couldn't read this record" detail={parsed.error} />
           ) : (
             <JsonTreeNode value={parsed.value} depth={0} autoExpand />
           )}

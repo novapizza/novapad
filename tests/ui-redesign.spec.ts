@@ -1,7 +1,7 @@
 import { test, expect, IS_MAC } from './fixtures'
 
 /**
- * Nova Suite chrome: custom MenuBar (Win/Linux), Explorer sidebar, StatusBar.
+ * Nova chrome: the top bar's menus (Win/Linux), the File browser sidebar, StatusBar.
  * Shell presence (menubar/toolbar/statusbar visible, sidebar hidden, "Ln 1, Col 1") is in seed.spec.ts;
  * native toggle IPCs and theme toggling are in menu-consolidation/bidirectional-sync.spec.ts.
  */
@@ -9,7 +9,8 @@ import { test, expect, IS_MAC } from './fixtures'
 test('MenuBar opens dropdowns and runs items', async ({ page }) => {
   test.skip(IS_MAC, 'MenuBar is not rendered on macOS (native menu)')
   const menubar = page.getByTestId('menubar')
-  const newFile = page.getByRole('button', { name: /^New File/ })
+  // Menu rows are Nova menus (Radix menuitems): label, then the key.
+  const newFile = page.getByRole('menuitem', { name: /^New file/ })
 
   await test.step('shows File, Edit, Search, View', async () => {
     for (const name of ['File', 'Edit', 'Search', 'View']) {
@@ -20,8 +21,8 @@ test('MenuBar opens dropdowns and runs items', async ({ page }) => {
   await test.step('File dropdown opens on click and lists items', async () => {
     await menubar.getByText('File', { exact: true }).click()
     await expect(newFile).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Save Ctrl/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Close File/ })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: /^Save\s*Ctrl/ })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: /^Close file/ })).toBeVisible()
   })
 
   await test.step('dropdown closes on outside click', async () => {
@@ -29,7 +30,7 @@ test('MenuBar opens dropdowns and runs items', async ({ page }) => {
     await expect(newFile).not.toBeVisible()
   })
 
-  await test.step('File > New File creates a new tab', async () => {
+  await test.step('File > New file creates a new tab', async () => {
     const tabs = page.locator('[data-tab-title]')
     const before = await tabs.count()
     await menubar.getByText('File', { exact: true }).click()
@@ -38,15 +39,16 @@ test('MenuBar opens dropdowns and runs items', async ({ page }) => {
   })
 })
 
-test('Explorer sidebar opens, closes and resizes', async ({ page }) => {
+test('File browser sidebar opens, closes and resizes', async ({ page }) => {
   const sidebar = page.getByTestId('sidebar')
-  const explorerBtn = page.getByTestId('toolbar').getByRole('button', { name: /^Explorer/ })
+  // The toolbar's first button toggles the File browser (the top bar's sidebar button went).
+  const explorerBtn = page.getByTestId('toolbar').getByRole('button', { name: 'File browser', exact: true })
 
-  await test.step('toolbar Explorer button opens the sidebar on the File Browser panel', async () => {
+  await test.step('toolbar File browser button opens the sidebar on the File browser panel', async () => {
     await expect(sidebar).not.toBeVisible()
     await explorerBtn.click()
     await expect(sidebar).toBeVisible()
-    await expect(sidebar.getByText('File Browser', { exact: true })).toBeVisible()
+    await expect(sidebar.getByRole('heading', { name: 'File browser', exact: true })).toBeVisible()
   })
 
   await test.step('a second click closes it', async () => {
@@ -57,7 +59,7 @@ test('Explorer sidebar opens, closes and resizes', async ({ page }) => {
   await test.step('the header close button hides it', async () => {
     await explorerBtn.click()
     await expect(sidebar).toBeVisible()
-    await sidebar.locator('button').first().click()
+    await sidebar.getByRole('button', { name: 'Close', exact: true }).first().click()
     await expect(sidebar).not.toBeVisible()
   })
 
@@ -69,7 +71,13 @@ test('Explorer sidebar opens, closes and resizes', async ({ page }) => {
     const box = (await handle.boundingBox())!
     const cx = box.x + box.width / 2
     const cy = box.y + box.height / 2
-    await page.mouse.move(cx, cy)
+    // Wait until the panel library sees the pointer on the handle (it registers handles after
+    // the sidebar mounts), or the drag right after reopening can be missed.
+    await expect(async () => {
+      await page.mouse.move(cx, cy - 10)
+      await page.mouse.move(cx, cy)
+      await expect(handle).toHaveAttribute('data-resize-handle-state', 'hover', { timeout: 500 })
+    }).toPass({ timeout: 5_000 })
     await page.mouse.down()
     await page.mouse.move(cx + 80, cy, { steps: 10 })
     await page.mouse.up()
@@ -80,40 +88,57 @@ test('Explorer sidebar opens, closes and resizes', async ({ page }) => {
 test('StatusBar reflects the active buffer', async ({ page }) => {
   const statusbar = page.getByTestId('statusbar')
 
-  await test.step('fresh Untitled buffer: LF, UTF-8, Plain Text, New File', async () => {
+  await test.step('fresh Untitled buffer: LF, UTF-8, Plain text, New file', async () => {
     await expect(page.getByTestId('statusbar-eol')).toHaveText('LF')
     await expect(page.getByTestId('statusbar-encoding')).toHaveText('UTF-8')
-    await expect(page.getByTestId('statusbar-language')).toHaveText('Plain Text')
-    await expect(page.getByTestId('statusbar-state')).toHaveText('New File')
+    await expect(page.getByTestId('statusbar-language')).toHaveText('Plain text')
+    await expect(page.getByTestId('statusbar-state')).toHaveText('New file')
   })
 
   await test.step('cursor position follows typing', async () => {
     await page.locator('.monaco-editor textarea').first().focus()
     await page.keyboard.type('Hello')
+    // IntelliSense may offer a word for "Hello"; Escape it so Enter makes a new line.
+    await page.keyboard.press('Escape')
     await page.keyboard.press('Enter')
     await page.keyboard.type('World')
     await expect(page.getByTestId('cursor-position')).toHaveText('Ln 2, Col 6')
   })
 
-  await test.step('shows "Modified" after typing', async () => {
-    await expect(page.getByTestId('statusbar-state')).toHaveText('Modified')
+  await test.step('shows "Unsaved" after typing', async () => {
+    await expect(page.getByTestId('statusbar-state')).toHaveText('Unsaved')
   })
 
-  await test.step('clicking EOL opens a QuickPick that changes it', async () => {
+  // The pickers are menu callouts above their status bar button (role "menu", radio rows).
+  await test.step('clicking encoding opens the "Encoding" menu; Escape closes it', async () => {
+    await page.getByTestId('statusbar-encoding').click()
+    const menu = page.getByTestId('quickpick')
+    await expect(menu).toBeVisible()
+    await expect(menu).toHaveAttribute('aria-label', 'Encoding')
+    await expect(menu.getByRole('menuitemradio', { name: 'UTF-8', exact: true })).toHaveAttribute('aria-checked', 'true')
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('quickpick')).toHaveCount(0)
+    await expect(statusbar).toContainText('UTF-8')
+  })
+
+  await test.step('clicking EOL opens the "Line ending" menu; picking CRLF changes it', async () => {
     await page.getByTestId('statusbar-eol').click()
-    const input = page.getByTestId('quickpick-input')
-    await expect(input).toHaveAttribute('placeholder', 'Select End of Line Sequence')
-    await input.fill('CRLF')
-    await input.press('Enter')
+    const menu = page.getByTestId('quickpick')
+    await expect(menu).toBeVisible()
+    await expect(menu).toHaveAttribute('role', 'menu')
+    await expect(menu).toHaveAttribute('aria-label', 'Line ending')
+    await expect(menu.getByRole('menuitemradio', { name: /^LF/ })).toHaveAttribute('aria-checked', 'true')
+    await menu.getByRole('menuitemradio', { name: /^CRLF/ }).click()
     await expect(page.getByTestId('quickpick')).toHaveCount(0)
     await expect(page.getByTestId('statusbar-eol')).toHaveText('CRLF')
   })
 
-  await test.step('clicking encoding opens the "Select Encoding" QuickPick; Escape closes it', async () => {
+  // Right after a pick, the next picker still closes on one Escape (Radix kept the old menu's
+  // layer on top for a moment; QuickPick closes on Escape itself).
+  await test.step('a picker opened right after a pick closes on one Escape', async () => {
     await page.getByTestId('statusbar-encoding').click()
-    await expect(page.getByTestId('quickpick-input')).toHaveAttribute('placeholder', 'Select Encoding')
-    await page.getByTestId('quickpick-input').press('Escape')
+    await expect(page.getByTestId('quickpick')).toBeVisible()
+    await page.keyboard.press('Escape')
     await expect(page.getByTestId('quickpick')).toHaveCount(0)
-    await expect(statusbar).toContainText('UTF-8')
   })
 })

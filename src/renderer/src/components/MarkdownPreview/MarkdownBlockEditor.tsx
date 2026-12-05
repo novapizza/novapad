@@ -1,4 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
+import { ACCENT_BUTTON, BUTTON, TEXT_AREA } from '../nova/button-classes'
+import { isMacOS } from '../../utils/platform'
 
 const MAX_H = 480
 
@@ -7,7 +9,7 @@ interface Props {
   initial: string
   /** Offset from the top of the preview content, in px. */
   top: number
-  /** Rendered height of the block — the box never starts smaller. */
+  /** Rendered height of the block: the box never starts smaller. */
   minHeight: number
   /** Code blocks: Enter inserts a newline and Ctrl+Enter saves. */
   multiline: boolean
@@ -26,7 +28,7 @@ interface Props {
 export function MarkdownBlockEditor({ initial, top, minHeight, multiline, onCommit, onCancel, onSave }: Props) {
   const [value, setValue] = useState(initial)
   const ref = useRef<HTMLTextAreaElement>(null)
-  // Blur fires after Enter/Escape unmount us — only the first exit counts.
+  // Blur fires after Enter/Escape unmount us: only the first exit counts.
   const done = useRef(false)
   const finish = (fn: () => void): void => {
     if (done.current) return
@@ -64,12 +66,16 @@ export function MarkdownBlockEditor({ initial, top, minHeight, multiline, onComm
     }
   }
 
+  // Mouse-down on a button must not blur the text area: blur commits.
+  const keepFocus = (e: React.MouseEvent): void => e.preventDefault()
+  const mod = isMacOS() ? '⌘' : 'Ctrl+'
+
   return (
     <div
       data-md-block-editor
       data-own-shortcuts="*"
       style={{ top }}
-      className="absolute left-0 right-0 z-10 rounded-md border-2 border-primary bg-background shadow-xl overflow-hidden"
+      className="absolute left-0 right-0 z-10 flex flex-col gap-3 pb-3 bg-content"
     >
       <textarea
         ref={ref}
@@ -80,10 +86,27 @@ export function MarkdownBlockEditor({ initial, top, minHeight, multiline, onComm
         aria-label="Edit Markdown block"
         spellCheck={false}
         data-testid="md-block-editor"
-        className="block w-full resize-none bg-transparent px-2.5 py-1.5 font-mono text-[13px] leading-relaxed text-foreground outline-none"
+        className={`${TEXT_AREA} block w-full font-mono leading-relaxed`}
       />
-      <div className="px-2.5 py-1 border-t border-border bg-secondary/30 text-[11px] text-muted-foreground">
-        {multiline ? 'Ctrl+Enter save · Enter new line' : 'Enter save · Shift+Enter new line'} · Esc cancel
+      <div className="flex justify-end gap-3">
+        <button
+          type="button"
+          onMouseDown={keepFocus}
+          onClick={() => finish(onCancel)}
+          data-tip="Cancel (Esc)"
+          className={BUTTON}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onMouseDown={keepFocus}
+          onClick={() => finish(() => onCommit(value, true))}
+          data-tip={multiline ? `Save (${mod}↩)` : 'Save (↩)'}
+          className={ACCENT_BUTTON}
+        >
+          Save
+        </button>
       </div>
     </div>
   )

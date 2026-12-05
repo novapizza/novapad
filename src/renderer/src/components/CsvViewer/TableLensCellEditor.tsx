@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 export type CommitMove = 'none' | 'down' | 'right' | 'left';
 
 interface TableLensCellEditorProps {
-  /** Viewport rect of the cell being edited — the editor opens on top of it */
+  /** Viewport rect of the cell being edited: the editor opens on top of it */
   anchor: DOMRect;
   value: string;
   onChange: (value: string) => void;
@@ -78,6 +78,9 @@ export default function TableLensCellEditor({ anchor, value, onChange, onCommit,
   const growUp = anchor.top + MAX_H > window.innerHeight - MARGIN;
   const position = growUp ? { bottom: window.innerHeight - anchor.bottom } : { top: anchor.top };
 
+  // A text field (Nova › Buttons and controls › Text fields) laid over the
+  // cell: the framed box on elevated, its edge accent while typing, with the
+  // keys at the Meta rank under the text. Floats like a callout (z-[100]).
   return createPortal(
     <div
       data-cell-editor
@@ -85,8 +88,8 @@ export default function TableLensCellEditor({ anchor, value, onChange, onCommit,
       onMouseDown={(e) => {
         if (e.target !== ref.current) e.preventDefault();
       }}
-      style={{ position: 'fixed', left, width, zIndex: 9999, ...position }}
-      className="bg-white dark:bg-slate-800 border-2 border-blue-500 rounded-md shadow-xl overflow-hidden"
+      style={{ position: 'fixed', left, width, ...position }}
+      className="z-[100] rounded-lg bg-elevated border border-line focus-within:border-accent overflow-hidden"
     >
       <textarea
         ref={ref}
@@ -96,10 +99,10 @@ export default function TableLensCellEditor({ anchor, value, onChange, onCommit,
         onBlur={() => finish(() => onCommit('none'))}
         aria-label="Edit cell"
         rows={1}
-        className="block w-full resize-none bg-transparent px-2.5 py-1.5 text-xs leading-relaxed outline-none text-slate-700 dark:text-slate-200 whitespace-pre-wrap break-words"
+        className="block w-full resize-none bg-transparent px-2.5 py-2 text-xs font-medium leading-4 text-fg outline-none focus-visible:outline-none whitespace-pre-wrap break-words"
       />
-      <div className="px-2.5 py-1 border-t border-slate-100 dark:border-slate-700 text-[10px] text-slate-400 dark:text-slate-500 select-none">
-        Enter save · Shift+Enter new line · Tab next · Esc cancel
+      <div className="px-2.5 py-1 border-t border-line-subtle text-[10px] font-medium text-fg-secondary">
+        Enter saves, Shift+Enter adds a line, Tab moves on, Esc cancels
       </div>
     </div>,
     document.body

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import * as monaco from 'monaco-editor'
 import {
   ContextMenu,
@@ -11,14 +11,13 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '../ui/context-menu'
-import { shortcutMod } from '../../utils/platform'
+import { bindingDisplay } from '../../utils/shortcutCatalog'
 import { editorRegistry } from '../../utils/editorRegistry'
 import { useConfigStore } from '../../store/configStore'
 import { useAiStore } from '../../store/aiStore'
 import { useEditorStore } from '../../store/editorStore'
 import { useUIStore } from '../../store/uiStore'
 import { useNotesStore } from '../../store/notesStore'
-import { toast } from '../ui/sonner'
 
 const editorCmd = (cmd: string) =>
   window.dispatchEvent(new CustomEvent('editor:command', { detail: cmd }))
@@ -79,7 +78,7 @@ function doSelectAll() {
 /**
  * Open the assistant with the selection as its context. The panel's context
  * chip resolves 'selection' against the live editor, so nothing needs to be
- * copied across here — just pin the mode and show the panel.
+ * copied across here: pin the mode and show the panel.
  */
 function openAiForSelection() {
   const ctx = getActiveSelection()
@@ -89,7 +88,7 @@ function openAiForSelection() {
 }
 
 /**
- * Park the current selection in a sticky note. The document is never modified —
+ * Park the current selection in a sticky note. The document is never modified:
  * this is a copy out, not a cut. The note carries the buffer's language so
  * "Open as Tab" later graduates it with the right highlighting.
  */
@@ -102,7 +101,7 @@ function sendSelectionToNote() {
   const language = editorState.buffers.find((b) => b.id === editorState.activeId)?.language ?? 'plaintext'
   const id = useNotesStore.getState().createNote({ body: text, language })
   if (!id) {
-    toast.error('Selection is too large for a note.')
+    useUIStore.getState().addToast('Selection too long for a note', 'warn')
     return
   }
   // Reveal Notes without disturbing whichever panel is above it.
@@ -115,11 +114,18 @@ interface EditorContextMenuProps {
 }
 
 export function EditorContextMenu({ children }: EditorContextMenuProps) {
-  const mod = shortcutMod()
+  const shortcuts = useConfigStore((s) => s.shortcuts)
+  // Keys as the menus write them (Nova › Keyboard and focus): ⌘X on macOS,
+  // Ctrl+X elsewhere, following the user's own bindings.
+  const key = (id: string) => bindingDisplay(id, shortcuts)
   const aiEnabled = useConfigStore((s) => s.aiEnabled)
   // Sampled when the menu opens: Monaco's selection can't be read reactively,
   // and by open time the right-click has already settled the selection.
   const [hasSelection, setHasSelection] = useState(false)
+  // A command that opens Monaco's own input box (Go to line) runs once the
+  // menu has closed: the menu hands focus back on close, which would shut
+  // the box again.
+  const afterClose = useRef<string | null>(null)
   return (
     <ContextMenu
       onOpenChange={(open) => {
@@ -131,31 +137,41 @@ export function EditorContextMenu({ children }: EditorContextMenuProps) {
       <ContextMenuTrigger asChild>
         {children}
       </ContextMenuTrigger>
-      <ContextMenuContent className="min-w-[200px]">
+      <ContextMenuContent
+        className="min-w-[200px]"
+        onCloseAutoFocus={(e) => {
+          const cmd = afterClose.current
+          if (!cmd) return
+          afterClose.current = null
+          e.preventDefault()
+          editorRegistry.get()?.focus()
+          editorCmd(cmd)
+        }}
+      >
         <ContextMenuItem onSelect={() => void doCut()}>
           Cut
-          <ContextMenuShortcut>{mod}+X</ContextMenuShortcut>
+          <ContextMenuShortcut>{key('edit.cut')}</ContextMenuShortcut>
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => void doCopy()}>
           Copy
-          <ContextMenuShortcut>{mod}+C</ContextMenuShortcut>
+          <ContextMenuShortcut>{key('edit.copy')}</ContextMenuShortcut>
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => void doPaste()}>
           Paste
-          <ContextMenuShortcut>{mod}+V</ContextMenuShortcut>
+          <ContextMenuShortcut>{key('edit.paste')}</ContextMenuShortcut>
         </ContextMenuItem>
 
         <ContextMenuSeparator />
 
         <ContextMenuItem onSelect={doSelectAll}>
-          Select All
-          <ContextMenuShortcut>{mod}+A</ContextMenuShortcut>
+          Select all
+          <ContextMenuShortcut>{key('edit.selectAll')}</ContextMenuShortcut>
         </ContextMenuItem>
 
         <ContextMenuSeparator />
 
         <ContextMenuItem onSelect={sendSelectionToNote} disabled={!hasSelection}>
-          Send Selection to Note
+          Send selection to note
         </ContextMenuItem>
 
         {aiEnabled && (
@@ -163,32 +179,32 @@ export function EditorContextMenu({ children }: EditorContextMenuProps) {
             <ContextMenuSeparator />
             <ContextMenuItem onSelect={openAiForSelection}>
               Ask AI about selection
-              <ContextMenuShortcut>{mod}+Shift+A</ContextMenuShortcut>
+              <ContextMenuShortcut>{key('view.aiAssistant')}</ContextMenuShortcut>
             </ContextMenuItem>
           </>
         )}
 
         <ContextMenuSeparator />
 
-        <ContextMenuItem onSelect={() => editorCmd('goToLine')}>
-          Go to Line...
-          <ContextMenuShortcut>{mod}+G</ContextMenuShortcut>
+        <ContextMenuItem onSelect={() => { afterClose.current = 'goToLine' }}>
+          Go to line…
+          <ContextMenuShortcut>{key('search.goToLine')}</ContextMenuShortcut>
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => editorCmd('toggleComment')}>
-          Toggle Comment
-          <ContextMenuShortcut>{mod}+/</ContextMenuShortcut>
+          Toggle comment
+          <ContextMenuShortcut>{key('edit.toggleComment')}</ContextMenuShortcut>
         </ContextMenuItem>
 
         <ContextMenuSub>
-          <ContextMenuSubTrigger>Convert Case</ContextMenuSubTrigger>
+          <ContextMenuSubTrigger>Convert case</ContextMenuSubTrigger>
           <ContextMenuSubContent>
             <ContextMenuItem onSelect={() => editorCmd('toUpperCase')}>
               UPPERCASE
-              <ContextMenuShortcut>{mod}+Shift+U</ContextMenuShortcut>
+              <ContextMenuShortcut>{key('edit.toUpperCase')}</ContextMenuShortcut>
             </ContextMenuItem>
             <ContextMenuItem onSelect={() => editorCmd('toLowerCase')}>
               lowercase
-              <ContextMenuShortcut>{mod}+U</ContextMenuShortcut>
+              <ContextMenuShortcut>{key('edit.toLowerCase')}</ContextMenuShortcut>
             </ContextMenuItem>
             <ContextMenuItem onSelect={() => editorCmd('toTitleCase')}>
               Title Case

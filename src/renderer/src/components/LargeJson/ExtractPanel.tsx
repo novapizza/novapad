@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Search, Download, Square } from 'lucide-react'
-import { CopyButton, ErrorRow } from '../JsonPreview/shared'
+import { Download, LoaderCircle, Square, TextSearch } from 'lucide-react'
+import { CopyButton } from '../JsonPreview/shared'
+import { Icon } from '../nova/Icon'
+import { Segmented } from '../nova/Segmented'
+import { EmptyState, MessageBox, Wait } from '../nova/Feedback'
+import { ACCENT_BUTTON, BUTTON, TEXT_FIELD } from '../nova/button-classes'
 import { newOpId, onExtractChunk } from '../../utils/largeJsonOps'
 import { useUIStore } from '../../store/uiStore'
 import { formatBytes } from '../../utils/largeFileRouting'
@@ -78,54 +82,51 @@ export const ExtractPanel: React.FC<Props> = ({ docId, indexing, fileSize, baseN
     setExporting(true)
     const r = await window.api.largeJson.extractToFile(docId, path.trim(), res.filePath, format)
     setExporting(false)
-    if (r.error) addToast(`Export failed: ${r.error}`, 'error')
-    else addToast(`Exported ${r.count.toLocaleString()} value${r.count === 1 ? '' : 's'}.`, 'info')
+    if (r.error) addToast("Couldn't export values", 'error', { detail: r.error })
+    else addToast(`Exported ${r.count.toLocaleString()} value${r.count === 1 ? '' : 's'}`, 'success')
   }
 
   const output = format === 'json'
     ? '[\n' + items.map((s) => '  ' + s).join(',\n') + '\n]'
     : items.join('\n')
 
+  const empty = items.length === 0 && !busy && total === null
+
   return (
-    <div className="flex flex-col h-full" data-testid="ljson-extract">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-secondary/10 flex-wrap">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') void run() }}
-            placeholder="user.email  ·  Enter to run over every record"
-            spellCheck={false}
-            disabled={indexing}
-            className="w-full pl-7 pr-2 py-1 rounded border border-border bg-background text-[13px] font-mono focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"
-            data-testid="ljson-extract-path"
-          />
-        </div>
-        <div className="flex bg-secondary rounded p-0.5 gap-0.5">
-          {(['plain', 'json'] as const).map((f) => (
-            <button
-              key={f}
-              onClick={() => setFormat(f)}
-              className={
-                'px-2 py-0.5 text-[11px] font-bold rounded transition-colors ' +
-                (format === f ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')
-              }
-            >
-              {f === 'plain' ? 'Plain' : 'JSON'}
-            </button>
-          ))}
-        </div>
+    <div className="flex flex-col h-full bg-content" data-testid="ljson-extract">
+      {/* The extract bar: the dot path, the output format, Run (the main
+          action) or Stop, Copy and Export. */}
+      <div className="p-2.5 shrink-0 flex flex-wrap items-center gap-3 bg-toolbar edge-b">
+        <input
+          value={path}
+          onChange={(e) => setPath(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') void run() }}
+          placeholder="Dot path, like user.email"
+          aria-label="Dot path"
+          spellCheck={false}
+          disabled={indexing}
+          className={`${TEXT_FIELD} flex-1 min-w-[200px]`}
+          data-testid="ljson-extract-path"
+        />
+        <Segmented<'plain' | 'json'>
+          value={format}
+          onChange={setFormat}
+          options={[
+            { key: 'plain', label: 'Plain' },
+            { key: 'json', label: 'JSON' }
+          ]}
+        />
         {busy ? (
-          <button type="button" onClick={cancel} className="flex items-center gap-1 px-2 py-1 text-[12px] rounded border border-border hover:bg-secondary">
-            <Square size={11} /> Stop
+          <button type="button" onClick={cancel} className={BUTTON}>
+            <Icon icon={Square} size={16} />
+            Stop
           </button>
         ) : (
           <button
             type="button"
             onClick={() => void run()}
             disabled={indexing || !path.trim()}
-            className="px-3 py-1 text-[12px] rounded bg-primary text-primary-foreground disabled:opacity-50"
+            className={ACCENT_BUTTON}
             data-testid="ljson-extract-run"
           >
             Run
@@ -136,40 +137,44 @@ export const ExtractPanel: React.FC<Props> = ({ docId, indexing, fileSize, baseN
           type="button"
           onClick={() => void exportToFile()}
           disabled={indexing || !path.trim() || exporting}
-          title="Stream every matching value to a file"
-          className="flex items-center gap-1 px-2 py-1 text-[12px] rounded border border-border hover:bg-secondary disabled:opacity-50"
+          aria-label="Export every matching value to a file"
+          className={BUTTON}
         >
-          <Download size={12} /> {exporting ? 'Exporting…' : 'Export to file'}
+          <Icon icon={Download} size={16} />
+          {exporting ? 'Exporting…' : 'Export to file'}
         </button>
       </div>
 
       {(busy || total !== null) && (
-        <div className="px-3 py-1 text-[12px] border-b border-border flex items-center gap-3">
+        <div className="px-2.5 py-2 shrink-0 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-subtle text-[10px] font-medium text-fg-secondary tabular-nums">
           {busy && (
-            <span className="text-muted-foreground">
-              Scanning… {fileSize ? Math.min(100, Math.round((scanned / fileSize) * 100)) : 0}%
+            <span className="inline-flex items-center gap-1">
+              <Icon icon={LoaderCircle} size={14} className="animate-spin" />
+              Scanning ({fileSize ? Math.min(100, Math.round((scanned / fileSize) * 100)) : 0}%)…
             </span>
           )}
           {total !== null && (
-            <span className="text-primary font-semibold" data-testid="ljson-extract-count">
+            <span className="text-fg" data-testid="ljson-extract-count">
               {total.toLocaleString()} {total === 1 ? 'value' : 'values'} found
-              {total > PREVIEW_LIMIT ? ` · showing first ${PREVIEW_LIMIT.toLocaleString()}` : ''}
+              {total > PREVIEW_LIMIT ? `, first ${PREVIEW_LIMIT.toLocaleString()} shown` : ''}
             </span>
           )}
           {total !== null && total > PREVIEW_LIMIT && (
-            <span className="text-muted-foreground">Use “Export to file” for the full set ({formatBytes(fileSize)} scan).</span>
+            <span>Export to file writes them all ({formatBytes(fileSize)} to scan)</span>
           )}
         </div>
       )}
-      {error && <ErrorRow msg={error} />}
+      {error && <MessageBox kind="error" title="Couldn't extract values" detail={error} className="mx-2.5 mt-2.5 shrink-0" />}
 
-      <pre className="flex-1 overflow-auto p-3 text-[12px] font-mono whitespace-pre-wrap break-words" data-testid="ljson-extract-output">
-        {items.length === 0 && !busy && total === null ? (
-          <span className="text-muted-foreground italic">
-            {indexing ? 'Waiting for the index to finish…' : 'Type a dot path and press Enter.'}
-          </span>
-        ) : output}
-      </pre>
+      {empty ? (
+        indexing
+          ? <Wait label="Indexing…" className="flex-1" />
+          : <EmptyState icon={TextSearch} label="Type a dot path and press Enter" className="flex-1" />
+      ) : (
+        <pre className="flex-1 overflow-auto p-3 text-xs font-mono text-fg whitespace-pre-wrap break-words select-text" data-testid="ljson-extract-output">
+          {output}
+        </pre>
+      )}
     </div>
   )
 }

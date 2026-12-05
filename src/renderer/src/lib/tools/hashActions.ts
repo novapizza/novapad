@@ -30,7 +30,7 @@ export async function hashFromFiles(algo: HashAlgo): Promise<void> {
   const res = await window.api.tools.hashFiles(algo)
   if (res.canceled) return
   if (res.error) {
-    useUIStore.getState().addToast(res.error, 'error')
+    useUIStore.getState().addToast("Couldn't hash files", 'error', { detail: res.error })
     return
   }
   useUIStore.getState().openTool('hash', { algo, mode: 'files', files: res.files })
@@ -52,18 +52,18 @@ export async function hashSelectionToClipboard(algo: HashAlgo): Promise<void> {
   const text = getEditorSelectionOrBuffer()
   const ui = useUIStore.getState()
   if (!text) {
-    ui.addToast('Nothing to hash — open a file or select some text first.', 'warn')
+    ui.addToast('Nothing to hash', 'warn', { detail: 'Open a file or select some text first' })
     return
   }
   const res = await window.api.tools.hash(algo, text)
   if (res.error || !res.hex) {
-    ui.addToast(res.error ?? 'Hashing failed', 'error')
+    ui.addToast("Couldn't hash selection", 'error', { detail: res.error })
     return
   }
   try {
     await navigator.clipboard.writeText(res.hex)
-    ui.addToast(`${algoLabel(algo)} copied to clipboard`, 'info')
+    ui.addToast(`${algoLabel(algo)} copied`, 'success')
   } catch {
-    ui.addToast('Could not access the clipboard', 'error')
+    ui.addToast("Couldn't copy hash", 'error')
   }
 }

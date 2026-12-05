@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Braces, Redo2, Save, Search, Undo2, X, Loader2, ListTree } from 'lucide-react'
+import { Braces, Redo2, Search, SearchX, Undo2, LoaderCircle, ListTree } from 'lucide-react'
 import { useEditorStore } from '../../store/editorStore'
 import { useLargeJsonStore } from '../../store/largeJsonStore'
 import { formatBytes } from '../../utils/largeFileRouting'
@@ -9,10 +9,17 @@ import { useRecordPager } from './useRecordPager'
 import { RecordRow, RowStatus } from './RecordRow'
 import { RecordEditor } from './RecordEditor'
 import { ExtractPanel } from './ExtractPanel'
-import { cn } from '../../lib/utils'
+import { Icon } from '../nova/Icon'
+import { PanelHeader } from '../nova/PanelHeader'
+import { Segmented } from '../nova/Segmented'
+import { EmptyState, MessageBox, Wait } from '../nova/Feedback'
+import { ACCENT_BUTTON, ICON_BUTTON } from '../nova/button-classes'
+import { SearchField } from '../QuickPick/SearchField'
+import { formatBinding } from '../../utils/shortcutCatalog'
 
 const SEARCH_LIMIT = 10000
-const ROW_ESTIMATE = 30
+// A dense row with a second line (Nova › Cards, lists › Dense lists).
+const ROW_ESTIMATE = 40
 
 type View = 'records' | 'extract'
 
@@ -44,6 +51,14 @@ export const LargeJsonTab: React.FC<{ bufferId: string }> = ({ bufferId }) => {
   const indexOfRow = useCallback((row: number) => (filtered ? filtered[row] : row), [filtered])
 
   const parentRef = useRef<HTMLDivElement>(null)
+  // Segmented has no per-option props; give its buttons the test ids the
+  // old view strip had (`ljson-view-records`, `ljson-view-extract`).
+  const viewBarRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    viewBarRef.current?.querySelectorAll<HTMLButtonElement>('button[data-key]').forEach((b) => {
+      b.setAttribute('data-testid', `ljson-view-${b.dataset.key}`)
+    })
+  })
   const virtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => parentRef.current,
@@ -121,143 +136,120 @@ export const LargeJsonTab: React.FC<{ bufferId: string }> = ({ bufferId }) => {
   const baseName = useMemo(() => (buf?.title ?? 'data.json').replace(/\.[^.]+$/, '') || 'data', [buf?.title])
 
   if (!doc) {
-    return (
-      <div className="flex items-center justify-center h-full text-[13px] text-muted-foreground">
-        Opening…
-      </div>
-    )
+    return <Wait label="Opening…" className="h-full" />
   }
 
   const pct = doc.size ? Math.min(100, Math.round((doc.bytesScanned / doc.size) * 100)) : 0
   const editCount = doc.overlay.size
 
   return (
-    <section className="flex flex-col h-full outline-none relative" tabIndex={-1} onKeyDown={onKeyDown} data-testid="ljson-tab">
-      {/* Header */}
-      <header className="px-3 py-2 border-b border-border flex items-center gap-2 bg-secondary/30 flex-wrap">
-        <Braces size={14} className="text-muted-foreground" />
-        <span className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">Large JSON</span>
-        <span className="text-[12px] text-muted-foreground">
-          {formatBytes(doc.size)}
-          {doc.mode ? ` · ${doc.mode === 'array' ? 'array of records' : 'NDJSON'}` : ''}
-        </span>
-        <span className="text-[12px] font-semibold text-foreground" data-testid="ljson-count">
-          {doc.indexing ? (
-            <span className="inline-flex items-center gap-1 text-muted-foreground">
-              <Loader2 size={12} className="animate-spin" /> Indexing… {pct}% · {doc.recordCount.toLocaleString()} records so far
+    <section className="flex flex-col h-full outline-none relative bg-content" tabIndex={-1} onKeyDown={onKeyDown} data-testid="ljson-tab">
+      {/* Header (PanelHeader): the name at the Section rank, the file's
+          size, kind and record count at the Meta rank, then Undo, Redo and
+          Save. */}
+      <PanelHeader
+        title="Large JSON"
+        meta={
+          <span className="inline-flex items-center gap-3">
+            <span>
+              {formatBytes(doc.size)}
+              {doc.mode ? `, ${doc.mode === 'array' ? 'array of records' : 'NDJSON'}` : ''}
             </span>
-          ) : doc.indexError ? (
-            <span className="text-destructive">{doc.indexError}</span>
-          ) : (
-            `${doc.recordCount.toLocaleString()} records`
-          )}
-        </span>
-        {editCount > 0 && (
-          <span className="text-[12px] text-primary font-semibold" data-testid="ljson-edit-count">
-            {editCount.toLocaleString()} pending {editCount === 1 ? 'change' : 'changes'}
-          </span>
-        )}
-        <div className="ml-auto flex items-center gap-1">
-          <button
-            type="button"
-            title="Undo (Ctrl+Z)"
-            aria-label="Undo"
-            disabled={doc.undo.length === 0}
-            onClick={() => undo(bufferId)}
-            className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground disabled:opacity-40"
-          >
-            <Undo2 size={14} />
-          </button>
-          <button
-            type="button"
-            title="Redo (Ctrl+Y)"
-            aria-label="Redo"
-            disabled={doc.redo.length === 0}
-            onClick={() => redo(bufferId)}
-            className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground disabled:opacity-40"
-          >
-            <Redo2 size={14} />
-          </button>
-          <button
-            type="button"
-            title="Save (Ctrl+S)"
-            aria-label="Save"
-            disabled={editCount === 0 || doc.saving || doc.indexing}
-            onClick={() => void saveLargeJson(bufferId, null)}
-            className="flex items-center gap-1 px-2 py-1 text-[12px] rounded bg-primary text-primary-foreground disabled:opacity-40"
-            data-testid="ljson-save"
-          >
-            {doc.saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
-            {doc.saving ? 'Saving…' : 'Save'}
-          </button>
-        </div>
-      </header>
-
-      {/* View strip */}
-      <div className="flex items-center gap-0.5 px-2 py-1.5 border-b border-border bg-secondary/10">
-        {([
-          { id: 'records' as View, label: 'Records', icon: ListTree },
-          { id: 'extract' as View, label: 'Extract', icon: Search }
-        ]).map((t) => {
-          const Icon = t.icon
-          const active = view === t.id
-          return (
-            <button
-              key={t.id}
-              onClick={() => setView(t.id)}
-              className={cn(
-                'flex items-center gap-1.5 px-2.5 py-1 rounded text-[12px] font-semibold transition-colors',
-                active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+            <span data-testid="ljson-count">
+              {doc.indexing ? (
+                <span className="inline-flex items-center gap-1">
+                  <Icon icon={LoaderCircle} size={14} className="animate-spin" />
+                  Indexing ({pct}%, {doc.recordCount.toLocaleString()} records)…
+                </span>
+              ) : doc.indexError ? (
+                <span className="text-danger-text">{"Couldn't index this file"}</span>
+              ) : (
+                `${doc.recordCount.toLocaleString()} records`
               )}
-              data-testid={`ljson-view-${t.id}`}
-            >
-              <Icon size={11} />
-              {t.label}
-            </button>
-          )
-        })}
+            </span>
+            {editCount > 0 && (
+              <span className="text-fg" data-testid="ljson-edit-count">
+                {editCount.toLocaleString()} pending {editCount === 1 ? 'change' : 'changes'}
+              </span>
+            )}
+          </span>
+        }
+      >
+        <button
+          type="button"
+          data-tip={`Undo (${formatBinding('Mod+Z')})`}
+          aria-label="Undo"
+          disabled={doc.undo.length === 0}
+          onClick={() => undo(bufferId)}
+          className={ICON_BUTTON}
+        >
+          <Icon icon={Undo2} size={16} />
+        </button>
+        <button
+          type="button"
+          data-tip={`Redo (${formatBinding('Mod+Shift+Z')})`}
+          aria-label="Redo"
+          disabled={doc.redo.length === 0}
+          onClick={() => redo(bufferId)}
+          className={ICON_BUTTON}
+        >
+          <Icon icon={Redo2} size={16} />
+        </button>
+        <button
+          type="button"
+          aria-label="Save"
+          disabled={editCount === 0 || doc.saving || doc.indexing}
+          onClick={() => void saveLargeJson(bufferId, null)}
+          className={ACCENT_BUTTON}
+          data-testid="ljson-save"
+        >
+          {doc.saving && <Icon icon={LoaderCircle} size={16} className="animate-spin" />}
+          {doc.saving ? 'Saving…' : 'Save'}
+        </button>
+      </PanelHeader>
+
+      {/* View bar: Records | Extract, and the records filter. */}
+      <div ref={viewBarRef} className="h-[53px] pb-px px-2.5 shrink-0 flex items-center gap-3 bg-toolbar edge-b">
+        <Segmented<View>
+          value={view}
+          onChange={setView}
+          options={[
+            { key: 'records', label: 'Records', icon: ListTree },
+            { key: 'extract', label: 'Extract', icon: Search }
+          ]}
+        />
 
         {view === 'records' && (
-          <div className="ml-auto flex items-center gap-2 flex-1 max-w-md">
-            <div className="relative flex-1">
-              <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void runSearch(searchInput)
-                  if (e.key === 'Escape') clearSearch()
-                }}
-                placeholder="Filter records… (Enter)"
-                spellCheck={false}
-                disabled={doc.indexing}
-                className="w-full pl-7 pr-7 py-1 rounded border border-border bg-background text-[12px] focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"
-                data-testid="ljson-search"
-              />
-              {(searchInput || doc.searchQuery) && (
-                <button
-                  type="button"
-                  aria-label="Clear filter"
-                  onClick={clearSearch}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-secondary text-muted-foreground"
-                >
-                  <X size={12} />
-                </button>
-              )}
-            </div>
+          <>
+            <SearchField
+              value={searchInput}
+              onChange={(v) => {
+                setSearchInput(v)
+                if (!v) void runSearch('')
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void runSearch(searchInput)
+                if (e.key === 'Escape') clearSearch()
+              }}
+              placeholder="Filter records (Enter)"
+              aria-label="Filter records"
+              disabled={doc.indexing}
+              className="flex-1 min-w-0 max-w-md"
+              data-testid="ljson-search"
+            />
             {doc.searchQuery && (
-              <span className="text-[11px] text-muted-foreground whitespace-nowrap" data-testid="ljson-search-status">
+              <span className="shrink-0 whitespace-nowrap text-[10px] font-medium text-fg-secondary tabular-nums" data-testid="ljson-search-status">
                 {doc.searchBusy ? (
                   <span className="inline-flex items-center gap-1">
-                    <Loader2 size={11} className="animate-spin" />
-                    {doc.size ? Math.min(100, Math.round((doc.searchScanned / doc.size) * 100)) : 0}%
+                    <Icon icon={LoaderCircle} size={14} className="animate-spin" />
+                    Searching ({doc.size ? Math.min(100, Math.round((doc.searchScanned / doc.size) * 100)) : 0}%)…
                   </span>
                 ) : (
-                  `${doc.searchTotal.toLocaleString()} match${doc.searchTotal === 1 ? '' : 'es'}${doc.searchTruncated ? ' (capped)' : ''}`
+                  `${doc.searchTotal.toLocaleString()} match${doc.searchTotal === 1 ? '' : 'es'}${doc.searchTruncated ? ' (first ' + SEARCH_LIMIT.toLocaleString() + ')' : ''}`
                 )}
               </span>
             )}
-          </div>
+          </>
         )}
       </div>
 
@@ -267,15 +259,19 @@ export const LargeJsonTab: React.FC<{ bufferId: string }> = ({ bufferId }) => {
           <ExtractPanel docId={docId} indexing={doc.indexing} fileSize={doc.size} baseName={baseName} />
         </div>
       ) : doc.indexError && doc.recordCount === 0 ? (
-        <div className="flex-1 flex items-center justify-center p-6 text-center text-[13px] text-muted-foreground">
-          {doc.indexError}
+        <div className="flex-1 flex items-center justify-center p-3">
+          <MessageBox kind="error" title="Couldn't index this file" detail={doc.indexError} className="max-w-md" />
         </div>
       ) : (
+        <>
+        {doc.indexError && (
+          <div className="p-3 shrink-0">
+            <MessageBox kind="error" title="Couldn't index the whole file" detail={doc.indexError} />
+          </div>
+        )}
         <div ref={parentRef} className="flex-1 overflow-auto" data-testid="ljson-list">
           {rowCount === 0 && !doc.indexing && (
-            <div className="p-6 text-center text-[13px] text-muted-foreground">
-              {doc.searchQuery ? 'No records match.' : 'No records.'}
-            </div>
+            <EmptyState icon={doc.searchQuery ? SearchX : Braces} label={doc.searchQuery ? 'No records match' : 'No records'} className="h-full" />
           )}
           <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
             {virtualItems.map((v) => {
@@ -303,6 +299,7 @@ export const LargeJsonTab: React.FC<{ bufferId: string }> = ({ bufferId }) => {
             })}
           </div>
         </div>
+        </>
       )}
 
       {editing !== null && (

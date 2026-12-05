@@ -47,7 +47,7 @@ export function useFileDrop(openFiles: (paths: string[]) => Promise<void>): { dr
     if (folderPaths.length > 1) {
       useUIStore
         .getState()
-        .addToast('Only one folder can be opened at a time. Opened the first.', 'warn')
+        .addToast('Opened the first folder', 'warn', { detail: 'NovaPad opens one folder at a time' })
     }
 
     if (filePaths.length) {
@@ -61,9 +61,9 @@ export function useFileDrop(openFiles: (paths: string[]) => Promise<void>): { dr
       if (current && current !== newFolder) {
         const dirty = useEditorStore.getState().buffers.filter((b) => b.isDirty).length
         const ok = await window.api.dialog.confirm(
-          `Switch workspace to:\n${newFolder}?`,
-          dirty > 0 ? `${dirty} unsaved file(s) will remain open.` : undefined,
-          'Switch'
+          `Open ${newFolder.replace(/\\/g, '/').split('/').filter(Boolean).pop() ?? newFolder} as the folder?`,
+          dirty > 0 ? `${newFolder}\n\n${dirty} unsaved file${dirty === 1 ? '' : 's'} stay open.` : newFolder,
+          'Open folder'
         )
         if (!ok) return
       }

@@ -1,7 +1,7 @@
 // Open Folder / File Browser tree (sidebar "files" panel).
 //
 // Folders are opened the way the native menu does it: `menu:folder-open` with a plain string
-// path. The "Open Folder…" button goes through `file:open-dir-dialog`, which is stubbed in MAIN
+// path. The "Open folder…" button goes through `file:open-dir-dialog`, which is stubbed in MAIN
 // (window.api is a frozen contextBridge object, so renderer-side reassignment does nothing).
 //
 // Context-menu order lives in file-tree-context-menu-order.spec.ts, inline rename/new entries in
@@ -15,8 +15,8 @@ import fs from 'fs'
 
 const sidebarOf = (page: Page) => page.locator('[data-testid="sidebar"]')
 
-// The Refresh button has no title/aria-label (its label is a Radix Tooltip), so find it by icon.
-const refreshButton = (page: Page) => sidebarOf(page).locator('button:has(svg.lucide-refresh-cw)')
+// Refresh sits on the open folder's row (aria-label "Refresh"), so it only exists with a folder open.
+const refreshButton = (page: Page) => sidebarOf(page).getByRole('button', { name: 'Refresh', exact: true })
 
 // File-tree context menu items are Radix ContextMenuItems rendered into a portal on <body>.
 const menuItem = (page: Page, name: string) => page.getByRole('menuitem', { name })
@@ -125,12 +125,12 @@ test('Open folder renders tree', async ({ electronApp, page }) => {
   })
 })
 
-test('Empty state, then Open Folder button (cancel, then success)', async ({ electronApp, page }) => {
+test('Empty state, then Open folder button (cancel, then success)', async ({ electronApp, page }) => {
   const sidebar = sidebarOf(page)
-  const openButton = sidebar.getByRole('button', { name: 'Open Folder…' })
-  const emptyText = sidebar.getByText('Open a folder to browse files.')
+  const openButton = sidebar.getByRole('button', { name: 'Open folder…' })
+  const emptyText = sidebar.getByText('No folder open', { exact: true })
 
-  await test.step('no workspace: Open Folder… button and hint, no Refresh button', async () => {
+  await test.step('no workspace: Open folder… button and "No folder open", no Refresh button', async () => {
     await showSidebar(electronApp, page)
     await expect(openButton).toBeVisible()
     await expect(emptyText).toBeVisible()

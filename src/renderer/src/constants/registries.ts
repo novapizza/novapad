@@ -30,8 +30,8 @@ export interface LanguageEntry {
 }
 
 export const LANGUAGES: LanguageEntry[] = [
-  { value: 'auto', label: 'Auto Detect' },
-  { value: 'plaintext', label: 'Plain Text' },
+  { value: 'auto', label: 'Auto-detect' },
+  { value: 'plaintext', label: 'Plain text' },
   { value: 'javascript', label: 'JavaScript' },
   { value: 'typescript', label: 'TypeScript' },
   { value: 'python', label: 'Python' },
@@ -47,7 +47,7 @@ export const LANGUAGES: LanguageEntry[] = [
   { value: 'xml', label: 'XML' },
   { value: 'markdown', label: 'Markdown' },
   { value: 'sql', label: 'SQL' },
-  { value: 'shell', label: 'Shell Script' },
+  { value: 'shell', label: 'Shell script' },
   { value: 'powershell', label: 'PowerShell' },
   { value: 'yaml', label: 'YAML' },
   { value: 'php', label: 'PHP' },

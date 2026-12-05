@@ -27,17 +27,19 @@ self.MonacoEnvironment = {
     return new editorWorker()
   }
 }
-import '@fontsource/inter/400.css'
-import '@fontsource/inter/500.css'
-import '@fontsource/inter/600.css'
+import '@fontsource-variable/manrope'
 import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/500.css'
 import '@fontsource/jetbrains-mono/600.css'
 import '@fontsource/jetbrains-mono/700.css'
 import './styles/tailwind.css'
 
-// Apply dark theme synchronously before first render
-document.documentElement.classList.add('dark')
+// Apply dark theme synchronously before first render (Nova: apps start dark).
+// `mac` lets the tooltip layer read Cmd instead of Ctrl.
+// public/theme-prepaint.js has already set the saved mode; this covers a
+// missing script. Dark unless light was saved.
+if (localStorage.getItem('novapad-theme-mode') !== 'light') document.documentElement.classList.add('dark')
+if (window.api?.platform === 'darwin') document.documentElement.classList.add('mac')
 
 // Suppress Monaco Editor's internal "Canceled" promise rejections.
 // These fire when a model is disposed while async operations (IntelliSense,
