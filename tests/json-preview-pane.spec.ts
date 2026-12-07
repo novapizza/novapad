@@ -9,8 +9,8 @@ test.describe('JSON preview pane (Ctrl+P)', () => {
     await test.step('opens the JSON Tools pane for a JSON buffer', async () => {
       await setEditorText(page, '{"name":"novapad","tags":["editor","fast"]}')
       await page.keyboard.press(`${MOD}+P`)
-      // Header chip identifies the JSON pane (vs Markdown / SQL Plan / CSV).
-      await expect(page.getByText('JSON Mighty Tools', { exact: true })).toBeVisible({ timeout: 5_000 })
+      // The preview header names the kind: "JSON" (vs "Markdown" / "SQL plan" / "CSV").
+      await expect(page.getByRole('heading', { name: 'JSON', exact: true })).toBeVisible({ timeout: 5_000 })
       // Default tab is Format — its beautified output should appear in the pane.
       await expect(page.getByText('"novapad"').first()).toBeVisible({ timeout: 3_000 })
     })
@@ -20,10 +20,10 @@ test.describe('JSON preview pane (Ctrl+P)', () => {
       // Tests that the jsonrepair lazy import resolved.
       await setEditorText(page, '{"name":"novapad","tags":["editor","fast",]}')
       // The Format tab rejects it first, proving the pane picked up the new buffer text.
-      await expect(page.getByText(/^Invalid JSON:/)).toBeVisible({ timeout: 3_000 })
+      await expect(page.getByRole('alert').getByText('Invalid JSON', { exact: true })).toBeVisible({ timeout: 3_000 })
       await page.getByRole('button', { name: /^Repair$/ }).click()
       await expect(page.getByText('"editor"').first()).toBeVisible({ timeout: 3_000 })
-      await expect(page.getByText(/Invalid JSON:|Could not repair/)).toHaveCount(0)
+      await expect(page.getByText(/^(Invalid JSON|Couldn't repair JSON)$/)).toHaveCount(0)
     })
   })
 })

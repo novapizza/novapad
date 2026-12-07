@@ -1,20 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Eraser, Settings2, Square, X } from 'lucide-react'
+import { ArrowUp, Eraser, Sparkles, Square, X } from 'lucide-react'
 import { useAiStore } from '../../store/aiStore'
 import { useEditorStore } from '../../store/editorStore'
 import { useConfigStore } from '../../store/configStore'
 import { useUIStore } from '../../store/uiStore'
 import { buildDocContext, ContextMode } from '../../utils/aiContext'
 import { editorRegistry } from '../../utils/editorRegistry'
-import { cn } from '../../lib/utils'
-import { GeminiMark } from './GeminiMark'
-import { AiMessage } from './AiMessage'
+import { AiMessage, contextSummary } from './AiMessage'
+import { PanelHeader } from '../nova/PanelHeader'
+import { Icon } from '../nova/Icon'
+import { Select } from '../nova/SettingsRows'
+import { EmptyState } from '../nova/Feedback'
+import { ACCENT_ICON_BUTTON, BARE_ICON_BUTTON, BUTTON, ICON_BUTTON, TEXT_AREA } from '../nova/button-classes'
 import { QUICK_ACTIONS } from './quickActions'
 import type { ChatMessage } from '../../store/aiStore'
 
 /**
  * Docked chat panel, rendered as a `Panel` in App.tsx's `editor-preview-split`
- * group — the same treatment as the Markdown preview pane, and the same shape as
+ * group: the same treatment as the Markdown preview pane, and the same shape as
  * VS Code's assistant panel. Being a real panel rather than a `z-[9000]` overlay
  * is what lets the user keep reading and editing while they chat, so it is
  * deliberately *not* registered in `CLOSE_TOP_OVERLAYS`.
@@ -23,16 +26,16 @@ import type { ChatMessage } from '../../store/aiStore'
 /**
  * Stable empty-transcript reference. Zustand v5 selectors run on every store read
  * and React compares snapshots by identity, so returning a fresh `[]` from the
- * selector below makes the snapshot look changed on every render — an infinite
+ * selector below makes the snapshot look changed on every render: an infinite
  * re-render loop that hangs the window. Must be a module-level constant.
  */
 const NO_MESSAGES: ChatMessage[] = []
 
 const CONTEXT_OPTIONS: { value: ContextMode; label: string }[] = [
-  { value: 'auto', label: 'Auto (selection or file)' },
+  { value: 'auto', label: 'Selection or file' },
   { value: 'selection', label: 'Selection only' },
   { value: 'document', label: 'Whole file' },
-  { value: 'none', label: 'No document context' }
+  { value: 'none', label: 'Nothing' }
 ]
 
 export default function AiChatPanel(): React.ReactElement {
@@ -134,65 +137,57 @@ export default function AiChatPanel(): React.ReactElement {
     void send(action.prompt, action.mode)
   }
 
-  const openSettings = (): void => {
-    useUIStore.getState().setPendingSettingsCategory('ai')
-    useEditorStore.getState().openVirtualTab('settings')
-  }
+  const openSettings = (): void => useUIStore.getState().openSettings('ai')
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-background" data-testid="ai-chat-panel">
-      {/* Header */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-1.5">
-        <GeminiMark size={15} />
-        <span className="text-xs font-medium text-foreground">Gemini</span>
-        <select
-          value={aiModel}
-          onChange={(e) => setConfigProp('aiModel', e.target.value)}
-          disabled={busy}
-          title={busy ? 'Wait for the current reply to finish' : `Model: ${aiModel}`}
-          className={cn(
-            'min-w-0 max-w-[180px] truncate rounded border border-transparent bg-transparent px-1 py-0.5',
-            'font-mono text-xs text-muted-foreground outline-none hover:border-border focus:border-ring',
-            busy ? 'cursor-not-allowed' : 'cursor-pointer'
-          )}
-          data-testid="ai-panel-model-select"
+    // A side panel (design/STYLEGUIDE.md › Side panels): bg-toolbar; the
+    // resize handle in App.tsx draws its line edge at the left.
+    <div className="flex h-full flex-col overflow-hidden bg-toolbar" data-testid="ai-chat-panel">
+      <PanelHeader title="AI assistant">
+        {keyReady && (
+          <div data-testid="ai-panel-model-select">
+            <Select
+              value={aiModel}
+              onChange={(v) => setConfigProp('aiModel', v)}
+              options={modelOptions.map((m) => ({ value: m.id, label: m.displayName }))}
+              label="Model"
+              className={`w-[140px] ${busy ? 'pointer-events-none [&_select]:text-fg-disabled' : ''}`}
+            />
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => activeId && clearConversation(activeId)}
+          disabled={messages.length === 0}
+          className={BARE_ICON_BUTTON}
+          data-tip="Clear"
+          aria-label="Clear this conversation"
         >
-          {modelOptions.map((m) => (
-            <option key={m.id} value={m.id} title={m.id}>
-              {m.displayName}
-            </option>
-          ))}
-        </select>
-        <div className="ml-auto flex items-center gap-0.5">
-          <IconButton title="AI settings" onClick={openSettings}>
-            <Settings2 size={14} />
-          </IconButton>
-          <IconButton
-            title="Clear this conversation"
-            onClick={() => activeId && clearConversation(activeId)}
-            disabled={messages.length === 0}
-          >
-            <Eraser size={14} />
-          </IconButton>
-          <IconButton title="Close panel" onClick={closePanel} testId="ai-close">
-            <X size={14} />
-          </IconButton>
-        </div>
-      </div>
+          <Icon icon={Eraser} size={16} />
+        </button>
+        <button
+          type="button"
+          onClick={closePanel}
+          className={BARE_ICON_BUTTON}
+          data-tip="Close"
+          aria-label="Close AI assistant"
+          data-testid="ai-close"
+        >
+          <Icon icon={X} size={16} />
+        </button>
+      </PanelHeader>
 
-      {/* Transcript */}
-      <div ref={scrollRef} className="editor-scrollbar flex-1 overflow-y-auto px-2 py-3">
+      {/* Transcript, on the content layer */}
+      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto bg-content p-3">
         {keyReady === false ? (
-          <EmptyState
-            title="No API key yet"
-            body="Add a Gemini API key to start. It is encrypted with your operating system's credential store and never leaves this machine except as the Authorization header on requests you trigger."
-            action={{ label: 'Open AI settings', onClick: openSettings }}
-          />
-        ) : messages.length === 0 ? (
-          <EmptyState
-            title="Ask about this document"
-            body="Summarize it, explain a format, transform it, or generate a regex. Anything that rewrites text shows you a diff before it changes your file."
-          />
+          <div className="h-full flex flex-col items-center justify-center gap-3">
+            <EmptyState icon={Sparkles} label="Ask Gemini about your files" className="!py-0" />
+            <button type="button" onClick={openSettings} className={BUTTON}>
+              Set up AI assistant…
+            </button>
+          </div>
+        ) : keyReady === null ? null : messages.length === 0 ? (
+          <EmptyState icon={Sparkles} label="Ask about this file" className="h-full !py-0" />
         ) : (
           <div className="flex flex-col gap-4">
             {messages.map((m) => (
@@ -202,57 +197,44 @@ export default function AiChatPanel(): React.ReactElement {
         )}
       </div>
 
-      {/* Composer */}
-      <div className="shrink-0 border-t border-border p-2">
-        {/* Quick actions */}
-        <div className="mb-1.5 flex flex-wrap gap-1">
+      {/* Composer: a bar under the transcript */}
+      <div className="shrink-0 p-2.5 pt-[11px] flex flex-col gap-3 bg-toolbar edge-t">
+        <div className="flex flex-wrap gap-2">
           {QUICK_ACTIONS.map((a) => (
             <button
               key={a.id}
-              title={a.hint}
+              type="button"
               disabled={busy}
               onClick={() => runQuickAction(a.id)}
-              className={cn(
-                'flex items-center gap-1 rounded-full border border-border bg-transparent px-2 py-0.5',
-                'text-xs text-muted-foreground transition-colors',
-                busy ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-secondary hover:text-foreground'
-              )}
+              className={BUTTON}
+              aria-description={a.hint}
               data-testid={`ai-quick-${a.id}`}
             >
-              <a.icon size={11} />
+              <Icon icon={a.icon} size={16} />
               {a.label}
             </button>
           ))}
         </div>
 
-        {/* Context chip — states exactly what leaves the machine, before Send. */}
-        <div className="mb-1.5 flex items-center gap-1.5 text-xs">
-          <select
-            value={effectiveMode}
-            onChange={(e) => setContextOverride(e.target.value as ContextMode)}
-            className="cursor-pointer rounded border border-border bg-input px-1 py-0.5 text-xs text-foreground outline-none focus:border-ring"
-            title="What document text is sent with your prompt"
-            data-testid="ai-context-mode"
-          >
-            {CONTEXT_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+        {/* What leaves the machine, stated before Send. */}
+        <div className="flex items-center gap-3 min-w-0">
+          <div data-testid="ai-context-mode" className="shrink-0">
+            <Select
+              value={effectiveMode}
+              onChange={(v) => setContextOverride(v)}
+              options={CONTEXT_OPTIONS}
+              label="Context to send"
+            />
+          </div>
           <span
-            className={cn(
-              'truncate font-mono',
-              ctx.notice ? 'text-amber-500' : 'text-muted-foreground'
-            )}
-            title={ctx.notice ?? undefined}
+            className={`min-w-0 truncate text-[10px] font-medium ${ctx.notice ? 'text-warning-text' : 'text-fg-secondary'}`}
             data-testid="ai-context-chip"
           >
-            {ctx.resolved === 'none' ? 'nothing sent' : `sending: ${ctx.label}`}
+            {ctx.notice ?? (ctx.resolved === 'none' ? 'Nothing sent' : `Sending ${contextSummary(ctx.label)}`)}
           </span>
         </div>
 
-        <div className="flex items-end gap-1.5">
+        <div className="flex items-end gap-3">
           <textarea
             ref={inputRef}
             value={draft}
@@ -267,93 +249,36 @@ export default function AiChatPanel(): React.ReactElement {
               e.stopPropagation()
             }}
             rows={2}
-            placeholder="Ask about this document…"
-            className={cn(
-              'editor-scrollbar max-h-[160px] min-h-[46px] flex-1 resize-none rounded border border-border',
-              'bg-input px-2 py-1.5 text-sm text-foreground outline-none focus:border-ring'
-            )}
+            placeholder="Ask about this file…"
+            className={`${TEXT_AREA} max-h-[160px] min-h-[52px] flex-1 min-w-0`}
             data-testid="ai-input"
           />
           {busy ? (
             <button
+              type="button"
               onClick={() => void cancel()}
-              title="Stop generating"
-              className="flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded border border-border bg-transparent text-foreground hover:bg-secondary"
+              className={ICON_BUTTON}
+              data-tip="Stop"
+              aria-label="Stop the answer"
               data-testid="ai-stop"
             >
-              <Square size={13} />
+              <Icon icon={Square} size={16} />
             </button>
           ) : (
             <button
+              type="button"
               onClick={submit}
               disabled={!draft.trim()}
-              title="Send (Enter)"
-              className={cn(
-                'flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded border-none bg-primary text-primary-foreground',
-                draft.trim() ? 'cursor-pointer hover:opacity-90' : 'cursor-not-allowed opacity-40'
-              )}
+              className={ACCENT_ICON_BUTTON}
+              data-tip="Send (Enter)"
+              aria-label="Send"
               data-testid="ai-send"
             >
-              <ArrowUp size={15} />
+              <Icon icon={ArrowUp} size={16} />
             </button>
           )}
         </div>
       </div>
-    </div>
-  )
-}
-
-function IconButton({
-  children,
-  title,
-  onClick,
-  disabled,
-  testId
-}: {
-  children: React.ReactNode
-  title: string
-  onClick: () => void
-  disabled?: boolean
-  testId?: string
-}): React.ReactElement {
-  return (
-    <button
-      title={title}
-      onClick={onClick}
-      disabled={disabled}
-      data-testid={testId}
-      className={cn(
-        'rounded border-none bg-transparent p-1 text-muted-foreground transition-colors',
-        disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer hover:bg-secondary hover:text-foreground'
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
-function EmptyState({
-  title,
-  body,
-  action
-}: {
-  title: string
-  body: string
-  action?: { label: string; onClick: () => void }
-}): React.ReactElement {
-  return (
-    <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
-      <GeminiMark size={28} />
-      <p className="text-sm font-medium text-foreground">{title}</p>
-      <p className="max-w-[280px] text-xs leading-relaxed text-muted-foreground">{body}</p>
-      {action && (
-        <button
-          onClick={action.onClick}
-          className="mt-1 cursor-pointer rounded border border-border bg-transparent px-2 py-1 text-xs text-foreground hover:bg-secondary"
-        >
-          {action.label}
-        </button>
-      )}
     </div>
   )
 }

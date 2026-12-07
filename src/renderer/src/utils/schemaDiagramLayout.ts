@@ -1,4 +1,4 @@
-// ER-diagram layout for SchemaModel — sibling of jsonDiagramLayout. Lays
+// ER-diagram layout for SchemaModel: sibling of jsonDiagramLayout. Lays
 // tables out in a grid, then routes cubic-bezier edges between specific
 // column rows. Kept separate from the JSON layout because the JSON engine is
 // strictly parent→child (each node has one parent), whereas FK refs connect
@@ -18,7 +18,7 @@ export interface SchemaNode {
 }
 
 export interface SchemaEdge {
-  /** `${fromTable}.${fromCol}` — used as React key. */
+  /** `${fromTable}.${fromCol}`: used as React key. */
   id: string
   fromTable: string
   toTable: string
@@ -38,7 +38,8 @@ export interface SchemaLayout {
 const TABLE_H_GAP = 80
 const TABLE_V_GAP = 40
 const TABLE_FOOTER_PAD = 8
-const EDGE_COLORS = ['#2563eb', '#7c3aed', '#0d9488', '#d97706', '#e11d48', '#6366f1']
+// Diagram edges in line-strong (design/STYLEGUIDE.md › Previews › Diagrams).
+const EDGE_COLOR = 'var(--color-line-strong)'
 
 function nodeHeight(rows: number): number {
   return NODE_HEADER_H + rows * PRIMITIVE_ROW_H + TABLE_FOOTER_PAD
@@ -94,7 +95,7 @@ export function buildSchemaLayout(model: SchemaModel): SchemaLayout {
 
     // Anchor on the right edge of the source row, left edge of the target
     // row. If the target node sits left of the source, swap anchors so the
-    // edge enters from the right side of the target instead — keeps the
+    // edge enters from the right side of the target instead: keeps the
     // curve from cutting through nodes.
     const fromOnLeft = from.x + from.width / 2 < to.x + to.width / 2
     const px = fromOnLeft ? from.x + from.width : from.x
@@ -110,7 +111,7 @@ export function buildSchemaLayout(model: SchemaModel): SchemaLayout {
       fromTable: ref.from.table,
       toTable: ref.to.table,
       path,
-      color: EDGE_COLORS[idx % EDGE_COLORS.length],
+      color: EDGE_COLOR,
     })
   })
 

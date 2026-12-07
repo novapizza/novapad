@@ -48,7 +48,7 @@ describe('formatBytes', () => {
 describe('tooLargeMessage', () => {
   it('names the file (basename, either slash style) and both sizes, with no V8 error text', () => {
     const msg = tooLargeMessage('C:\\tmp\\dir/huge.txt', 257 * MB)
-    expect(msg).toMatch(/^"huge\.txt" is 257 MB — larger than the 256 MB limit\./)
+    expect(msg).toMatch(/^"huge\.txt" is 257 MB, larger than the 256 MB limit\./)
     expect(msg).toContain('record viewer')
     expect(msg).not.toContain('0x1fffffe8')
   })

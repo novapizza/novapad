@@ -14,7 +14,7 @@ async function getEditorText(page: Page): Promise<string> {
   })
 }
 
-/** The status bar shows the active buffer's language label (e.g. "Plain Text", "JSON"). */
+/** The status bar shows the active buffer's language label (e.g. "Plain text", "JSON"). */
 const statusLanguage = (page: Page) => page.locator('[data-testid="statusbar-language"]')
 
 test.describe('Tab bar double-click new doc', () => {
@@ -62,7 +62,7 @@ test.describe('JSON beautify (Ctrl+Alt+Shift+M)', () => {
       // No language change to wait for here; re-pressing only re-shows the toast
       await expect(async () => {
         await page.keyboard.press(SHORTCUT)
-        await expect(page.getByText(/Not valid JSON/i)).toBeVisible({ timeout: 1_500 })
+        await expect(page.getByRole('status').filter({ hasText: "Couldn't beautify" })).toContainText('Not valid JSON', { timeout: 1_500 })
       }).toPass({ timeout: 8_000 })
     })
   })
@@ -71,7 +71,7 @@ test.describe('JSON beautify (Ctrl+Alt+Shift+M)', () => {
 test.describe('Autodetect on paste', () => {
   test('pasting JSON into a plaintext buffer reclassifies it as json', async ({ page }) => {
     // Sanity: the fresh untitled buffer starts as plain text.
-    await expect(statusLanguage(page)).toHaveText('Plain Text')
+    await expect(statusLanguage(page)).toHaveText('Plain text')
     await setEditorText(page, JSON.stringify({ name: 'novapad', version: '1.1.0', values: [1, 2, 3] }, null, 2))
     // Magika init + WebGL detect can take a moment on first run.
     await expect(statusLanguage(page)).toHaveText('JSON', { timeout: 30_000 })

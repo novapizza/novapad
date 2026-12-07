@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useUIStore } from '../../../store/uiStore'
 import { HASH_ALGOS, hashFromFiles, type HashAlgo } from '../../../lib/tools/hashActions'
+import { FileText } from 'lucide-react'
+import { EmptyState } from '../../nova/Feedback'
+import { BUTTON, TEXT_FIELD } from '../../nova/button-classes'
 import { CopyButton, OutputField, SegGroup, ToolSection, ToolTextarea, useCopy } from '../shared'
 
 type Mode = 'text' | 'files'
@@ -28,7 +31,7 @@ export function HashPanel(): React.ReactElement {
   const [mode, setMode] = useState<Mode>(presetMode)
   const [input, setInput] = useState('')
   const [digests, setDigests] = useState<Record<string, string>>({})
-  const { copy, copiedKey } = useCopy()
+  const { copy } = useCopy()
 
   // Re-sync when the panel is (re)opened from a menu verb with new args.
   useEffect(() => {
@@ -64,13 +67,13 @@ export function HashPanel(): React.ReactElement {
   )
 
   return (
-    <div className="space-y-5">
-      <ToolSection title="Algorithm">
+    <div className="space-y-4">
+      <ToolSection caption="Algorithm">
         <SegGroup options={HASH_ALGOS} value={algo} onChange={setAlgo} />
       </ToolSection>
 
-      <ToolSection title="Source">
-        <div className="flex items-center gap-2">
+      <ToolSection caption="Source">
+        <div className="flex items-center gap-3">
           <SegGroup
             options={[
               { id: 'text' as Mode, label: 'Text' },
@@ -80,11 +83,7 @@ export function HashPanel(): React.ReactElement {
             onChange={setMode}
           />
           {mode === 'files' && (
-            <button
-              type="button"
-              onClick={() => void hashFromFiles(algo)}
-              className="rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:bg-secondary transition-colors"
-            >
+            <button type="button" onClick={() => void hashFromFiles(algo)} className={BUTTON}>
               Choose files…
             </button>
           )}
@@ -93,51 +92,56 @@ export function HashPanel(): React.ReactElement {
 
       {mode === 'text' ? (
         <>
-          <ToolSection title="Input">
-            <ToolTextarea rows={4} value={input} onChange={(e) => setInput(e.target.value)} placeholder="Type or paste text to hash…" />
+          <ToolSection caption="Text">
+            <ToolTextarea rows={4} value={input} onChange={(e) => setInput(e.target.value)} placeholder="Type or paste text to hash" />
           </ToolSection>
-          <ToolSection
-            title={`Selected — ${HASH_ALGOS.find((a) => a.id === algo)?.label}`}
-            right={<CopyButton value={selectedDigest} copy={copy} copiedKey={copiedKey} toastLabel="Digest" />}
-          >
-            <input
-              readOnly
-              value={selectedDigest}
-              onFocus={(e) => e.currentTarget.select()}
-              placeholder="Digest appears here"
-              className="w-full rounded border border-input bg-background px-2 py-1.5 text-sm font-mono text-foreground"
-            />
+          <ToolSection caption={HASH_ALGOS.find((a) => a.id === algo)?.label ?? 'Hash'}>
+            <div className="flex items-center gap-3">
+              <input
+                readOnly
+                value={selectedDigest}
+                aria-label="Hash"
+                onFocus={(e) => e.currentTarget.select()}
+                placeholder="Hash shows here"
+                className={`${TEXT_FIELD} flex-1 min-w-0 font-mono`}
+              />
+              <CopyButton value={selectedDigest} copy={copy} label="Copy hash" toastLabel="Hash" />
+            </div>
           </ToolSection>
-          <ToolSection title="All algorithms" right={<CopyButton value={allText} copy={copy} copiedKey={copiedKey} toastLabel="All digests" />}>
-            <div className="space-y-1.5">
+          <ToolSection caption="All algorithms" right={<CopyButton value={allText} copy={copy} label="Copy all hashes" toastLabel="Hashes" />}>
+            <div className="space-y-2">
               {HASH_ALGOS.map((a) => (
-                <OutputField key={a.id} label={a.label} value={digests[a.id] ?? ''} copy={copy} copiedKey={copiedKey} />
+                <OutputField key={a.id} label={a.label} value={digests[a.id] ?? ''} copy={copy} />
               ))}
             </div>
           </ToolSection>
         </>
       ) : (
-        <ToolSection title={`Files — ${files.length}`}>
+        <ToolSection caption={`Files (${files.length})`}>
           {files.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No files yet. Click <span className="text-foreground">Choose files…</span> to hash one or more files.
-            </p>
+            <EmptyState icon={FileText} label="No files yet" />
           ) : (
             <div className="space-y-2">
               {files.map((f) => (
-                <div key={f.path} className="rounded border border-border p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-medium text-foreground" title={f.path}>
+                <div key={f.path} className="rounded-lg bg-toolbar border border-line px-3 py-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="truncate text-[11px] font-semibold text-fg" data-tip={f.path}>
                       {f.name}
                     </span>
-                    <span className="shrink-0 text-xs text-muted-foreground">{formatSize(f.size)}</span>
+                    <span className="shrink-0 text-[10px] font-medium text-fg-secondary tabular-nums">{formatSize(f.size)}</span>
                   </div>
                   {f.error ? (
-                    <p className="mt-1 text-xs text-destructive">{f.error}</p>
+                    <p className="text-xs text-danger-text break-words">{f.error}</p>
                   ) : (
-                    <div className="mt-1 flex items-center gap-2">
-                      <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{f.hex}</code>
-                      <CopyButton value={f.hex ?? ''} copy={copy} copiedKey={copiedKey} toastLabel="Digest" />
+                    <div className="flex items-center gap-3">
+                      <input
+                        readOnly
+                        value={f.hex ?? ''}
+                        aria-label={`Hash of ${f.name}`}
+                        onFocus={(e) => e.currentTarget.select()}
+                        className={`${TEXT_FIELD} flex-1 min-w-0 font-mono`}
+                      />
+                      <CopyButton value={f.hex ?? ''} copy={copy} label={`Copy hash of ${f.name}`} toastLabel="Hash" />
                     </div>
                   )}
                 </div>

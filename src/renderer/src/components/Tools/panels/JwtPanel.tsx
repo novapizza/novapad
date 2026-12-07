@@ -1,13 +1,15 @@
 import React, { useMemo, useState } from 'react'
 import { decodeJwt, getTokenStatus, buildAnnotatedPayload, KNOWN_CLAIMS } from '../../../lib/tools/jwtDecoder'
-import { CopyButton, ToolSection, ToolTextarea, useCopy } from '../shared'
+import { MessageBox } from '../../nova/Feedback'
+import { BUTTON } from '../../nova/button-classes'
+import { CopyButton, OutputBlock, ToolSection, ToolTextarea, useCopy } from '../shared'
 
 const SAMPLE =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'
 
 export function JwtPanel(): React.ReactElement {
   const [token, setToken] = useState('')
-  const { copy, copiedKey } = useCopy()
+  const { copy } = useCopy()
 
   const decoded = useMemo(() => {
     const t = token.trim()
@@ -27,59 +29,43 @@ export function JwtPanel(): React.ReactElement {
   }, [token])
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <ToolSection
-        title="Token"
+        caption="Token"
         right={
-          <button
-            type="button"
-            onClick={() => setToken(SAMPLE)}
-            className="rounded px-2 py-1 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-          >
+          <button type="button" onClick={() => setToken(SAMPLE)} className={BUTTON}>
             Load sample
           </button>
         }
       >
-        <ToolTextarea rows={4} value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste a JWT (header.payload.signature)…" />
+        <ToolTextarea rows={4} value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste a JWT (header.payload.signature)" />
       </ToolSection>
 
-      {decoded.error && <p className="text-sm text-destructive">{decoded.error}</p>}
+      {decoded.error && <MessageBox kind="error" title="Couldn't decode token" detail={decoded.error} />}
 
       {!decoded.error && decoded.header && (
         <>
           {decoded.status && (
-            <span
-              className={`inline-block rounded px-2 py-1 text-xs font-semibold ${
-                decoded.status.expired ? 'bg-destructive/15 text-destructive' : 'bg-green-500/15 text-green-600 dark:text-green-400'
-              }`}
-            >
-              {decoded.status.label}
-            </span>
+            <MessageBox
+              kind={decoded.status.expired ? 'warning' : 'success'}
+              title={decoded.status.expired ? 'Token expired' : 'Token valid'}
+            />
           )}
 
-          <ToolSection title="Header" right={<CopyButton value={decoded.header} copy={copy} copiedKey={copiedKey} toastLabel="Header" />}>
-            <pre className="max-h-48 overflow-auto rounded border border-border bg-muted/40 p-3 text-xs font-mono text-foreground whitespace-pre-wrap break-all">
-              {decoded.header}
-            </pre>
+          <ToolSection caption="Header" right={<CopyButton value={decoded.header} copy={copy} label="Copy header" toastLabel="Header" />}>
+            <OutputBlock value={decoded.header} rows={5} label="Header" />
           </ToolSection>
 
-          <ToolSection
-            title="Payload"
-            right={<CopyButton value={decoded.payload} copy={copy} copiedKey={copiedKey} toastLabel="Payload" />}
-          >
-            <pre className="max-h-72 overflow-auto rounded border border-border bg-muted/40 p-3 text-xs font-mono text-foreground whitespace-pre-wrap break-all">
-              {decoded.payload}
-            </pre>
-            <p className="text-xs text-muted-foreground">
+          <ToolSection caption="Payload" right={<CopyButton value={decoded.payload} copy={copy} label="Copy payload" toastLabel="Payload" />}>
+            <OutputBlock value={decoded.payload} rows={10} label="Payload" />
+            <p className="text-xs text-fg-secondary">
               Standard claims: {Object.entries(KNOWN_CLAIMS).map(([k, v]) => `${k} (${v})`).join(', ')}
             </p>
           </ToolSection>
 
-          <ToolSection title="Signature" right={<CopyButton value={decoded.signature} copy={copy} copiedKey={copiedKey} toastLabel="Signature" />}>
-            <code className="block break-all rounded border border-border bg-muted/40 p-3 text-xs font-mono text-muted-foreground">
-              {decoded.signature}
-            </code>
-            <p className="text-xs text-muted-foreground">Signature is not verified — this tool only decodes.</p>
+          <ToolSection caption="Signature" right={<CopyButton value={decoded.signature} copy={copy} label="Copy signature" toastLabel="Signature" />}>
+            <OutputBlock value={decoded.signature} rows={2} label="Signature" />
+            <p className="text-xs text-fg-secondary">This tool decodes only; it doesn't check the signature.</p>
           </ToolSection>
         </>
       )}

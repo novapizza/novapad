@@ -3,7 +3,7 @@ import * as monaco from 'monaco-editor'
 import { useEditorStore } from '../../store/editorStore'
 import { useUIStore } from '../../store/uiStore'
 import { useConfigStore } from '../../store/configStore'
-import { monacoThemeFor } from '../../utils/themes'
+import { prepareMonacoTheme } from '../../utils/monacoThemes'
 import { editorRegistry } from '../../utils/editorRegistry'
 import { TabBar } from '../TabBar/TabBar'
 
@@ -43,7 +43,7 @@ export const SplitEditorPane: React.FC<SplitEditorPaneProps> = ({ onClose, onNew
     if (!containerRef.current) return
     const cfg = useConfigStore.getState()
     const editor = monaco.editor.create(containerRef.current, {
-      theme: monacoThemeFor(theme),
+      theme: prepareMonacoTheme(theme),
       fontSize: cfg.fontSize,
       fontFamily: cfg.fontFamily,
       lineNumbers: cfg.showLineNumbers ? 'on' : 'off',
@@ -91,7 +91,7 @@ export const SplitEditorPane: React.FC<SplitEditorPaneProps> = ({ onClose, onNew
 
   // Theme is global in Monaco; keep in sync when the app theme flips.
   useEffect(() => {
-    if (editorRef.current) monaco.editor.setTheme(monacoThemeFor(theme))
+    if (editorRef.current) monaco.editor.setTheme(prepareMonacoTheme(theme))
   }, [theme])
 
   // Ghost buffers restored from the session have no model until loaded.
@@ -120,12 +120,12 @@ export const SplitEditorPane: React.FC<SplitEditorPaneProps> = ({ onClose, onNew
   useEffect(() => {
     editorRef.current?.updateOptions({
       readOnly: activeIsReadOnly,
-      readOnlyMessage: { value: 'Read-only remote file — use File → Save As to edit a local copy' }
+      readOnlyMessage: { value: 'Read-only file from a link. Use File › Save As to edit a copy.' }
     })
   }, [activeIsReadOnly, activeModel])
 
   return (
-    <div className="flex flex-col h-full overflow-hidden border-l border-border" data-testid="split-editor">
+    <div className="flex flex-col h-full overflow-hidden" data-testid="split-editor">
       <TabBar view="sub" onClose={onClose} onNewFile={onNewFile} onReload={onReload} onCloseView={collapseSubView} />
       <div ref={containerRef} className="flex-1 w-full" data-testid="split-editor-monaco" />
     </div>

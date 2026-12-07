@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react'
 import { highlightTs, jsonToTs, type NamingConvention } from '../../utils/jsonTools'
-import { CopyButton, ErrorRow } from './shared'
+import { Code2 } from 'lucide-react'
+import { CopyButton, ErrorRow, TAB_BAR } from './shared'
+import { Segmented } from '../nova/Segmented'
+import { EmptyState } from '../nova/Feedback'
 
 export function TsTab({ content }: { content: string }) {
   const [naming, setNaming] = useState<NamingConvention>('camel')
@@ -17,34 +20,29 @@ export function TsTab({ content }: { content: string }) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-secondary/10">
-        <div className="flex bg-secondary rounded p-0.5 gap-0.5">
-          {(['standard', 'camel', 'snake'] as const).map((v) => (
-            <button
-              key={v}
-              onClick={() => setNaming(v)}
-              className={
-                'px-2 py-0.5 text-[11px] font-bold rounded transition-colors capitalize ' +
-                (naming === v ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')
-              }
-            >
-              {v}
-            </button>
-          ))}
-        </div>
+      <div className={TAB_BAR}>
+        <Segmented<NamingConvention>
+          value={naming}
+          onChange={setNaming}
+          options={[
+            { key: 'standard', label: 'As is' },
+            { key: 'camel', label: 'camelCase' },
+            { key: 'snake', label: 'snake_case' },
+          ]}
+        />
         <div className="ml-auto">
           <CopyButton text={output} />
         </div>
       </div>
-      {error && <ErrorRow msg={`Invalid JSON: ${error}`} />}
-      <div className="flex-1 overflow-auto p-3">
+      {error && <ErrorRow title="Invalid JSON" detail={error} />}
+      <div className="flex-1 overflow-auto p-3 select-text">
         {output ? (
           <pre
-            className="font-mono text-[13px] whitespace-pre-wrap leading-relaxed text-foreground"
+            className="font-mono text-[13px] whitespace-pre-wrap leading-relaxed text-fg"
             dangerouslySetInnerHTML={{ __html: html }}
           />
         ) : (
-          <p className="text-muted-foreground text-[13px] italic">{'// Interfaces will appear here…'}</p>
+          error ? null : <EmptyState icon={Code2} label="No interfaces yet" className="h-full" />
         )}
       </div>
     </div>

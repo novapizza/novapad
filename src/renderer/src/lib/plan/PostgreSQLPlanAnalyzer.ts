@@ -108,7 +108,7 @@ function collectRedFlags(node: PlanNode, pgNodeMap: Map<string, Record<string, a
   if (node.physicalOp === 'Table Scan') {
     redFlags.push({
       type: 'Table Scan',
-      description: `Sequential scan on ${node.objectName ?? 'table'} — no usable index. Consider adding an index.`,
+      description: `Sequential scan on ${node.objectName ?? 'table'} has no usable index. Add an index.`,
       nodeId: node.nodeId,
       severity: 'high',
     });
@@ -120,7 +120,7 @@ function collectRedFlags(node: PlanNode, pgNodeMap: Map<string, Record<string, a
     if (sortMethod.toLowerCase().includes('disk')) {
       redFlags.push({
         type: 'Spill to Disk',
-        description: `Sort spilled to disk (Sort Method: ${sortMethod}) — increase work_mem.`,
+        description: `Sort spilled to disk (Sort Method: ${sortMethod}). Increase work_mem.`,
         nodeId: node.nodeId,
         severity: 'high',
       });
@@ -148,7 +148,7 @@ function collectRedFlags(node: PlanNode, pgNodeMap: Map<string, Record<string, a
       if (outerRows > 10000) {
         redFlags.push({
           type: 'Join Strategy',
-          description: `Nested Loop outer side has ${outerRows.toLocaleString()} estimated rows — consider a Hash Join or Merge Join.`,
+          description: `Nested Loop outer side has ${outerRows.toLocaleString()} estimated rows. Try a Hash Join or Merge Join.`,
           nodeId: node.nodeId,
           severity: 'medium',
         });

@@ -1,30 +1,31 @@
-import { useState, useRef, useEffect } from 'react'
-import {
-  FilePlus, FolderOpen, Save, X,
-  Undo2, Redo2, Scissors, Copy, Clipboard, SquareDashedMousePointer,
-  Search, Replace, FolderSearch,
-  PanelLeftClose, PanelLeft,
-  RotateCcw, ChevronRight, Clock,
-  Settings as SettingsIcon, Sun, Moon, Keyboard,
-  SlidersHorizontal, FileCode, Palette, FileText, Archive, TextCursorInput, Bot,
-  Printer, FileDown,
-  Terminal as TerminalIcon,
-} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useUIStore } from '../../store/uiStore'
 import { useEditorStore } from '../../store/editorStore'
 import { usePluginStore } from '../../store/pluginStore'
-import { isMacOS, usesAltMnemonics, shortcutMod, shortcutAlt } from '../../utils/platform'
+import { useConfigStore } from '../../store/configStore'
+import { usesAltMnemonics } from '../../utils/platform'
 import { MnemonicLabel, parseMnemonic } from '../../utils/mnemonic'
+import { bindingDisplay, formatBinding } from '../../utils/shortcutCatalog'
 import { useAltHeld } from '../../hooks/useAltHeld'
 import { useAltMnemonics } from '../../hooks/useAltMnemonics'
-import { SettingsMenu } from './SettingsMenu'
-import { NavButtons } from './NavButtons'
-import { CommandBar } from './CommandBar'
 import { HASH_ALGOS, openHashGenerator, hashFromFiles, hashSelectionToClipboard } from '../../lib/tools/hashActions'
 import { ENCODINGS, EOLS } from '../../constants/registries'
 import { runCommand } from '../../commands/registry'
+import { OnStrip } from '../nova/OnStrip'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu'
 
-interface MenuBarProps {
+export interface MenuBarProps {
   onNew: () => void
   onOpen: () => void
   onOpenFolder: () => void
@@ -41,10 +42,14 @@ interface MenuBarProps {
 }
 
 interface MenuItem {
+  /** Sentence case, `&` before the Alt mnemonic letter. */
   label: string
-  title?: string
-  icon?: React.ReactNode
-  shortcut?: string
+  /** A tooltip (a recent file's full path). */
+  tip?: string
+  /** The command whose current key shows at the right. */
+  keyId?: string
+  /** A fixed key, as a binding ("Tab", "F12"), for actions with no command. */
+  combo?: string
   action?: () => void
   separator?: boolean
   disabled?: boolean
@@ -52,44 +57,81 @@ interface MenuItem {
   submenu?: MenuItem[]
 }
 
+const SEPARATOR: MenuItem = { separator: true, label: '' }
+
 const editorCmd = (cmd: string) => () =>
   window.dispatchEvent(new CustomEvent('editor:command', { detail: cmd }))
 
-/** Invoke a registry command, so this menu shares one implementation with the
- *  palette, the keyboard and the native menu. */
+/** Invoke a registry command, so these menus share one implementation with
+ *  the palette, the keyboard and the native menu. */
 const cmd = (id: string) => () => runCommand(id)
 
+const TOP_MENUS: { key: string; label: string }[] = [
+  { key: 'File', label: '&File' },
+  { key: 'Edit', label: '&Edit' },
+  { key: 'Search', label: '&Search' },
+  { key: 'View', label: '&View' },
+  { key: 'Encoding', label: 'E&ncoding' },
+  { key: 'Tools', label: '&Tools' },
+  { key: 'Plugins', label: '&Plugins' },
+  { key: 'Window', label: '&Window' },
+  { key: 'Help', label: '&Help' },
+]
+
+/** The top-bar text buttons' look (design/STYLEGUIDE.md › Top bar ›
+ *  Windows and Linux): Control rank, h-8 px-2.5 rounded-lg, fg-secondary,
+ *  toolbar-hover and fg under the pointer; the open one shows the on strip. */
+const MENU_BUTTON =
+  'relative group/on h-8 px-2.5 inline-flex items-center rounded-lg text-xs font-medium whitespace-nowrap flex-shrink-0'
+
+/**
+ * The menus of the Windows and Linux top bar: File, Edit, Search, View,
+ * Encoding, Tools, Plugins, Window, Help as text buttons, each opening a
+ * Nova menu (components/ui/dropdown-menu.tsx). macOS uses the native menu
+ * bar instead, so TopBar renders this only off macOS.
+ *
+ * Alt mnemonics: Alt+letter opens a menu; inside an open menu a plain letter
+ * runs its item or opens its submenu. Holding Alt underlines the letters.
+ */
 export function MenuBar({
   onNew, onOpen, onOpenFolder, onSave, onSaveAs, onSaveAll,
   onClose, onCloseAll, onFind, onReplace, onFindInFiles, onReload, onOpenRecent,
 }: MenuBarProps) {
-  // macOS uses native menu — hide custom MenuBar
-  if (isMacOS()) return null
+  const [activeMenu, setActiveMenuState] = useState<string | null>(null)
+  const activeMenuRef = useRef<string | null>(null)
+  const setActiveMenu = (next: string | null | ((prev: string | null) => string | null)) => {
+    const value = typeof next === 'function' ? next(activeMenuRef.current) : next
+    activeMenuRef.current = value
+    setActiveMenuState(value)
+  }
+  // Where focus was before a menu opened, so closing one with Esc hands it
+  // back (the editor keeps its caret) instead of leaving it on the button.
+  const restoreFocusRef = useRef<HTMLElement | null>(null)
+  const rememberFocus = () => {
+    if (activeMenuRef.current) return
+    const el = document.activeElement
+    restoreFocusRef.current = el instanceof HTMLElement && el !== document.body ? el : null
+  }
 
-  const mod = shortcutMod()
-  const alt = shortcutAlt()
-
-  const [activeMenu, setActiveMenu] = useState<string | null>(null)
-  const [hoveredSubmenu, setHoveredSubmenu] = useState<string | null>(null)
   const [recentFiles, setRecentFiles] = useState<string[]>([])
-  const menuRef = useRef<HTMLDivElement>(null)
   const workspaceFolder = useUIStore((s) => s.workspaceFolder)
   const {
     showToolbar, showStatusBar, showSidebar,
     wordWrap, renderWhitespace, showEOL, showNonPrinting, showControlChars,
-    indentationGuides, columnSelectMode, splitView, theme,
-    setShowSidebar,
+    indentationGuides, columnSelectMode, splitView,
     setRenderWhitespace, setShowEOL, setShowNonPrinting, setShowControlChars,
     setIndentationGuides, setColumnSelectMode,
   } = useUIStore()
+  const shortcuts = useConfigStore((s) => s.shortcuts)
   const dynamicMenuItems = usePluginStore((s) => s.dynamicMenuItems)
-  // Reactive active-buffer encoding/EOL so the Encoding menu shows a checkmark
+  // Reactive active-buffer encoding/EOL so the Encoding menu shows a check
   // on the current selection (mirrors the status-bar pickers).
   const activeEncoding = useEditorStore((s) => s.buffers.find((b) => b.id === s.activeId)?.encoding ?? null)
   const activeEol = useEditorStore((s) => s.buffers.find((b) => b.id === s.activeId)?.eol ?? null)
+  const altHeld = useAltHeld()
 
-  // Group dynamic menu items by plugin name into submenus so the custom menu
-  // mirrors the native Plugins submenu (plugin name → its items).
+  // Group dynamic menu items by plugin name into submenus so this menu
+  // mirrors the native Plugins submenu (plugin name, then its items).
   const dynamicPluginMenu: MenuItem[] = (() => {
     const byPlugin = new Map<string, MenuItem[]>()
     for (const { pluginName, label } of dynamicMenuItems) {
@@ -105,17 +147,6 @@ export function MenuBar({
     }))
   })()
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setActiveMenu(null)
-        setHoveredSubmenu(null)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
-
   // Refresh recents whenever the File menu opens so newly opened files appear.
   useEffect(() => {
     if (activeMenu === 'File') {
@@ -126,110 +157,111 @@ export function MenuBar({
   const recentFilesSubmenu: MenuItem[] = recentFiles.length > 0
     ? recentFiles.map((fp) => {
         const name = fp.replace(/\\/g, '/').split('/').pop() ?? fp
-        return { label: name, title: fp, action: () => onOpenRecent([fp]) }
+        // No mnemonic: a file name's own "&" stays literal.
+        return { label: name.replace(/&/g, '&&'), tip: fp, action: () => onOpenRecent([fp]) }
       })
     : [{ label: 'No recent files', disabled: true }]
 
   const menuItems: Record<string, MenuItem[]> = {
     File: [
-      { label: '&New File', icon: <FilePlus size={18} />, shortcut: `${mod}+N`, action: onNew },
-      { label: '&Open File...', icon: <FolderOpen size={18} />, shortcut: `${mod}+O`, action: onOpen },
-      { label: 'Open &Folder...', shortcut: `${mod}+Shift+O`, action: onOpenFolder },
-      { label: 'Close Folder', disabled: !workspaceFolder, action: cmd('file.closeFolder') },
-      { label: '&Save', icon: <Save size={18} />, shortcut: `${mod}+S`, action: onSave },
-      { label: 'Save &As...', shortcut: `${mod}+Shift+S`, action: onSaveAs },
-      { label: 'Sa&ve All', shortcut: `${mod}+${alt}+S`, action: onSaveAll },
-      { separator: true, label: '' },
-      { label: '&Reload from Disk', icon: <RotateCcw size={18} />, shortcut: `${mod}+R`, action: onReload },
-      { label: 'Rec&ent Files', icon: <Clock size={18} />, submenu: recentFilesSubmenu },
-      { separator: true, label: '' },
-      { label: '&Print...', icon: <Printer size={18} />, shortcut: `${mod}+${alt}+P`, action: cmd('file.print') },
-      { label: 'Export to P&DF...', icon: <FileDown size={18} />, action: cmd('file.exportPdf') },
-      { separator: true, label: '' },
-      { label: '&Close File', icon: <X size={18} />, shortcut: `${mod}+W`, action: onClose },
-      { label: 'Close All Fi&les', action: onCloseAll },
+      { label: '&New file', keyId: 'file.new', action: onNew },
+      { label: '&Open file…', keyId: 'file.open', action: onOpen },
+      { label: 'Open &folder…', keyId: 'file.openFolder', action: onOpenFolder },
+      { label: 'Close folder', disabled: !workspaceFolder, action: cmd('file.closeFolder') },
+      { label: '&Save', keyId: 'file.save', action: onSave },
+      { label: 'Save &as…', keyId: 'file.saveAs', action: onSaveAs },
+      { label: 'Sa&ve all', keyId: 'file.saveAll', action: onSaveAll },
+      SEPARATOR,
+      { label: '&Reload from disk', keyId: 'file.reload', action: onReload },
+      { label: 'Rec&ent files', submenu: recentFilesSubmenu },
+      SEPARATOR,
+      { label: '&Print…', keyId: 'file.print', action: cmd('file.print') },
+      { label: 'Export to P&DF…', keyId: 'file.exportPdf', action: cmd('file.exportPdf') },
+      SEPARATOR,
+      { label: '&Close file', keyId: 'file.close', action: onClose },
+      { label: 'Close all fi&les', keyId: 'file.closeAll', action: onCloseAll },
     ],
     Edit: [
-      { label: '&Undo', icon: <Undo2 size={18} />, shortcut: `${mod}+Z`, action: editorCmd('undo') },
-      { label: '&Redo', icon: <Redo2 size={18} />, shortcut: `${mod}+Y`, action: editorCmd('redo') },
-      { separator: true, label: '' },
-      { label: 'Cu&t', icon: <Scissors size={18} />, shortcut: `${mod}+X`, action: () => document.execCommand('cut') },
-      { label: '&Copy', icon: <Copy size={18} />, shortcut: `${mod}+C`, action: () => document.execCommand('copy') },
-      { label: '&Paste', icon: <Clipboard size={18} />, shortcut: `${mod}+V`, action: () => document.execCommand('paste') },
-      { separator: true, label: '' },
-      { label: 'Select &All', icon: <SquareDashedMousePointer size={18} />, shortcut: `${mod}+A`, action: () => document.execCommand('selectAll') },
+      { label: '&Undo', keyId: 'edit.undo', action: editorCmd('undo') },
+      { label: '&Redo', keyId: 'edit.redo', action: editorCmd('redo') },
+      SEPARATOR,
+      { label: 'Cu&t', keyId: 'edit.cut', action: () => document.execCommand('cut') },
+      { label: '&Copy', keyId: 'edit.copy', action: () => document.execCommand('copy') },
+      { label: '&Paste', keyId: 'edit.paste', action: () => document.execCommand('paste') },
+      SEPARATOR,
+      { label: 'Select &all', keyId: 'edit.selectAll', action: () => document.execCommand('selectAll') },
       {
-        label: '&Begin/End Select', submenu: [
-          { label: '&Select', shortcut: `${mod}+Shift+B`, action: cmd('edit.beginEndSelect') },
-          { label: 'Co&lumn Mode', shortcut: `${mod}+Shift+${alt}+B`, action: cmd('edit.beginEndSelectColumn') },
+        label: '&Begin/end select', submenu: [
+          { label: '&Select', keyId: 'edit.beginEndSelect', action: cmd('edit.beginEndSelect') },
+          { label: 'Co&lumn mode', keyId: 'edit.beginEndSelectColumn', action: cmd('edit.beginEndSelectColumn') },
         ],
       },
-      { separator: true, label: '' },
+      SEPARATOR,
       {
-        label: 'Line &Operations', submenu: [
-          { label: '&Duplicate Line', shortcut: `${mod}+D`, action: cmd('edit.duplicateLine') },
-          { label: 'De&lete Line', shortcut: `${mod}+Shift+K`, action: cmd('edit.deleteLine') },
-          { label: 'Move Line &Up', shortcut: `${alt}+Up`, action: cmd('edit.moveLineUp') },
-          { label: 'Move Line Dow&n', shortcut: `${alt}+Down`, action: cmd('edit.moveLineDown') },
-          { separator: true, label: '' },
-          { label: 'Sort Lines &Ascending', action: cmd('edit.sortLinesAsc') },
-          { label: 'Sort Lines Descendin&g', action: cmd('edit.sortLinesDesc') },
+        label: 'Line &operations', submenu: [
+          { label: '&Duplicate line', keyId: 'edit.duplicateLine', action: cmd('edit.duplicateLine') },
+          { label: 'De&lete line', keyId: 'edit.deleteLine', action: cmd('edit.deleteLine') },
+          { label: 'Move line &up', keyId: 'edit.moveLineUp', action: cmd('edit.moveLineUp') },
+          { label: 'Move line dow&n', keyId: 'edit.moveLineDown', action: cmd('edit.moveLineDown') },
+          SEPARATOR,
+          { label: 'Sort lines &ascending', keyId: 'edit.sortLinesAsc', action: cmd('edit.sortLinesAsc') },
+          { label: 'Sort lines descendin&g', keyId: 'edit.sortLinesDesc', action: cmd('edit.sortLinesDesc') },
         ],
       },
       {
-        label: 'Convert Cas&e (UPPER/lower)', submenu: [
-          { label: '&UPPERCASE', shortcut: `${mod}+Shift+U`, action: cmd('edit.toUpperCase') },
-          { label: '&lowercase', shortcut: `${mod}+Shift+L`, action: cmd('edit.toLowerCase') },
-          { label: '&Title Case', action: cmd('edit.toTitleCase') },
+        label: 'Convert cas&e', submenu: [
+          { label: '&UPPERCASE', keyId: 'edit.toUpperCase', action: cmd('edit.toUpperCase') },
+          { label: '&lowercase', keyId: 'edit.toLowerCase', action: cmd('edit.toLowerCase') },
+          { label: '&Title Case', keyId: 'edit.toTitleCase', action: cmd('edit.toTitleCase') },
         ],
       },
-      { separator: true, label: '' },
+      SEPARATOR,
       {
-        label: 'Cop&y to Clipboard', submenu: [
-          { label: 'Current Full File &Path', action: cmd('edit.copyFullPath') },
-          { label: 'Current File &Name', action: cmd('edit.copyFileName') },
-          { label: 'Current &Directory Path', action: cmd('edit.copyDirPath') },
+        label: 'Cop&y path', submenu: [
+          { label: 'Full file &path', keyId: 'edit.copyFullPath', action: cmd('edit.copyFullPath') },
+          { label: 'File &name', keyId: 'edit.copyFileName', action: cmd('edit.copyFileName') },
+          { label: '&Folder path', keyId: 'edit.copyDirPath', action: cmd('edit.copyDirPath') },
         ],
       },
       {
         label: 'In&sert', submenu: [
-          { label: 'Date && Time — &Short', action: cmd('edit.insertDateTimeShort') },
-          { label: 'Date && Time — &Long', action: cmd('edit.insertDateTimeLong') },
+          { label: 'Date and time (&short)', keyId: 'edit.insertDateTimeShort', action: cmd('edit.insertDateTimeShort') },
+          { label: 'Date and time (&long)', keyId: 'edit.insertDateTimeLong', action: cmd('edit.insertDateTimeLong') },
         ],
       },
-      { separator: true, label: '' },
-      { label: 'Toggle Co&mment', shortcut: `${mod}+/`, action: cmd('edit.toggleComment') },
-      { label: 'Toggle Bloc&k Comment', shortcut: `${mod}+Shift+/`, action: cmd('edit.toggleBlockComment') },
-      { separator: true, label: '' },
-      { label: 'Tri&m Trailing Whitespace', action: cmd('edit.trimTrailingWhitespace') },
-      { label: 'Beauti&fy', shortcut: `${mod}+${alt}+Shift+M`, action: cmd('edit.beautify') },
-      { label: 'Trans&form', shortcut: `${mod}+${alt}+Shift+K`, action: cmd('edit.transformSchema') },
-      { label: 'Dedu&plicate', shortcut: `${mod}+${alt}+Shift+C`, action: cmd('edit.removeDuplicates') },
-      { label: '&Indent Selection', shortcut: 'Tab', action: cmd('edit.indent') },
-      { label: 'Out&dent Selection', shortcut: 'Shift+Tab', action: cmd('edit.outdent') },
+      SEPARATOR,
+      { label: 'Toggle co&mment', keyId: 'edit.toggleComment', action: cmd('edit.toggleComment') },
+      { label: 'Toggle bloc&k comment', keyId: 'edit.toggleBlockComment', action: cmd('edit.toggleBlockComment') },
+      SEPARATOR,
+      { label: 'Tri&m trailing whitespace', keyId: 'edit.trimTrailingWhitespace', action: cmd('edit.trimTrailingWhitespace') },
+      { label: 'Beauti&fy', keyId: 'edit.beautify', action: cmd('edit.beautify') },
+      { label: 'Trans&form', keyId: 'edit.transformSchema', action: cmd('edit.transformSchema') },
+      { label: 'Dedu&plicate', keyId: 'edit.removeDuplicates', action: cmd('edit.removeDuplicates') },
+      { label: '&Indent selection', keyId: 'edit.indent', action: cmd('edit.indent') },
+      { label: 'Out&dent selection', keyId: 'edit.outdent', action: cmd('edit.outdent') },
     ],
     Search: [
-      { label: '&Find...', icon: <Search size={18} />, shortcut: `${mod}+F`, action: onFind },
-      { label: '&Replace...', icon: <Replace size={18} />, shortcut: `${mod}+H`, action: onReplace },
-      { label: 'Find in F&iles...', icon: <FolderSearch size={18} />, shortcut: `${mod}+Shift+F`, action: onFindInFiles },
-      { separator: true, label: '' },
-      { label: 'Command Pa&lette...', icon: <TerminalIcon size={18} />, shortcut: `${mod}+Shift+P`, action: cmd('search.commandPalette') },
-      { label: 'Go to Fil&e...', shortcut: `${mod}+E`, action: cmd('search.goToFile') },
-      { separator: true, label: '' },
-      { label: '&Go to Line...', shortcut: `${mod}+G`, action: cmd('search.goToLine') },
-      { separator: true, label: '' },
-      { label: '&Toggle Bookmark', shortcut: `${mod}+F2`, action: cmd('search.toggleBookmark') },
-      { label: '&Next Bookmark', shortcut: 'F2', action: cmd('search.nextBookmark') },
-      { label: '&Previous Bookmark', shortcut: 'Shift+F2', action: cmd('search.prevBookmark') },
-      { label: '&Clear All Bookmarks', action: cmd('search.clearBookmarks') },
+      { label: '&Find…', keyId: 'search.find', action: onFind },
+      { label: '&Replace…', keyId: 'search.replace', action: onReplace },
+      { label: 'Find in f&iles…', keyId: 'search.findInFiles', action: onFindInFiles },
+      SEPARATOR,
+      { label: 'Command pa&lette…', keyId: 'search.commandPalette', action: cmd('search.commandPalette') },
+      { label: 'Go to fil&e…', keyId: 'search.goToFile', action: cmd('search.goToFile') },
+      SEPARATOR,
+      { label: '&Go to line…', keyId: 'search.goToLine', action: cmd('search.goToLine') },
+      SEPARATOR,
+      { label: '&Toggle bookmark', keyId: 'search.toggleBookmark', action: cmd('search.toggleBookmark') },
+      { label: '&Next bookmark', keyId: 'search.nextBookmark', action: cmd('search.nextBookmark') },
+      { label: '&Previous bookmark', keyId: 'search.prevBookmark', action: cmd('search.prevBookmark') },
+      { label: '&Clear all bookmarks', keyId: 'search.clearBookmarks', action: cmd('search.clearBookmarks') },
     ],
     View: [
-      { label: showToolbar ? 'Hide &Toolbar' : 'Show &Toolbar', action: cmd('view.toggleToolbar') },
-      { label: showStatusBar ? 'Hide &Status Bar' : 'Show &Status Bar', action: cmd('view.toggleStatusBar') },
-      { label: showSidebar ? 'Hide Side&bar' : 'Show Side&bar', icon: showSidebar ? <PanelLeftClose size={18} /> : <PanelLeft size={18} />, shortcut: `${mod}+B`, action: cmd('view.toggleSidebar') },
-      { label: 'Pre&view', shortcut: `${mod}+P`, action: cmd('view.preview') },
-      { separator: true, label: '' },
-      { label: '&Word Wrap', shortcut: `${alt}+Z`, checked: wordWrap, action: cmd('view.wordWrap') },
+      { label: showToolbar ? 'Hide &toolbar' : 'Show &toolbar', keyId: 'view.toggleToolbar', action: cmd('view.toggleToolbar') },
+      { label: showStatusBar ? 'Hide &status bar' : 'Show &status bar', keyId: 'view.toggleStatusBar', action: cmd('view.toggleStatusBar') },
+      { label: showSidebar ? 'Hide side&bar' : 'Show side&bar', keyId: 'view.toggleSidebar', action: cmd('view.toggleSidebar') },
+      { label: 'Pre&view', keyId: 'view.preview', action: cmd('view.preview') },
+      SEPARATOR,
+      { label: '&Word wrap', keyId: 'view.wordWrap', checked: wordWrap, action: cmd('view.wordWrap') },
       (() => {
         const setSpaceTab = (v: boolean) => {
           setRenderWhitespace(v)
@@ -251,15 +283,15 @@ export function MenuBar({
         }
         const allOn = renderWhitespace && showEOL && showNonPrinting && showControlChars
         return {
-          label: 'Show &Symbol',
+          label: 'Show &symbol',
           submenu: [
-            { label: 'Show Space and &Tab', checked: renderWhitespace, action: () => setSpaceTab(!renderWhitespace) },
-            { label: 'Show &End of Line', checked: showEOL, action: () => setEOL(!showEOL) },
-            { label: 'Show &Non-Printing Characters', checked: showNonPrinting, action: () => setNonPrinting(!showNonPrinting) },
-            { label: 'Show &Control Characters && Unicode EOL', checked: showControlChars, action: () => setControlChars(!showControlChars) },
-            { separator: true, label: '' },
+            { label: 'Show space and &tab', checked: renderWhitespace, action: () => setSpaceTab(!renderWhitespace) },
+            { label: 'Show &end of line', checked: showEOL, action: () => setEOL(!showEOL) },
+            { label: 'Show &non-printing characters', checked: showNonPrinting, action: () => setNonPrinting(!showNonPrinting) },
+            { label: 'Show &control characters and Unicode EOL', checked: showControlChars, action: () => setControlChars(!showControlChars) },
+            SEPARATOR,
             {
-              label: 'Show &All Characters', checked: allOn,
+              label: 'Show &all characters', checked: allOn,
               action: () => {
                 const v = !allOn
                 setSpaceTab(v); setEOL(v); setNonPrinting(v); setControlChars(v)
@@ -269,7 +301,7 @@ export function MenuBar({
         }
       })(),
       {
-        label: 'Show I&ndentation Guides', checked: indentationGuides,
+        label: 'Show i&ndentation guides', checked: indentationGuides,
         action: () => {
           const v = !indentationGuides
           setIndentationGuides(v)
@@ -277,32 +309,32 @@ export function MenuBar({
         },
       },
       {
-        label: '&Column Select Mode', checked: columnSelectMode,
+        label: '&Column select mode', checked: columnSelectMode,
         action: () => {
           const v = !columnSelectMode
           setColumnSelectMode(v)
           window.dispatchEvent(new CustomEvent('editor:set-option-local', { detail: { columnSelection: v } }))
         },
       },
-      { separator: true, label: '' },
-      { label: 'Zoom &In', shortcut: `${mod}+=`, action: cmd('view.zoomIn') },
-      { label: 'Zoom &Out', shortcut: `${mod}+-`, action: cmd('view.zoomOut') },
-      { label: '&Reset Zoom', shortcut: `${mod}+0`, action: cmd('view.zoomReset') },
-      { separator: true, label: '' },
+      SEPARATOR,
+      { label: 'Zoom &in', keyId: 'view.zoomIn', action: cmd('view.zoomIn') },
+      { label: 'Zoom &out', keyId: 'view.zoomOut', action: cmd('view.zoomOut') },
+      { label: '&Reset zoom', keyId: 'view.zoomReset', action: cmd('view.zoomReset') },
+      SEPARATOR,
       {
         label: '&Folding', submenu: [
-          { label: 'Fold &All', action: cmd('view.foldAll') },
-          { label: '&Unfold All', action: cmd('view.unfoldAll') },
-          { separator: true, label: '' },
+          { label: 'Fold &all', keyId: 'view.foldAll', action: cmd('view.foldAll') },
+          { label: '&Unfold all', keyId: 'view.unfoldAll', action: cmd('view.unfoldAll') },
+          SEPARATOR,
           {
-            label: 'Collapse &Level', submenu: [1, 2, 3, 4, 5, 6, 7].map((n) => ({
-              label: `Level ${n}`, action: editorCmd(`foldLevel${n}`),
+            label: 'Collapse &level', submenu: [1, 2, 3, 4, 5, 6, 7].map((n) => ({
+              label: `Level &${n}`, action: editorCmd(`foldLevel${n}`),
             })),
           },
         ],
       },
-      { separator: true, label: '' },
-      { label: 'S&plit View', shortcut: `${mod}+\\`, checked: splitView, action: cmd('view.splitView') },
+      SEPARATOR,
+      { label: 'S&plit view', keyId: 'view.splitView', checked: splitView, action: cmd('view.splitView') },
     ],
     Encoding: (() => {
       // Mirror the status-bar pickers: dispatching these CustomEvents is what
@@ -317,9 +349,9 @@ export function MenuBar({
           checked: activeEncoding === e.value,
           action: () => setEncoding(e.value),
         })),
-        { separator: true, label: '' },
+        SEPARATOR,
         {
-          label: 'EOL &Conversion',
+          label: 'Line &endings',
           submenu: EOLS.map((eo) => ({
             label: eo.label,
             checked: activeEol === eo.value,
@@ -331,280 +363,232 @@ export function MenuBar({
     Tools: (() => {
       const openTool = (id: string) => runCommand(`tools.open.${id}`)
       const hashMenu = (algo: (typeof HASH_ALGOS)[number]['id']): MenuItem[] => [
-        { label: '&Generate...', action: () => openHashGenerator(algo) },
-        { label: 'Generate from &files...', action: () => { void hashFromFiles(algo) } },
-        { label: 'Generate from &selection into clipboard', action: () => { void hashSelectionToClipboard(algo) } },
+        { label: '&Generate…', action: () => openHashGenerator(algo) },
+        { label: 'Generate from &files…', action: () => { void hashFromFiles(algo) } },
+        { label: 'Copy hash of &selection', action: () => { void hashSelectionToClipboard(algo) } },
       ]
       return [
         { label: '&Hash', submenu: HASH_ALGOS.map((a) => ({ label: a.label, submenu: hashMenu(a.id) })) },
         {
-          label: '&Encoding && Web', submenu: [
-            { label: '&URL Encoder', action: () => openTool('url') },
-            { label: '&JWT Decoder', action: () => openTool('jwt') },
-            { label: '&CSP Tools', action: () => openTool('csp') },
+          label: '&Encoding and web', submenu: [
+            { label: '&URL encoder…', action: () => openTool('url') },
+            { label: '&JWT decoder…', action: () => openTool('jwt') },
+            { label: '&CSP tools…', action: () => openTool('csp') },
           ],
         },
         {
           label: '&Converters', submenu: [
-            { label: '&Epoch Converter', action: () => openTool('epoch') },
-            { label: 'C&olor Converter', action: () => openTool('color') },
-            { label: 'Cro&n Builder', action: () => openTool('cron') },
+            { label: '&Epoch converter…', action: () => openTool('epoch') },
+            { label: 'C&olor converter…', action: () => openTool('color') },
+            { label: 'Cro&n builder…', action: () => openTool('cron') },
           ],
         },
         {
           label: '&Generators', submenu: [
-            { label: 'UUID &Generator', action: () => openTool('uuid') },
-            { label: '&Lorem Ipsum', action: () => openTool('lorem') },
+            { label: 'UUID &generator…', action: () => openTool('uuid') },
+            { label: '&Lorem ipsum…', action: () => openTool('lorem') },
           ],
         },
-        { separator: true, label: '' } as MenuItem,
-        {
-          label: '&Notes',
-          shortcut: `${shortcutMod()}+Shift+N`,
-          action: cmd('view.notes'),
-        },
-        {
-          // The registry handler is the one that knows to send the user to
-          // Settings rather than toggle a panel they haven't enabled yet.
-          label: '&AI Assistant',
-          shortcut: `${shortcutMod()}+Shift+A`,
-          action: cmd('view.aiAssistant'),
-        },
+        SEPARATOR,
+        { label: '&Notes', keyId: 'view.notes', action: cmd('view.notes') },
+        // The registry handler is the one that knows to send the user to
+        // Settings rather than toggle a panel they haven't enabled yet.
+        { label: '&AI assistant', keyId: 'view.aiAssistant', action: cmd('view.aiAssistant') },
       ]
     })(),
     Plugins: [
-      {
-        label: '&Plugin Manager...',
-        action: cmd('plugins.manager')
-      },
-      ...(dynamicPluginMenu.length > 0
-        ? [{ separator: true, label: '' } as MenuItem, ...dynamicPluginMenu]
-        : []),
+      { label: '&Plugin manager', keyId: 'plugins.manager', action: cmd('plugins.manager') },
+      ...(dynamicPluginMenu.length > 0 ? [SEPARATOR, ...dynamicPluginMenu] : []),
     ],
-    Settings: (() => {
-      const themeLabel = theme === 'dark' ? 'Toggle &Light Mode' : 'Toggle &Dark Mode'
-      const ThemeIcon = theme === 'dark' ? Sun : Moon
-      return [
-        { label: '&Settings...', icon: <SettingsIcon size={18} />, shortcut: `${mod}+,`, action: cmd('prefs.settings') },
-        { separator: true, label: '' },
-        { label: '&General', icon: <SlidersHorizontal size={18} />, action: cmd('settings.open.general') },
-        { label: '&Editor', icon: <FileCode size={18} />, action: cmd('settings.open.editor') },
-        { label: '&Appearance', icon: <Palette size={18} />, action: cmd('settings.open.appearance') },
-        { label: '&New Document', icon: <FileText size={18} />, action: cmd('settings.open.newDoc') },
-        { label: '&Backup', icon: <Archive size={18} />, action: cmd('settings.open.backup') },
-        { label: 'Auto-Co&mpletion', icon: <TextCursorInput size={18} />, action: cmd('settings.open.completion') },
-        { label: '&Keyboard Shortcuts', icon: <Keyboard size={18} />, action: cmd('settings.open.shortcuts') },
-        // Mnemonic I, not A — &A is taken by Appearance (matches SettingsTab).
-        { label: 'A&I Assistant', icon: <Bot size={18} />, action: cmd('settings.open.ai') },
-        { separator: true, label: '' },
-        { label: themeLabel, icon: <ThemeIcon size={18} />, action: cmd('prefs.toggleTheme') },
-      ]
-    })(),
     Window: [
       { label: '&Minimize', action: () => window.dispatchEvent(new CustomEvent('window:minimize')) },
       { label: '&Zoom', action: () => window.dispatchEvent(new CustomEvent('window:zoom')) },
-      { separator: true, label: '' },
-      { label: '&Next Tab', shortcut: `${mod}+Tab`, action: cmd('window.nextTab') },
-      { label: '&Previous Tab', shortcut: `${mod}+Shift+Tab`, action: cmd('window.prevTab') },
+      SEPARATOR,
+      { label: '&Next tab', keyId: 'window.nextTab', action: cmd('window.nextTab') },
+      { label: '&Previous tab', keyId: 'window.prevTab', action: cmd('window.prevTab') },
     ],
     Help: [
-      { label: "&What's New", action: cmd('help.whatsNew') },
-      { label: '&About NovaPad', action: cmd('help.about') },
-      { separator: true, label: '' },
-      { label: '&Check for Updates...', action: cmd('help.checkForUpdates') },
-      { separator: true, label: '' },
-      { label: 'Open Dev&Tools', shortcut: 'F12', action: () => window.api.send('dev:toggle-devtools') },
+      { label: "&What's new", keyId: 'help.whatsNew', action: cmd('help.whatsNew') },
+      { label: '&About NovaPad', keyId: 'help.about', action: cmd('help.about') },
+      SEPARATOR,
+      { label: '&Check for updates…', keyId: 'help.checkForUpdates', action: cmd('help.checkForUpdates') },
+      SEPARATOR,
+      { label: 'Open Dev&Tools', combo: 'F12', action: () => window.api.send('dev:toggle-devtools') },
     ],
   }
 
-  const topMenus: { key: string; label: string }[] = [
-    { key: 'File', label: '&File' },
-    { key: 'Edit', label: '&Edit' },
-    { key: 'Search', label: '&Search' },
-    { key: 'View', label: '&View' },
-    { key: 'Encoding', label: 'E&ncoding' },
-    { key: 'Tools', label: '&Tools' },
-    { key: 'Plugins', label: '&Plugins' },
-    { key: 'Settings', label: 'Se&ttings' },
-    { key: 'Window', label: '&Window' },
-    { key: 'Help', label: '&Help' },
-  ]
+  // Every menu and submenu by path ("Edit", "Edit/Line &operations"), so a
+  // plain letter inside an open menu finds the items of the menu it's in.
+  const itemsByPath = new Map<string, MenuItem[]>()
+  const indexItems = (items: MenuItem[], path: string) => {
+    itemsByPath.set(path, items)
+    for (const item of items) if (item.submenu) indexItems(item.submenu, `${path}/${item.label}`)
+  }
+  for (const { key } of TOP_MENUS) indexItems(menuItems[key], key)
+  const itemsByPathRef = useRef(itemsByPath)
+  itemsByPathRef.current = itemsByPath
 
-  const altHeld = useAltHeld()
+  const toggleMenu = (key: string) => {
+    rememberFocus()
+    setActiveMenu((prev) => (prev === key ? null : key))
+  }
 
+  // Alt+letter opens a top menu.
   const topLevelHandlers: Record<string, () => void> = {}
-  for (const { key, label } of topMenus) {
+  for (const { key, label } of TOP_MENUS) {
     const { letter } = parseMnemonic(label)
-    if (letter) topLevelHandlers[letter] = () => {
-      setActiveMenu((prev) => prev === key ? null : key)
-      setHoveredSubmenu(null)
-    }
+    if (letter) topLevelHandlers[letter] = () => toggleMenu(key)
   }
   useAltMnemonics(usesAltMnemonics(), topLevelHandlers, { allowInsideInputs: true })
 
-  const menuItemsRef = useRef(menuItems)
-  menuItemsRef.current = menuItems
-
+  // Inside an open menu, a plain letter runs its item or opens its submenu.
   useEffect(() => {
     if (!usesAltMnemonics() || !activeMenu) return
-    const items = menuItemsRef.current[activeMenu]
-    if (!items) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setActiveMenu(null)
-        setHoveredSubmenu(null)
-        return
-      }
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (!e.key || e.key.length !== 1) return
+      const menuEl = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-menu-path]') ?? null
+      const path = menuEl?.dataset.menuPath ?? activeMenu
+      const items = itemsByPathRef.current.get(path)
+      if (!items) return
       const upper = e.key.toUpperCase()
       for (const item of items) {
         if (item.separator || item.disabled) continue
-        const { letter } = parseMnemonic(item.label)
-        if (letter === upper) {
-          e.preventDefault()
-          e.stopPropagation()
-          if (item.submenu) {
-            setHoveredSubmenu(`${activeMenu}-${item.label}`)
-          } else {
-            item.action?.()
-            setActiveMenu(null)
-            setHoveredSubmenu(null)
+        if (parseMnemonic(item.label).letter !== upper) continue
+        e.preventDefault()
+        e.stopPropagation()
+        if (item.submenu) {
+          // Radix opens a submenu from its focused trigger on ArrowRight.
+          const subPath = `${path}/${item.label}`
+          const trigger = Array.from(document.querySelectorAll<HTMLElement>('[data-sub-path]'))
+            .find((el) => el.dataset.subPath === subPath)
+          if (trigger) {
+            trigger.focus()
+            trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
           }
-          return
+        } else {
+          item.action?.()
+          setActiveMenu(null)
         }
+        return
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [activeMenu])
 
+  // A menu closes when the window loses focus or resizes (Nova › Callouts
+  // and menus › Closing).
   useEffect(() => {
-    const onBlur = () => { setActiveMenu(null); setHoveredSubmenu(null) }
-    window.addEventListener('blur', onBlur)
-    return () => window.removeEventListener('blur', onBlur)
+    const close = () => setActiveMenu(null)
+    window.addEventListener('blur', close)
+    window.addEventListener('resize', close)
+    return () => {
+      window.removeEventListener('blur', close)
+      window.removeEventListener('resize', close)
+    }
   }, [])
 
-  const renderMenuItems = (items: MenuItem[], parentLabel: string) => (
+  const shortcutOf = (item: MenuItem): string =>
+    item.keyId ? bindingDisplay(item.keyId, shortcuts) : item.combo ? formatBinding(item.combo) : ''
+
+  const renderItems = (items: MenuItem[], path: string) =>
     items.map((item, i) => {
-      if (item.separator) {
-        return <div key={`${parentLabel}-sep-${i}`} className="h-px bg-border mx-2 my-1" />
-      }
+      if (item.separator) return <DropdownMenuSeparator key={`sep-${i}`} />
+      const label = <MnemonicLabel label={item.label} show={altHeld} />
       if (item.submenu) {
-        const subKey = `${parentLabel}-${item.label}`
-        // Open while this exact submenu is hovered OR while any descendant is
-        // (its key is prefixed by subKey + '-'). A single hoveredSubmenu string
-        // can hold only the deepest level, so without the prefix check, hovering
-        // a 3rd-level entry would unmount its 2nd-level parent — and the flyout
-        // with it. No onMouseLeave here: moving onto a sibling re-targets
-        // hoveredSubmenu instead, which avoids collapsing the whole chain when
-        // the cursor crosses between nested panels.
-        const open = hoveredSubmenu === subKey || !!hoveredSubmenu?.startsWith(`${subKey}-`)
+        const subPath = `${path}/${item.label}`
         return (
-          <div
+          <DropdownMenuSub key={item.label}>
+            <DropdownMenuSubTrigger data-sub-path={subPath} disabled={item.disabled}>
+              <span className="flex-1 truncate">{label}</span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent data-menu-path={subPath} className="min-w-[200px]">
+              {renderItems(item.submenu, subPath)}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )
+      }
+      const key = shortcutOf(item)
+      const shortcut = key ? <DropdownMenuShortcut>{key}</DropdownMenuShortcut> : null
+      if (item.checked !== undefined) {
+        return (
+          <DropdownMenuCheckboxItem
             key={item.label}
-            className="relative"
-            onMouseEnter={() => setHoveredSubmenu(subKey)}
+            checked={item.checked}
+            disabled={item.disabled}
+            onSelect={() => item.action?.()}
           >
-            <div className="w-full flex items-center gap-2.5 px-3 py-2 text-base text-popover-foreground hover:bg-secondary transition-colors cursor-default">
-              <span className="w-5 flex justify-center shrink-0">{item.icon}</span>
-              <span className="flex-1 text-left"><MnemonicLabel label={item.label} show={altHeld} /></span>
-              <ChevronRight size={18} className="text-muted-foreground shrink-0" />
-            </div>
-            {open && (
-              <div className="absolute left-full top-0 ml-0.5 min-w-[220px] bg-popover border border-border rounded-lg shadow-lg py-1 z-50">
-                {renderMenuItems(item.submenu, subKey)}
-              </div>
-            )}
-          </div>
+            <span className="flex-1 truncate">{label}</span>
+            {shortcut}
+          </DropdownMenuCheckboxItem>
         )
       }
       return (
-        <button
+        <DropdownMenuItem
           key={item.label}
-          title={item.title}
-          className={`w-full flex items-center gap-2.5 px-3 py-2 text-base text-popover-foreground transition-colors ${
-            item.disabled ? 'opacity-40 pointer-events-none' : 'hover:bg-secondary'
-          }`}
           disabled={item.disabled}
-          // Hovering a leaf collapses any sibling flyout by re-targeting
-          // hoveredSubmenu to this item's parent (the top-level menu key for
-          // level-1 items, or the enclosing submenu key when nested).
-          onMouseEnter={() => setHoveredSubmenu(parentLabel)}
-          onClick={() => {
-            if (!item.disabled) {
-              item.action?.()
-              setActiveMenu(null)
-              setHoveredSubmenu(null)
-            }
-          }}
+          onSelect={() => item.action?.()}
+          data-tip={item.tip}
         >
-          <span className="w-5 flex justify-center shrink-0">
-            {item.checked !== undefined ? (
-              <span className="text-base">{item.checked ? '✓' : ''}</span>
-            ) : (
-              item.icon
-            )}
-          </span>
-          <span className="flex-1 text-left"><MnemonicLabel label={item.label} show={altHeld} /></span>
-          {item.shortcut && (
-            <span className="text-base text-muted-foreground ml-4 font-mono tabular-nums shrink-0">{item.shortcut}</span>
-          )}
-        </button>
+          <span className="flex-1 truncate">{label}</span>
+          {shortcut}
+        </DropdownMenuItem>
       )
     })
-  )
 
   return (
-    <div
-      ref={menuRef}
-      className="h-11 bg-toolbar border-b border-toolbar-border flex items-center px-1.5 select-none shrink-0"
-      style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
-      data-testid="menubar"
-    >
-      {/* Menu items */}
-      <div className="flex items-center" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        {topMenus.map(({ key, label }) => (
-          <div key={key} className="relative">
-            <button
-              className={`h-7 px-2.5 text-base text-toolbar-foreground hover:text-foreground hover:bg-secondary rounded-md transition-colors ${
-                activeMenu === key ? 'bg-secondary text-foreground' : ''
-              }`}
-              onMouseEnter={() => activeMenu && setActiveMenu(key)}
-              onClick={() => {
-                setActiveMenu(activeMenu === key ? null : key)
-                setHoveredSubmenu(null)
+    <div className="flex items-center min-w-0" data-testid="menubar">
+      {TOP_MENUS.map(({ key, label }) => {
+        const open = activeMenu === key
+        return (
+          <DropdownMenu
+            key={key}
+            modal={false}
+            open={open}
+            onOpenChange={(o) => {
+              if (o) {
+                rememberFocus()
+                setActiveMenu(key)
+              } else {
+                // Another menu may have opened first (a press on its button).
+                setActiveMenu((prev) => (prev === key ? null : prev))
+              }
+            }}
+          >
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                onPointerDown={rememberFocus}
+                // While one menu is open, moving to another button opens it.
+                onPointerEnter={() => {
+                  if (activeMenuRef.current && activeMenuRef.current !== key) setActiveMenu(key)
+                }}
+                className={`${MENU_BUTTON} ${open ? 'text-fg' : 'text-fg-secondary hover:bg-toolbar-hover hover:text-fg'}`}
+              >
+                <MnemonicLabel label={label} show={altHeld} />
+                {open && <OnStrip rounded="rounded-lg" />}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              data-menu-path={key}
+              className="min-w-[220px]"
+              onCloseAutoFocus={(e) => {
+                // Hand focus back to where it was (the editor), unless another
+                // menu took over or the picked item focused something else.
+                e.preventDefault()
+                if (activeMenuRef.current) return
+                const el = restoreFocusRef.current
+                restoreFocusRef.current = null
+                const current = document.activeElement
+                if (el && el.isConnected && (!current || current === document.body)) el.focus()
               }}
             >
-              <MnemonicLabel label={label} show={altHeld} />
-            </button>
-
-            {/* Dropdown */}
-            {activeMenu === key && menuItems[key] && (
-              <div className="absolute top-full left-0 mt-0.5 min-w-[260px] bg-popover border border-border rounded-lg shadow-lg py-1 z-50">
-                {renderMenuItems(menuItems[key], key)}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-
-      <div className="flex-1 flex justify-center px-4 min-w-0">
-        <CommandBar />
-      </div>
-
-      {/* Right-side quick icons */}
-      <div className="flex items-center gap-0.5 mr-1" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        <NavButtons />
-        <button
-          onClick={() => setShowSidebar(!showSidebar)}
-          className="p-2 text-toolbar-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors"
-          title={showSidebar ? 'Hide Explorer' : 'Show Explorer'}
-        >
-          {showSidebar ? <PanelLeftClose size={18} /> : <PanelLeft size={18} />}
-        </button>
-        <SettingsMenu />
-      </div>
+              {renderItems(menuItems[key], key)}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )
+      })}
     </div>
   )
 }

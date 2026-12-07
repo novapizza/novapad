@@ -66,7 +66,7 @@ export function installLargeJsonListeners(): () => void {
       version: m.done && wasIndexing ? doc.version + 1 : doc.version
     })
     if (m.done && m.error) {
-      useUIStore.getState().addToast(`${basename(doc.filePath)}: ${m.error}`, 'error')
+      useUIStore.getState().addToast(`Couldn't read ${basename(doc.filePath)}`, 'error', { detail: m.error })
     }
   })
   const offChunk = window.api.on('largejson:chunk', (...args) => {
@@ -109,7 +109,7 @@ export async function openLargeJsonBuffer(filePath: string, size: number, existi
 
   const res = await window.api.largeJson.open(filePath)
   if (res.error || !res.docId) {
-    ui.addToast(`Cannot open ${title}: ${res.error ?? 'unknown error'}`, 'error')
+    ui.addToast(`Couldn't open ${title}`, 'error', { detail: res.error })
     if (existingId) editor.updateBuffer(existingId, { loaded: true, missing: true })
     return null
   }
@@ -145,7 +145,7 @@ export async function saveLargeJson(bufferId: string, targetPath: string | null)
   const doc = store.docs[bufferId]
   if (!doc?.docId) return false
   if (doc.indexing) {
-    ui.addToast('Still indexing — try saving again in a moment.', 'warn')
+    ui.addToast("Couldn't save yet", 'warn', { detail: 'Still indexing, try again in a moment' })
     return false
   }
   if (doc.saving) return false
@@ -157,7 +157,7 @@ export async function saveLargeJson(bufferId: string, targetPath: string | null)
   const fresh = useLargeJsonStore.getState()
   if (res.error) {
     fresh.patchDoc(bufferId, { saving: false })
-    ui.addToast(`Save failed: ${res.error}`, 'error')
+    ui.addToast("Couldn't save file", 'error', { detail: res.error })
     return false
   }
   const newPath = targetPath ?? doc.filePath

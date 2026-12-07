@@ -10,11 +10,30 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 
 ## [Unreleased]
 
+### Added
+- **Custom colours.** Settings › Appearance sets an accent and a window tint for light and dark.
+  Settings › Editor colours starts from a preset (NovaPad, Paper, Solarized Light, Dracula) and
+  sets the colour of each kind of text.
+- **Auto-update NovaPad** setting, off by default: downloads updates by itself and installs them
+  on quit.
+
+### Changed
+- **New look shared with the other Nova apps.** Manrope type, greys with one purple accent, Nova's
+  buttons, menus, dialogs and toasts, a light/dark switch in the top bar, and a toolbar that folds
+  into More when the window is narrow. On Windows and Linux the menus sit in the top bar.
+- **Settings is one page.** The gear opens every setting on one page. Keyboard shortcuts, the AI
+  assistant, plugins (was Plugin Manager), release notes (was the What's New tab) and About (was
+  a dialog) are sections of it. A dot on the gear marks unread release notes; nothing opens by
+  itself after an update.
+- **Updates wait for you.** NovaPad checks for new versions but downloads one only after Update in
+  Settings › About, and installs it on Restart. It no longer installs on quit unless Auto-update
+  NovaPad is on.
+- **Compare and Transform** open as pages with a Back arrow in the top bar.
+- Toasts, menus and labels use sentence case and plain wording ("Couldn't save notes.txt", with the
+  reason on a second line).
+
 ### Fixed
-- **Update notifications are easier to see.** Help → Check for Updates messages (checking,
-  found, ready to install, up to date, error) now show above any open
-  dialog, as a high-contrast card that flips with the theme (green when ready, red on error)
-  instead of a near-black one in dark theme.
+- **Go to line…** in the editor's right-click menu opens the line box again.
 - **Check for Updates always answers.** On a copy that can't update itself (a portable copy in a
   read-only folder, a Linux rpm/deb install), it now says why instead of doing nothing.
 

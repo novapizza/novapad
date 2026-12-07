@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { generateText, type LoremLanguage } from '../../../lib/tools/loremGenerator'
-import { CopyButton, OutputBlock, SegGroup, ToolSection, useCopy } from '../shared'
+import { Icon } from '../../nova/Icon'
+import { ICON_BUTTON } from '../../nova/button-classes'
+import { CopyButton, NumberField, OutputBlock, SegGroup, ToolSection, useCopy } from '../shared'
 
 const LANGS: { id: LoremLanguage; label: string }[] = [
   { id: 'english', label: 'English' },
@@ -18,57 +20,38 @@ export function LoremPanel(): React.ReactElement {
   const [words, setWords] = useState(60)
   const [paragraphs, setParagraphs] = useState(3)
   const [text, setText] = useState('')
-  const { copy, copiedKey } = useCopy()
+  const { copy } = useCopy()
 
   const generate = (): void => setText(generateText(lang, words, paragraphs))
   useEffect(generate, [lang, words, paragraphs]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="space-y-5">
-      <ToolSection title="Language">
+    <div className="space-y-4">
+      <ToolSection caption="Language">
         <SegGroup options={LANGS} value={lang} onChange={setLang} />
       </ToolSection>
 
-      <div className="grid grid-cols-2 gap-4">
-        <ToolSection title={`Total words — ${words}`}>
-          <input
-            type="range"
-            min={5}
-            max={500}
-            step={5}
-            value={words}
-            onChange={(e) => setWords(Number(e.target.value))}
-            className="w-full accent-[hsl(var(--primary))]"
-          />
+      <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
+        <ToolSection caption="Words">
+          <NumberField min={5} max={500} value={words} label="Words" onChange={(n) => setWords(Math.min(Math.max(n || 1, 1), 500))} />
         </ToolSection>
-        <ToolSection title={`Paragraphs — ${paragraphs}`}>
-          <input
-            type="range"
-            min={1}
-            max={20}
-            value={paragraphs}
-            onChange={(e) => setParagraphs(Number(e.target.value))}
-            className="w-full accent-[hsl(var(--primary))]"
-          />
+        <ToolSection caption="Paragraphs">
+          <NumberField min={1} max={20} value={paragraphs} label="Paragraphs" onChange={(n) => setParagraphs(Math.min(Math.max(n || 1, 1), 20))} />
         </ToolSection>
       </div>
 
       <ToolSection
-        title="Output"
+        caption="Output"
         right={
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={generate}
-              className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-            >
-              <RefreshCw size={13} /> Regenerate
+          <>
+            <button type="button" onClick={generate} className={ICON_BUTTON} data-tip="Regenerate" aria-label="Regenerate">
+              <Icon icon={RefreshCw} size={16} />
             </button>
-            <CopyButton value={text} copy={copy} copiedKey={copiedKey} toastLabel="Text" />
-          </div>
+            <CopyButton value={text} copy={copy} label="Copy text" toastLabel="Text" />
+          </>
         }
       >
-        <OutputBlock value={text} />
+        <OutputBlock value={text} rows={12} />
       </ToolSection>
     </div>
   )

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import * as monaco from 'monaco-editor'
-import { X } from 'lucide-react'
+import { MessageBox } from '../nova/Feedback'
+import { ACCENT_BUTTON, BUTTON } from '../nova/button-classes'
 
 interface Props {
   index: number
@@ -17,7 +18,7 @@ interface Props {
 export const RecordEditor: React.FC<Props> = ({ index, initialText, onApply, onCancel }) => {
   const hostRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ title: string; reason: string } | null>(null)
 
   useEffect(() => {
     if (!hostRef.current) return
@@ -50,7 +51,7 @@ export const RecordEditor: React.FC<Props> = ({ index, initialText, onApply, onC
     try {
       JSON.parse(text)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Invalid JSON')
+      setError({ title: "Couldn't apply record", reason: e instanceof Error ? e.message : 'Unknown error' })
       return
     }
     onApply(text)
@@ -62,7 +63,7 @@ export const RecordEditor: React.FC<Props> = ({ index, initialText, onApply, onC
     try {
       ed.setValue(JSON.stringify(JSON.parse(ed.getValue()), null, 2))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Invalid JSON')
+      setError({ title: "Couldn't format record", reason: e instanceof Error ? e.message : 'Unknown error' })
     }
   }
 
@@ -71,50 +72,38 @@ export const RecordEditor: React.FC<Props> = ({ index, initialText, onApply, onC
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); apply() }
   }
 
+  // Nova's dialog (Nova › Dialogs), drawn here rather than with
+  // components/ui/dialog.tsx: Radix's portal mounts its content a render
+  // late, after the effect that creates Monaco in hostRef. Scrim bg-scrim,
+  // the box on elevated with a line edge, rounded-lg, p-3, gap-3; the title
+  // at the Section rank; the record on a content well; the error as a
+  // message; buttons bottom right, Apply the accent. No X: Esc cancels.
   return (
     <div
-      className="absolute inset-0 z-20 bg-black/40 flex items-center justify-center p-6"
+      className="fixed inset-0 z-[60] bg-scrim flex items-center justify-center p-4"
       onKeyDown={onKeyDown}
       data-testid="ljson-record-editor"
     >
-      <div className="bg-background border border-border rounded-md shadow-xl flex flex-col w-full max-w-4xl h-[80%]">
-        <header className="flex items-center gap-2 px-3 py-2 border-b border-border">
-          <span className="text-[13px] font-semibold">Edit record {index.toLocaleString()}</span>
-          <span className="text-[11px] text-muted-foreground">Ctrl+Enter to apply · Esc to cancel</span>
-          <div className="ml-auto flex items-center gap-1">
-            <button
-              type="button"
-              onClick={format}
-              className="px-2 py-1 text-[12px] rounded hover:bg-secondary text-muted-foreground hover:text-foreground"
-            >
-              Format
-            </button>
-            <button type="button" onClick={onCancel} aria-label="Close" className="p-1 rounded hover:bg-secondary">
-              <X size={14} />
-            </button>
-          </div>
-        </header>
-        <div ref={hostRef} className="flex-1 min-h-0" />
-        <footer className="flex items-center gap-2 px-3 py-2 border-t border-border">
-          {error && <span className="text-[12px] text-destructive font-mono truncate">Invalid JSON: {error}</span>}
-          <div className="ml-auto flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="px-3 py-1 text-[12px] rounded border border-border hover:bg-secondary"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={apply}
-              className="px-3 py-1 text-[12px] rounded bg-primary text-primary-foreground hover:opacity-90"
-              data-testid="ljson-apply"
-            >
-              Apply
-            </button>
-          </div>
-        </footer>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Edit record ${index.toLocaleString()}`}
+        className="flex flex-col gap-3 w-full max-w-4xl h-[80%] p-3 rounded-lg bg-elevated border border-line"
+      >
+        <h2 className="text-sm font-semibold text-fg">Edit record {index.toLocaleString()}</h2>
+        <div ref={hostRef} className="flex-1 min-h-0 rounded-lg border border-line bg-content overflow-hidden" />
+        {error && <MessageBox kind="error" title={error.title} detail={`Invalid JSON: ${error.reason}`} />}
+        <div className="flex items-center justify-end gap-3">
+          <button type="button" onClick={format} className={BUTTON}>
+            Format
+          </button>
+          <button type="button" onClick={onCancel} className={BUTTON}>
+            Cancel
+          </button>
+          <button type="button" onClick={apply} className={ACCENT_BUTTON} data-testid="ljson-apply">
+            Apply
+          </button>
+        </div>
       </div>
     </div>
   )

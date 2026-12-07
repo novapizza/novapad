@@ -26,9 +26,9 @@ export interface CronField {
 export const CRON_FIELDS: CronField[] = [
   { label: 'Minute', min: 0, max: 59 },
   { label: 'Hour', min: 0, max: 23 },
-  { label: 'Day of Month', min: 1, max: 31 },
+  { label: 'Day of month', min: 1, max: 31 },
   { label: 'Month', min: 1, max: 12, names: MONTH_NAMES },
-  { label: 'Day of Week', min: 0, max: 6, names: DOW_NAMES },
+  { label: 'Day of week', min: 0, max: 6, names: DOW_NAMES },
 ];
 
 export function parseFieldToken(token: string, min: number, max: number): Set<number> {
@@ -219,7 +219,7 @@ export function describeCron(expr: string): string {
 export function validateCron(expr: string): string | null {
   const parts = expr.trim().split(/\s+/);
   if (parts.length !== 5) return `Expected 5 fields, got ${parts.length}`;
-  const fieldNames = ['Minute', 'Hour', 'Day of Month', 'Month', 'Day of Week'];
+  const fieldNames = ['Minute', 'Hour', 'Day of month', 'Month', 'Day of week'];
   for (let i = 0; i < 5; i++) {
     const token = parts[i];
     const { min, max } = CRON_FIELDS[i];

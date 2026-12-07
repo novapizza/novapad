@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import * as monaco from 'monaco-editor'
 import * as views from '../utils/editorViews'
 import { normalizeViews, type ViewMembership, type ViewName } from '../utils/editorViews'
+import { useUIStore } from './uiStore'
 
 export type EOLType = 'CRLF' | 'LF' | 'CR'
 
@@ -227,93 +228,21 @@ export const useEditorStore = create<EditorState>((rawSet, get) => {
 
   findVirtualBuffer: (kind) => get().buffers.find((b) => b.kind === kind) ?? null,
 
-  openVirtualTab: (kind, options) => {
-    const activate = options?.activate ?? true
-    const existing = get().buffers.find((b) => b.kind === kind)
-    if (existing) {
-      if (activate) set({ activeId: existing.id })
-      return existing.id
-    }
-    const id = newId()
-    const title =
-      kind === 'settings' ? 'Settings'
-      : kind === 'shortcuts' ? 'Keyboard Shortcuts'
-      : "What's New"
-    set((s) => ({
-      buffers: [
-        ...s.buffers,
-        {
-          id,
-          kind,
-          pluginId: null,
-          filePath: null,
-          title,
-          content: '',
-          isDirty: false,
-          savedVersionId: 0,
-          encoding: 'UTF-8',
-          hasBom: false,
-          eol: 'LF',
-          language: 'plaintext',
-          mtime: 0,
-          viewState: null,
-          savedViewState: null,
-          model: null,
-          bookmarks: [],
-          loaded: true,
-          missing: false,
-          isLargeFile: false,
-          backupPath: null,
-          isReadOnly: false,
-          sourceUrl: null,
-          view: 'main' as const
-        }
-      ],
-      ...(activate ? { activeId: id } : {})
-    }))
-    return id
+  // Settings, Keyboard Shortcuts, What's New and the Plugin manager are no
+  // longer tabs (Nova › Settings › One page): these open the Settings page
+  // at the matching section and return no buffer id. Kept for callers not
+  // yet moved to useUIStore.openSettings.
+  openVirtualTab: (kind) => {
+    const ui = useUIStore.getState()
+    const section = kind === 'shortcuts' ? 'keyboard' : kind === 'whatsNew' ? 'release-notes' : ui.pendingSettingsCategory ?? undefined
+    ui.setPendingSettingsCategory(null)
+    ui.openSettings(section)
+    return ''
   },
 
   openPluginManagerTab: () => {
-    const existing = get().buffers.find((b) => b.kind === 'pluginManager')
-    if (existing) {
-      set({ activeId: existing.id })
-      return existing.id
-    }
-    const id = newId()
-    set((s) => ({
-      buffers: [
-        ...s.buffers,
-        {
-          id,
-          kind: 'pluginManager' as const,
-          pluginId: null,
-          filePath: null,
-          title: 'Extensions',
-          content: '',
-          isDirty: false,
-          savedVersionId: 0,
-          encoding: 'UTF-8',
-          hasBom: false,
-          eol: 'LF',
-          language: 'plaintext',
-          mtime: 0,
-          viewState: null,
-          savedViewState: null,
-          model: null,
-          bookmarks: [],
-          loaded: true,
-          missing: false,
-          isLargeFile: false,
-          backupPath: null,
-          isReadOnly: false,
-          sourceUrl: null,
-          view: 'main' as const
-        }
-      ],
-      activeId: id
-    }))
-    return id
+    useUIStore.getState().openSettings('plugins')
+    return ''
   },
 
   openPluginDetailTab: (pluginId, pluginName) => {

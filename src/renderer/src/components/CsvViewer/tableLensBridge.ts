@@ -3,7 +3,7 @@
  *
  * Table Lens keeps its edits in its own grid state until they are saved. While it has some,
  * the preview pane registers a flush function here and marks the tab dirty, so every path that
- * reads a buffer's text — Save, Save As, Save All, AutoSave, quit backups — can move the table
+ * reads a buffer's text: Save, Save As, Save All, AutoSave, quit backups: can move the table
  * into the text first. See .docs/features/table-lens-sync.
  */
 

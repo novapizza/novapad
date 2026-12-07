@@ -4,6 +4,7 @@ import { editorRegistry } from '../utils/editorRegistry'
 import { useSearchStore, SearchOptions, FindResultFile, FindResultSet } from '../store/searchStore'
 import { useEditorStore } from '../store/editorStore'
 import { useUIStore } from '../store/uiStore'
+import { readRole } from '../utils/monacoThemes'
 
 // ─── Mark decoration colors (5 styles like Notepad++) ────────────────────────
 const MARK_COLORS = [
@@ -24,16 +25,19 @@ export function injectMarkStyles(): void {
     (c, i) =>
       `.nmp-mark-${i} { background-color: ${c.bg} !important; border-radius: 2px; }`
   ).join('\n') + `
+  /* Bookmark: an 8px dot in the bookmark role (Settings › Editor colours). */
+  .nmp-bookmark-glyph { display: flex; align-items: center; justify-content: center; }
   .nmp-bookmark-glyph::before {
-    content: '🔖';
-    font-size: 11px;
-    line-height: 1;
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: var(--color-editor-bookmark, var(--color-accent));
   }
-  /* Current Find match — vivid amber so it stays obvious when the editor
-     is unfocused and Monaco renders the selection in its muted color. */
+  /* Current Find match: the solid current-match role, so it stays clear
+     when the editor is unfocused. */
   .nmp-current-match {
-    background-color: rgba(255, 165, 0, 0.55) !important;
-    box-shadow: 0 0 0 1px rgba(255, 140, 0, 0.95) inset;
+    background-color: var(--color-find-match-current) !important;
     border-radius: 2px;
   }`
   document.head.appendChild(style)
@@ -49,7 +53,7 @@ function applyCurrentMatchHighlight(model: monaco.editor.ITextModel, range: mona
       description: 'find-current-match',
       className: 'nmp-current-match',
       stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-      overviewRuler: { color: '#FF8C00', position: monaco.editor.OverviewRulerLane.Center },
+      overviewRuler: { color: readRole('find-match-current'), position: monaco.editor.OverviewRulerLane.Center },
     }
   }] : []
   const newIds = model.deltaDecorations(oldIds, newDecs)
@@ -187,7 +191,7 @@ export function useSearchEngine() {
           opts.isWholeWord ? WORD_SEPARATORS : null,
           false
         )
-        if (match) addToast('Reached document end, wrapped around from top.', 'info')
+        if (match) addToast('Wrapped around to the top', 'info')
       }
 
       if (match) {
@@ -252,7 +256,7 @@ export function useSearchEngine() {
           opts.isWholeWord ? WORD_SEPARATORS : null,
           false
         )
-        if (match) addToast('Reached document start, wrapped around from bottom.', 'info')
+        if (match) addToast('Wrapped around to the bottom', 'info')
       }
 
       if (match) {
@@ -352,7 +356,7 @@ export function useSearchEngine() {
       useUIStore.getState().setShowBottomPanel(true)
       useUIStore.getState().setActiveBottomPanel('findResults')
 
-      addToast(`Found ${matches.length} match${matches.length !== 1 ? 'es' : ''}.`, 'info')
+      addToast(`Found ${matches.length} match${matches.length !== 1 ? 'es' : ''}`, 'success')
     },
     [getEditor, getModel, findAllInModel, pushPatternHistory, setFindResults, addToast]
   )
@@ -391,7 +395,7 @@ export function useSearchEngine() {
       setFindResults({ query: opts.pattern, scope: 'allOpenDocs', totalHits, files: fileResults })
       useUIStore.getState().setShowBottomPanel(true)
       useUIStore.getState().setActiveBottomPanel('findResults')
-      addToast(`Found ${totalHits} match${totalHits !== 1 ? 'es' : ''} in ${fileResults.length} file${fileResults.length !== 1 ? 's' : ''}.`, 'info')
+      addToast(`Found ${totalHits} match${totalHits !== 1 ? 'es' : ''} in ${fileResults.length} file${fileResults.length !== 1 ? 's' : ''}`, 'success')
     },
     [findAllInModel, pushPatternHistory, setFindResults, addToast]
   )
@@ -404,7 +408,7 @@ export function useSearchEngine() {
       if (!model || !opts.pattern) return 0
 
       const matches = findAllInModel(model, opts)
-      addToast(`Count: ${matches.length} match${matches.length !== 1 ? 'es' : ''}.`, 'info')
+      addToast(`Counted ${matches.length} match${matches.length !== 1 ? 'es' : ''}`, 'success')
       return matches.length
     },
     [getModel, findAllInModel, addToast]
@@ -497,7 +501,7 @@ export function useSearchEngine() {
 
       const matches = findAllInModel(model, opts, searchRange)
       if (matches.length === 0) {
-        addToast(`"${shortPattern(opts.pattern)}" not found.`, 'warn')
+        addToast(`No matches for “${shortPattern(opts.pattern)}”`, 'warn')
         return 0
       }
 
@@ -519,7 +523,7 @@ export function useSearchEngine() {
       editor.executeEdits('find-replace-all', edits)
       pushPatternHistory(opts.pattern)
       pushReplaceHistory(opts.replaceText)
-      addToast(`Replaced ${matches.length} match${matches.length !== 1 ? 'es' : ''}.`, 'info')
+      addToast(`Replaced ${matches.length} match${matches.length !== 1 ? 'es' : ''}`, 'success')
 
       return matches.length
     },
@@ -535,7 +539,7 @@ export function useSearchEngine() {
 
       const matches = findAllInModel(model, opts)
       if (matches.length === 0) {
-        addToast(`"${shortPattern(opts.pattern)}" not found.`, 'warn')
+        addToast(`No matches for “${shortPattern(opts.pattern)}”`, 'warn')
         return
       }
 
@@ -554,7 +558,7 @@ export function useSearchEngine() {
 
       ids[styleIndex] = model.deltaDecorations(ids[styleIndex], newDecorations)
       pushPatternHistory(opts.pattern)
-      addToast(`Marked ${matches.length} match${matches.length !== 1 ? 'es' : ''}.`, 'info')
+      addToast(`Marked ${matches.length} match${matches.length !== 1 ? 'es' : ''}`, 'success')
     },
     [getModel, findAllInModel, pushPatternHistory, addToast]
   )
@@ -585,7 +589,7 @@ export function useSearchEngine() {
 
       const matches = findAllInModel(model, opts)
       if (matches.length === 0) {
-        addToast(`"${shortPattern(opts.pattern)}" not found.`, 'warn')
+        addToast(`No matches for “${shortPattern(opts.pattern)}”`, 'warn')
         return
       }
 
@@ -599,7 +603,7 @@ export function useSearchEngine() {
             range: new monaco.Range(m.range.startLineNumber, 1, m.range.startLineNumber, 1),
             options: {
               glyphMarginClassName: 'nmp-bookmark-glyph',
-              overviewRuler: { color: '#4488FF', position: monaco.editor.OverviewRulerLane.Left }
+              overviewRuler: { color: readRole('editor-bookmark', 'var(--color-accent)'), position: monaco.editor.OverviewRulerLane.Left }
             }
           })
         }
@@ -609,7 +613,7 @@ export function useSearchEngine() {
       const updated = model.deltaDecorations(bookmarkIdsForModel, newDecorations)
       _bookmarkIds.set(model.id, updated)
 
-      addToast(`Bookmarked ${seenLines.size} line${seenLines.size !== 1 ? 's' : ''}.`, 'info')
+      addToast(`Bookmarked ${seenLines.size} line${seenLines.size !== 1 ? 's' : ''}`, 'success')
     },
     [getModel, findAllInModel, addToast]
   )
@@ -708,7 +712,7 @@ export function useSearchEngine() {
 
         if (payload.error) {
                     console.log(`Find in Files error: ${payload.error}`, payload)
-          addToast(`Find in Files error: ${payload.error}`, 'error')
+          addToast("Couldn't search files", 'error', { detail: payload.error })
           return
         }
 
@@ -724,8 +728,8 @@ export function useSearchEngine() {
         const hits = rs?.totalHits ?? 0
         const files = rs?.files.length ?? 0
         addToast(
-          `Found ${hits} match${hits !== 1 ? 'es' : ''} in ${files} file${files !== 1 ? 's' : ''}.`,
-          hits > 0 ? 'info' : 'warn'
+          `Found ${hits} match${hits !== 1 ? 'es' : ''} in ${files} file${files !== 1 ? 's' : ''}`,
+          hits > 0 ? 'success' : 'warn'
         )
       })
 
@@ -747,7 +751,7 @@ export function useSearchEngine() {
           useSearchStore.getState().setCurrentSearchId(null)
           useSearchStore.getState().setSearchProgress(null)
           setIsSearching(false)
-          addToast(`Find in Files: ${result.error}`, 'error')
+          addToast("Couldn't search files", 'error', { detail: result.error })
         }
       }).catch((err: Error) => {
         api.off('search:chunk')
@@ -756,7 +760,7 @@ export function useSearchEngine() {
         useSearchStore.getState().setCurrentSearchId(null)
         useSearchStore.getState().setSearchProgress(null)
         setIsSearching(false)
-        addToast(`Find in Files failed: ${err.message}`, 'error')
+        addToast("Couldn't search files", 'error', { detail: err.message })
       })
     },
     [pushPatternHistory, setIsSearching, addToast]
@@ -781,7 +785,7 @@ export function useSearchEngine() {
     useSearchStore.getState().setCurrentSearchId(null)
     useSearchStore.getState().setSearchProgress(null)
     setIsSearching(false)
-    addToast('Search cancelled.', 'info')
+    addToast('Search stopped', 'success')
   }, [setIsSearching, addToast])
 
   /** Clear the current-match decoration across all models. Used when the

@@ -1,15 +1,20 @@
 import React, { useMemo, useState } from 'react'
-import { ArrowLeftRight, ChevronDown, ChevronRight } from 'lucide-react'
+import { ArrowLeftRight, ChevronDown, ChevronRight, GitCompare } from 'lucide-react'
 import { computeDiff, countDiffStats, type DiffEntry } from '../../utils/jsonTools'
 import { useEditorStore } from '../../store/editorStore'
-import { ErrorRow } from './shared'
+import { ErrorRow, TAB_BAR_STACK } from './shared'
+import { Icon } from '../nova/Icon'
+import { OnStrip } from '../nova/OnStrip'
+import { Select } from '../nova/SettingsRows'
+import { EmptyState, MessageBox } from '../nova/Feedback'
+import { BUTTON, TEXT_AREA } from '../nova/button-classes'
 
 export function DiffTab({ content }: { content: string }) {
   const [otherText, setOtherText] = useState('')
   const [otherSource, setOtherSource] = useState<'paste' | string>('paste')
   const [swap, setSwap] = useState(false)
 
-  // Buffers that COULD be the "B" side — any open JSON file other than the
+  // Buffers that COULD be the "B" side: any open JSON file other than the
   // active one (which is what `content` already mirrors).
   const buffers = useEditorStore((s) => s.buffers)
   const activeId = useEditorStore((s) => s.activeId)
@@ -39,62 +44,67 @@ export function DiffTab({ content }: { content: string }) {
 
   const stats = entries ? countDiffStats(entries) : null
 
+  const total = stats ? stats.added + stats.removed + stats.changed : 0
+
   return (
     <div className="flex flex-col h-full">
-      <div className="px-3 py-2 border-b border-border bg-secondary/10 flex flex-col gap-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          <select
+      <div className={TAB_BAR_STACK}>
+        <div className="flex items-center gap-3 flex-wrap">
+          <Select<string>
             value={otherSource}
-            onChange={(e) => setOtherSource(e.target.value)}
-            className="text-[12px] px-2 py-1 rounded border border-border bg-background"
-          >
-            <option value="paste">Paste B below…</option>
-            {candidateBuffers.map((b) => (
-              <option key={b.id} value={b.id}>
-                Compare with: {b.title}
-              </option>
-            ))}
-          </select>
+            onChange={setOtherSource}
+            label="Compare with"
+            className="min-w-0 max-w-full"
+            options={[
+              { value: 'paste', label: 'Pasted JSON' },
+              ...candidateBuffers.map((b) => ({ value: b.id, label: `Compare with ${b.title}` })),
+            ]}
+          />
           <button
+            type="button"
             onClick={() => setSwap((s) => !s)}
-            title="Swap A and B"
-            className="flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold bg-secondary hover:bg-secondary/80"
+            aria-pressed={swap}
+            aria-label="Swap A and B"
+            className={`${BUTTON} relative group/on`}
           >
-            <ArrowLeftRight size={11} /> {swap ? 'A↔B (swapped)' : 'Swap'}
+            <Icon icon={ArrowLeftRight} size={16} />
+            Swap
+            {swap && <OnStrip />}
           </button>
+          {stats && (
+            <span className="flex items-center gap-2 text-[10px] font-medium tabular-nums whitespace-nowrap">
+              <span className="text-fg-secondary">{total === 1 ? '1 difference' : `${total} differences`}</span>
+              <span className="text-diff-add-text">+{stats.added}</span>
+              <span className="text-diff-del-text">-{stats.removed}</span>
+              <span className="text-fg-secondary">~{stats.changed}</span>
+            </span>
+          )}
         </div>
         {otherSource === 'paste' && (
           <textarea
             value={otherText}
             onChange={(e) => setOtherText(e.target.value)}
-            placeholder="Paste JSON to compare against the current buffer…"
+            placeholder="Paste JSON to compare with this file"
+            aria-label="JSON to compare"
             spellCheck={false}
-            className="w-full h-24 resize-none rounded border border-border bg-background px-2 py-1.5 text-[13px] font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+            className={`${TEXT_AREA} w-full h-24 font-mono`}
           />
         )}
       </div>
-      {error && <ErrorRow msg={`Invalid JSON: ${error}`} />}
-      {stats && (
-        <div className="px-3 py-1.5 text-[12px] border-b border-border flex items-center gap-3 bg-secondary/5">
-          <span className="font-bold">
-            {stats.added + stats.removed + stats.changed} difference{stats.added + stats.removed + stats.changed !== 1 ? 's' : ''}
-          </span>
-          <span className="text-emerald-500">+{stats.added}</span>
-          <span className="text-red-500">-{stats.removed}</span>
-          <span className="text-amber-500">~{stats.changed}</span>
-        </div>
-      )}
-      <div className="flex-1 overflow-auto">
+      {error && <ErrorRow title="Invalid JSON" detail={error} />}
+      <div className="flex-1 overflow-auto select-text">
         {entries === null ? (
-          <p className="p-3 text-[13px] text-muted-foreground italic">
-            {otherSource === 'paste'
-              ? 'Paste a second JSON document above to see the diff.'
-              : 'Pick another open JSON tab above.'}
-          </p>
+          error ? null : (
+            <EmptyState
+              icon={GitCompare}
+              label={otherSource === 'paste' ? 'Paste JSON to compare' : 'Pick a JSON tab to compare'}
+              className="h-full"
+            />
+          )
         ) : entries.length === 0 ? (
-          <p className="p-3 text-[13px] text-emerald-500 font-semibold">JSON documents are identical.</p>
+          <MessageBox kind="success" title="No differences" className="m-2.5" />
         ) : (
-          <div className="divide-y divide-border/50">
+          <div className="divide-y divide-line-subtle">
             {entries.map((entry, i) => (
               <DiffRow key={i} entry={entry} depth={0} />
             ))}
@@ -106,11 +116,11 @@ export function DiffTab({ content }: { content: string }) {
 }
 
 function DiffRow({ entry, depth }: { entry: DiffEntry; depth: number }) {
-  // Collapse deep diffs by default — top two levels expanded so changes are
+  // Collapse deep diffs by default: top two levels expanded so changes are
   // visible at a glance; nested children stay collapsed until clicked to keep
   // big diffs from rendering thousands of rows up front.
   const [expanded, setExpanded] = useState(depth < 2)
-  const indent = depth * 16 + 8
+  const indent = depth * 16 + 10
 
   const formatVal = (v: unknown) => {
     if (typeof v === 'object' && v !== null) {
@@ -123,41 +133,43 @@ function DiffRow({ entry, depth }: { entry: DiffEntry; depth: number }) {
   if (entry.type === 'nested') {
     return (
       <div>
-        <div
-          className="flex items-center gap-1 py-1 px-2 cursor-pointer hover:bg-secondary/50 text-[13px] font-mono"
+        <button
+          type="button"
+          aria-expanded={expanded}
+          className="hover-overlay w-full min-h-7 flex items-center gap-1 py-1 pr-2.5 text-left text-[13px] font-mono"
           onClick={() => setExpanded(!expanded)}
           style={{ paddingLeft: indent }}
         >
-          <span className="text-muted-foreground">
-            {expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-          </span>
-          <span className="text-primary font-bold">&quot;{entry.key}&quot;</span>
-          <span className="text-muted-foreground ml-1">{`{ changes inside }`}</span>
-        </div>
+          <Icon icon={expanded ? ChevronDown : ChevronRight} size={14} className="text-fg-tertiary" />
+          <span className="text-syn-keyword">&quot;{entry.key}&quot;</span>
+          <span className="ml-1 text-fg-tertiary">{`{ changes inside }`}</span>
+        </button>
         {expanded && entry.children?.map((child, i) => <DiffRow key={i} entry={child} depth={depth + 1} />)}
       </div>
     )
   }
 
-  const colorCls =
+  // Diff roles (design/STYLEGUIDE.md › Extra colours): added on diff-add,
+  // removed on diff-del; a changed value shows old (del) → new (add).
+  const rowCls =
     entry.type === 'added'
-      ? 'bg-emerald-500/10 border-l-2 border-l-emerald-500 text-emerald-600 dark:text-emerald-400'
+      ? 'bg-diff-add text-diff-add-text'
       : entry.type === 'removed'
-        ? 'bg-red-500/10 border-l-2 border-l-red-500 text-red-600 dark:text-red-400'
-        : 'bg-amber-500/10 border-l-2 border-l-amber-500 text-amber-600 dark:text-amber-400'
+        ? 'bg-diff-del text-diff-del-text'
+        : 'text-fg'
 
   return (
-    <div className={`py-1 px-2 text-[13px] font-mono ${colorCls}`} style={{ paddingLeft: indent }}>
-      <span className="font-bold">&quot;{entry.key}&quot;</span>
+    <div className={`min-h-7 py-1 pr-2.5 text-[13px] font-mono ${rowCls}`} style={{ paddingLeft: indent }}>
+      <span className="font-semibold">&quot;{entry.key}&quot;</span>
       {entry.type === 'changed' && (
         <span className="ml-2">
-          <span className="line-through opacity-70">{formatVal(entry.oldVal)}</span>
-          <span className="mx-1.5 text-muted-foreground">→</span>
-          <span>{formatVal(entry.newVal)}</span>
+          <span className="line-through text-diff-del-text">{formatVal(entry.oldVal)}</span>
+          <span className="mx-1.5 text-fg-tertiary">→</span>
+          <span className="text-diff-add-text">{formatVal(entry.newVal)}</span>
         </span>
       )}
       {entry.type === 'added' && <span className="ml-2">{formatVal(entry.newVal)}</span>}
-      {entry.type === 'removed' && <span className="ml-2 line-through opacity-70">{formatVal(entry.oldVal)}</span>}
+      {entry.type === 'removed' && <span className="ml-2 line-through">{formatVal(entry.oldVal)}</span>}
     </div>
   )
 }

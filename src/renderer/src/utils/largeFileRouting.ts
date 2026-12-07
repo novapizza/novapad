@@ -40,7 +40,7 @@ export function formatBytes(n: number): string {
 export function tooLargeMessage(filePath: string, sizeBytes: number): string {
   const name = filePath.replace(/\\/g, '/').split('/').pop() ?? filePath
   return (
-    `"${name}" is ${formatBytes(sizeBytes)} — larger than the ${formatBytes(MAX_OPEN_BYTES)} limit. ` +
-    `Large .json / .ndjson files open in the record viewer; other formats are not supported yet.`
+    `"${name}" is ${formatBytes(sizeBytes)}, larger than the ${formatBytes(MAX_OPEN_BYTES)} limit. ` +
+    `Large .json and .ndjson files open in the record viewer; other formats can't open yet.`
   )
 }

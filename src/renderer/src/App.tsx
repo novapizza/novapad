@@ -1,22 +1,20 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 'react'
+import { Wait } from './components/nova/Feedback'
 import { PanelGroup, Panel, PanelResizeHandle } from 'react-resizable-panels'
 import { EditorPane } from './components/EditorPane/EditorPane'
 import { SplitEditorPane } from './components/EditorPane/SplitEditorPane'
 import { SettingsTab } from './components/SettingsTab/SettingsTab'
-import { ShortcutsTab } from './components/ShortcutsTab/ShortcutsTab'
-import { WhatsNewTab } from './components/WhatsNewTab/WhatsNewTab'
-import { PluginManagerTab } from './components/PluginManagerTab/PluginManagerTab'
 import { PluginDetailTab } from './components/PluginDetailTab/PluginDetailTab'
 import { CsvViewerOverlay } from './components/CsvViewer/CsvViewerOverlay'
 import { WelcomeScreen } from './components/WelcomeScreen/WelcomeScreen'
 import { TabBar } from './components/TabBar/TabBar'
-import { MenuBar } from './components/editor/MenuBar'
-import { QuickStrip } from './components/editor/QuickStrip'
+import { TopBar } from './components/editor/TopBar'
+import { BottomBar } from './components/nova/BottomBar'
+import { TooltipLayer } from './components/nova/TooltipLayer'
 import { Toolbar } from './components/editor/Toolbar'
 import { StatusBar } from './components/StatusBar/StatusBar'
 import { BottomPanelContainer } from './components/Panels/BottomPanelContainer'
 import { FindReplaceDialog } from './components/Dialogs/FindReplace/FindReplaceDialog'
-import { AboutDialog } from './components/Dialogs/AboutDialog/AboutDialog'
 import { CommandPalette } from './components/CommandPalette/CommandPalette'
 import { ToolsPanel } from './components/Tools/ToolsPanel'
 import { openHashGenerator, hashFromFiles, hashSelectionToClipboard, type HashAlgo } from './lib/tools/hashActions'
@@ -50,7 +48,9 @@ const AiChatPanel = lazy(() => import('./components/AiAssistant/AiChatPanel'))
 
 import { detectPreviewKind } from './utils/previewKind'
 import { applyTheme } from './utils/themes'
-import { Toaster, toast } from './components/ui/sonner'
+import { applyEditorColours } from './lib/themePicks'
+import { ToastHost, TOAST_ACTION } from './components/nova/Toast'
+import { dismissToast } from './lib/toast'
 import { useEditorStore } from './store/editorStore'
 import { useUIStore } from './store/uiStore'
 import { usePluginStore } from './store/pluginStore'
@@ -62,7 +62,8 @@ import { useFileOps, SessionData } from './hooks/useFileOps'
 import { installLargeJsonListeners } from './utils/largeJsonOps'
 import { useFileDrop } from './hooks/useFileDrop'
 import { useNavigationShortcuts } from './hooks/useNavigation'
-import { useUpdateEvents } from './hooks/useUpdateEvents'
+import { useUpdateEvents, UpdateToast } from './hooks/useUpdateEvents'
+import { useUpdateStore } from './store/updateStore'
 import { useBackupSnapshot } from './hooks/useBackupSnapshot'
 import { mintBackupFilename } from './utils/backupNaming'
 import { backupApi } from './utils/backupApi'
@@ -84,6 +85,7 @@ export default function App() {
   const mainBuffer = buffers.find((b) => b.id === mainActiveId)
   const mainKind = mainBuffer?.kind ?? 'file'
   const { theme, showToolbar, showStatusBar, showBottomPanel, showSidebar, openFind, csvViewerOpen, csvViewerText, csvViewerFileName, showPreview, previewFullscreen, previewLayout, compareOpen, transformOpen, splitView } = useUIStore()
+  const settingsOpen = useUIStore((s) => s.settingsOpen)
   // Auto-close the preview pane when the user switches tabs. Without this,
   // toggling preview on (say) a .md tab would leave it open across every
   // tab whose buffer type also happens to be previewable, which surprises
@@ -126,7 +128,7 @@ export default function App() {
         s.cloneToOtherView(buf.id, s.focusedView)
       } else {
         useUIStore.getState().setSplitView(false)
-        useUIStore.getState().addToast('Open a file to split the view.', 'info')
+        useUIStore.getState().addToast('Open a file to split the view', 'warn')
       }
     } else if (toggled && !splitView && hasSubView) {
       useEditorStore.getState().collapseSubView()
@@ -249,17 +251,19 @@ export default function App() {
       await useConfigStore.getState().load()
       const t = useConfigStore.getState().theme
       useUIStore.getState().setTheme(t)
+      // Settings › Editor colours (the syn-* and mark roles).
+      applyEditorColours(useConfigStore.getState().editorColours)
     })()
     // Sticky notes load independently — nothing renders them until the user
     // opens the panel, so this must not gate first paint.
     void useNotesStore.getState().load()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // What's New auto-open: after config is loaded AND any session restore
-  // has settled, compare the current app version to the persisted
-  // lastSeenVersion. On mismatch (including the null/fresh-install case),
-  // open the WhatsNew tab in the BACKGROUND (no focus steal) and write the
-  // current version back immediately. Silent on failure.
+  // Release notes: after config is loaded AND any session restore has
+  // settled, compare the installed version to lastSeenVersion. On a
+  // mismatch (a fresh install too) the new-things dot marks the gear and
+  // Settings › Release notes; nothing opens by itself (Nova › Updates and
+  // release notes). Viewing the section clears it and saves the version.
   const configLoaded = useConfigStore((s) => s.loaded)
   const [readyForAutoOpen, setReadyForAutoOpen] = useState(false)
   const autoOpenFiredRef = useRef(false)
@@ -280,19 +284,9 @@ export default function App() {
       try {
         const currentVersion = await window.api.app.getVersion()
         const lastSeenVersion = useConfigStore.getState().lastSeenVersion
-        if (lastSeenVersion !== currentVersion) {
-          // Activate What's New when the workspace is otherwise empty (nothing to
-          // interrupt) so the user actually sees it instead of the Welcome screen;
-          // when a session with files was restored, open it in the background so
-          // it doesn't steal focus from the restored document (BR-004).
-          const hasFiles = useEditorStore.getState().buffers.some((b) => b.kind === 'file')
-          useEditorStore.getState().openVirtualTab('whatsNew', { activate: !hasFiles })
-          // Write-on-fire (BR-004): persist immediately so a crash before tab
-          // close still counts as "seen" and won't re-fire on next launch.
-          useConfigStore.getState().setProp('lastSeenVersion', currentVersion)
-        }
+        if (lastSeenVersion !== currentVersion) useUIStore.getState().setReleaseNotesUnseen(true)
       } catch (err) {
-        console.warn('whats-new auto-open: version check failed', err)
+        console.warn('release notes: version check failed', err)
       }
     })()
   }, [configLoaded, readyForAutoOpen])
@@ -339,7 +333,7 @@ export default function App() {
       const id = openRemoteFile(p)
       let host = ''
       try { host = new URL(p.sourceUrl).host } catch { /* display-only */ }
-      useUIStore.getState().addToast(`Opened read-only from ${host || 'deeplink'}`, 'info')
+      useUIStore.getState().addToast(`Opened read-only from ${host || 'a link'}`, 'success')
       // Run after the editor has bound the new buffer's model. The preview
       // toggle must also wait: switching to the new tab fires App's auto-close
       // layout effect, which would immediately close a preview enabled too early.
@@ -357,7 +351,7 @@ export default function App() {
               useUIStore.getState().setPreviewLayout('side')
               useUIStore.getState().setShowPreview(true)
             } else {
-              useUIStore.getState().addToast('No preview available for this file type — opened in the editor.', 'warn')
+              useUIStore.getState().addToast('No preview for this file type', 'warn')
             }
           }
         }, 150)
@@ -366,7 +360,7 @@ export default function App() {
     window.api.on('deeplink:new', (...args) => {
       const p = args[0] as { title: string; content: string; language: string | null }
       openInlineContent(p)
-      useUIStore.getState().addToast(`Created "${p.title}" from a link`, 'info')
+      useUIStore.getState().addToast(`Created ${p.title} from a link`, 'success')
     })
     window.api.on('menu:file-save', () => {
       const id = useEditorStore.getState().activeId
@@ -421,20 +415,17 @@ export default function App() {
     window.api.on('ui:toggle-split-view', (...args) => useUIStore.getState().setSplitView(args[0] as boolean, true))
     window.api.on('ui:toggle-notes', () => useUIStore.getState().toggleNotesPanel())
     window.api.on('ui:show-toast', (...args) => {
-      useUIStore.getState().addToast(args[0] as string, (args[1] as 'info' | 'warn' | 'error') ?? 'info')
+      useUIStore.getState().addToast(args[0] as string, (args[1] as 'info' | 'warn' | 'error') ?? 'info', { detail: args[2] })
     })
-    window.api.on('menu:plugin-manager', () => useEditorStore.getState().openPluginManagerTab())
+    window.api.on('menu:plugin-manager', () => useUIStore.getState().openSettings('plugins'))
     window.api.on('plugin:open-csv-viewer', (...args) => {
       const { csvText, fileName } = args[0] as { csvText: string; fileName: string }
       useUIStore.getState().openCsvViewer(csvText, fileName)
     })
-    window.api.on('menu:about',              () => useUIStore.getState().setShowAbout(true))
-    window.api.on('menu:settings-open',      () => useEditorStore.getState().openVirtualTab('settings'))
-    window.api.on('menu:shortcuts-open',     () => {
-      useUIStore.getState().setPendingSettingsCategory('shortcuts')
-      useEditorStore.getState().openVirtualTab('settings')
-    })
-    window.api.on('menu:whats-new-open',     () => useEditorStore.getState().openVirtualTab('whatsNew'))
+    window.api.on('menu:about',              () => useUIStore.getState().openSettings('about'))
+    window.api.on('menu:settings-open',      () => useUIStore.getState().openSettings())
+    window.api.on('menu:shortcuts-open',     () => useUIStore.getState().openSettings('keyboard'))
+    window.api.on('menu:whats-new-open',     () => useUIStore.getState().openSettings('release-notes'))
     window.api.on('menu:tools-open',         (...args) => useUIStore.getState().openTool(args[0] as string))
     window.api.on('menu:tools-hash',         (...args) => {
       const { algo, verb } = args[0] as { algo: HashAlgo; verb: 'generate' | 'files' | 'selection' }
@@ -446,13 +437,16 @@ export default function App() {
       // Nudge the user to Settings instead of silently doing nothing when the
       // feature is still off.
       if (!useConfigStore.getState().aiEnabled) {
-        useUIStore.getState().setPendingSettingsCategory('ai')
-        useEditorStore.getState().openVirtualTab('settings')
+        useUIStore.getState().openSettings('ai')
         return
       }
       useAiStore.getState().togglePanel()
     })
-    window.api.on('menu:check-for-updates',  () => { void window.api.update.check() })
+    // Help › Check for Updates…: Settings › About shows the answer.
+    window.api.on('menu:check-for-updates',  () => {
+      useUIStore.getState().openSettings('about')
+      useUpdateStore.getState().check()
+    })
     window.api.on('plugin:state-changed', () => {
       usePluginStore.getState().fetchPlugins()
     })
@@ -506,21 +500,39 @@ export default function App() {
       const buf = useEditorStore.getState().buffers.find((b) => b.filePath === fp)
       if (!buf) return
       if (buf.isDirty) {
-        useUIStore.getState().addToast(`"${buf.title}" changed on disk. Use Reload to update.`, 'warn')
+        useUIStore.getState().addToast(`${buf.title} changed on disk`, 'warn', {
+          action: <button type="button" className={TOAST_ACTION} onClick={() => { dismissToast(); void reloadBuffer(buf.id) }}>Reload</button>,
+        })
       } else {
         reloadBuffer(buf.id)
-        useUIStore.getState().addToast(`"${buf.title}" reloaded (external change)`, 'info')
+        useUIStore.getState().addToast(`${buf.title} reloaded`, 'success')
       }
     })
     window.api.on('file:externally-deleted', (...args) => {
       const fp = args[0] as string
       const buf = useEditorStore.getState().buffers.find((b) => b.filePath === fp)
-      if (buf) useUIStore.getState().addToast(`"${buf.title}" was deleted from disk.`, 'warn')
+      if (buf) useUIStore.getState().addToast(`${buf.title} deleted from disk`, 'warn')
     })
 
     // Restore session (lazy 2-phase: ghost buffers first, then load active tab)
     window.api.on('session:restore', (...args) => {
       const session = args[0] as SessionData
+      // Settings, Keyboard Shortcuts, What's New and the Plugin manager were
+      // tabs before 2026-12-05: drop them; when one was the active tab, open
+      // its Settings section instead.
+      const LEGACY_TABS: Record<string, string> = { settings: 'general', shortcuts: 'keyboard', whatsNew: 'release-notes', pluginManager: 'plugins' }
+      if (session?.virtualTabs?.some((v) => LEGACY_TABS[v.kind])) {
+        const tabs = session.virtualTabs
+        const active = tabs[session.activeIndex]
+        const droppedBefore = tabs.slice(0, session.activeIndex).filter((v) => LEGACY_TABS[v.kind]).length
+        session.virtualTabs = tabs.filter((v) => !LEGACY_TABS[v.kind])
+        if (active && LEGACY_TABS[active.kind]) {
+          session.activeIndex = 0
+          useUIStore.getState().openSettings(LEGACY_TABS[active.kind])
+        } else {
+          session.activeIndex = Math.max(0, session.activeIndex - droppedBefore)
+        }
+      }
       // Restore if EITHER files OR virtualTabs are present (a session that
       // contains only a "What's New" virtual tab and no files still needs
       // restoreSession to walk session.virtualTabs).
@@ -566,7 +578,7 @@ export default function App() {
         const names = dirty.map((b) => b.title).join(', ')
         const ok = await window.api.dialog.confirm(
           'Close without saving?',
-          `Unsaved changes in: ${names}`,
+          `Unsaved changes in ${names}`,
           'Close without saving'
         )
         if (!ok) {
@@ -757,9 +769,10 @@ export default function App() {
   }, [autoSaveEnabled, autoSaveIntervalMs, saveBuffer])
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-background text-foreground" data-testid="app">
-      {/* Menu Bar — Win/Linux only (returns null on macOS) */}
-      <MenuBar
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-background text-fg" data-testid="app">
+      {/* Top bar on every platform (design/STYLEGUIDE.md › Top bar). On
+          Windows and Linux it carries the menus, which take these actions. */}
+      <TopBar
         onNew={newFile}
         onOpen={handleOpenFile}
         onOpenFolder={async () => {
@@ -782,13 +795,11 @@ export default function App() {
         onOpenRecent={openFiles}
       />
 
-      {/* QuickStrip — macOS only (separate row with app icon + quick actions) */}
-      {window.api.platform === 'darwin' && (
-        <QuickStrip
-          onToggleSidebar={() => useUIStore.getState().setShowSidebar(!useUIStore.getState().showSidebar)}
-        />
-      )}
-
+      {/* Settings: a page in place of everything under the top bar (Nova ›
+          Settings › One page). The rest stays mounted, hidden, so closing
+          brings it back as it was. */}
+      {settingsOpen && <SettingsTab />}
+      <div className={settingsOpen ? 'hidden' : 'contents'}>
       {/* Toolbar — conditional on showToolbar */}
       {showToolbar && (
         <Toolbar
@@ -821,7 +832,7 @@ export default function App() {
                   </Panel>
                   <PanelResizeHandle
                     id="sidebar-resize"
-                    className="w-1 bg-border cursor-col-resize shrink-0 transition-colors hover:bg-primary data-[resize-handle-active]:bg-primary"
+                    className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
                   />
                 </>
               )}
@@ -844,18 +855,6 @@ export default function App() {
                           <>
                             {/* Monaco stays mounted so switching to a virtual tab preserves file view state */}
                             <EditorPane activeId={mainActiveId} />
-                            {mainKind === 'settings' && (
-                              <div className="absolute inset-0 bg-background z-10"><SettingsTab /></div>
-                            )}
-                            {mainKind === 'shortcuts' && (
-                              <div className="absolute inset-0 bg-background z-10"><ShortcutsTab /></div>
-                            )}
-                            {mainKind === 'whatsNew' && (
-                              <div className="absolute inset-0 bg-background z-10"><WhatsNewTab /></div>
-                            )}
-                            {mainKind === 'pluginManager' && (
-                              <div className="absolute inset-0 bg-background z-10"><PluginManagerTab /></div>
-                            )}
                             {mainKind === 'pluginDetail' && mainBuffer?.pluginId && (
                               <div className="absolute inset-0 bg-background z-10">
                                 <PluginDetailTab pluginId={mainBuffer.pluginId} />
@@ -863,22 +862,14 @@ export default function App() {
                             )}
                             {mainKind === 'largeJson' && (
                               <div className="absolute inset-0 bg-background z-10">
-                                <Suspense fallback={
-                                  <div className="flex items-center justify-center h-full text-xs text-muted-foreground">
-                                    Loading record viewer…
-                                  </div>
-                                }>
+                                <Suspense fallback={<Wait label="Loading record viewer…" className="h-full bg-content" />}>
                                   <LargeJsonTab bufferId={mainActiveId} />
                                 </Suspense>
                               </div>
                             )}
                             {previewInlineVisible && (
                               <div className="absolute inset-0 bg-background z-10" data-testid="preview-inline">
-                                <Suspense fallback={
-                                  <div className="flex items-center justify-center h-full text-xs text-muted-foreground">
-                                    Loading preview…
-                                  </div>
-                                }>
+                                <Suspense fallback={<Wait label="Loading preview…" className="h-full bg-content" />}>
                                   {previewKind === 'markdown' && <MarkdownPreviewPane />}
                                   {previewKind === 'sqlplan' && <SqlPlanPreviewPane />}
                                   {previewKind === 'csv' && <TableLensPreviewPane />}
@@ -899,7 +890,7 @@ export default function App() {
                     <>
                       <PanelResizeHandle
                         id="split-editor-resize"
-                        className="w-1 bg-border cursor-col-resize shrink-0 transition-colors hover:bg-primary data-[resize-handle-active]:bg-primary"
+                        className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
                       />
                       <Panel id="split-editor-pane" order={2} defaultSize={sidePaneSize} minSize={15}>
                         <SplitEditorPane
@@ -915,14 +906,10 @@ export default function App() {
                     <>
                       <PanelResizeHandle
                         id="md-preview-resize"
-                        className="w-1 bg-border cursor-col-resize shrink-0 transition-colors hover:bg-primary data-[resize-handle-active]:bg-primary"
+                        className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
                       />
                       <Panel id="preview-pane" order={3} defaultSize={sidePaneSize} minSize={20}>
-                        <Suspense fallback={
-                          <div className="flex items-center justify-center h-full text-xs text-muted-foreground">
-                            Loading preview…
-                          </div>
-                        }>
+                        <Suspense fallback={<Wait label="Loading preview…" className="h-full bg-content" />}>
                           {previewKind === 'markdown' && <MarkdownPreviewPane />}
                           {previewKind === 'sqlplan' && <SqlPlanPreviewPane />}
                           {previewKind === 'csv' && <TableLensPreviewPane />}
@@ -935,14 +922,10 @@ export default function App() {
                     <>
                       <PanelResizeHandle
                         id="ai-chat-resize"
-                        className="w-1 bg-border cursor-col-resize shrink-0 transition-colors hover:bg-primary data-[resize-handle-active]:bg-primary"
+                        className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
                       />
                       <Panel id="ai-chat-pane" order={4} defaultSize={sidePaneSize} minSize={18}>
-                        <Suspense fallback={
-                          <div className="flex items-center justify-center h-full text-xs text-muted-foreground">
-                            Loading assistant…
-                          </div>
-                        }>
+                        <Suspense fallback={<Wait label="Loading assistant…" className="h-full bg-toolbar" />}>
                           <AiChatPanel />
                         </Suspense>
                       </Panel>
@@ -958,7 +941,7 @@ export default function App() {
             <>
               <PanelResizeHandle
                 id="bottom-panel-resize"
-                className="h-1 bg-border cursor-row-resize shrink-0 transition-colors hover:bg-primary data-[resize-handle-active]:bg-primary"
+                className="relative h-px shrink-0 bg-line cursor-row-resize after:absolute after:inset-x-0 after:-top-1 after:-bottom-1 after:content-['']"
               />
               <Panel id="bottom-panel" order={2} defaultSize={25} minSize={8} maxSize={70}>
                 <BottomPanelContainer />
@@ -969,36 +952,25 @@ export default function App() {
       </div>
 
       {showStatusBar && !!activeId && activeKind === 'file' && <StatusBar />}
+      </div>
+      <BottomBar />
 
       <FindReplaceDialog />
-      <AboutDialog />
       <CommandPalette />
       <ToolsPanel />
       {csvViewerOpen && <CsvViewerOverlay csvText={csvViewerText} fileName={csvViewerFileName} />}
       {compareOpen && (
-        <Suspense fallback={
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-background text-xs text-muted-foreground">
-            Loading compare…
-          </div>
-        }>
+        <Suspense fallback={<div className="fixed inset-x-0 top-[53px] bottom-[15px] z-40 bg-content"><Wait label="Loading compare…" className="h-full" /></div>}>
           <CompareOverlay />
         </Suspense>
       )}
       {transformOpen && (
-        <Suspense fallback={
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-background text-xs text-muted-foreground">
-            Loading diagram…
-          </div>
-        }>
+        <Suspense fallback={<div className="fixed inset-x-0 top-[53px] bottom-[15px] z-40 bg-content"><Wait label="Loading diagram…" className="h-full" /></div>}>
           <TransformOverlay />
         </Suspense>
       )}
       {previewFullscreenVisible && (
-        <Suspense fallback={
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-background text-xs text-muted-foreground">
-            Loading preview…
-          </div>
-        }>
+        <Suspense fallback={<Wait label="Loading preview…" className="fixed inset-x-0 top-[53px] bottom-[15px] z-40 bg-content" />}>
           {previewKind === 'markdown' && <MarkdownPreviewPane />}
           {previewKind === 'sqlplan' && <SqlPlanPreviewPane />}
           {previewKind === 'csv' && <TableLensPreviewPane />}
@@ -1006,8 +978,8 @@ export default function App() {
         </Suspense>
       )}
       {dragActive && <DropOverlay />}
-      <Toaster position="bottom-right" richColors closeButton />
-      <SonnerBridge />
+      <TooltipLayer />
+      <ToastHost><UpdateToast /></ToastHost>
     </div>
   )
 }
@@ -1017,32 +989,13 @@ function DropOverlay(): React.ReactElement {
   return (
     <div
       data-testid="drop-overlay"
-      className="pointer-events-none fixed inset-0 z-[1000] flex items-center justify-center bg-primary/10 backdrop-blur-sm border-4 border-dashed border-primary/60"
+      // The drag layer (Nova › Lines and depth › Stacking): the scrim, the
+      // message in a dialog-like box.
+      className="pointer-events-none fixed inset-0 z-[200] flex items-center justify-center bg-scrim"
     >
-      <div className="rounded-lg bg-background/90 px-6 py-4 text-base font-medium shadow-lg">
-        Drop files or folder to open
+      <div className="rounded-lg bg-elevated border border-line px-3 py-2 text-xs font-medium text-fg-secondary">
+        Drop files or a folder to open
       </div>
     </div>
   )
-}
-
-/** Bridge uiStore.addToast() calls to Sonner */
-function SonnerBridge() {
-  const seenRef = useRef(new Set<string>())
-  useEffect(() => {
-    const unsub = useUIStore.subscribe((state) => {
-      for (const t of state.toasts) {
-        if (!seenRef.current.has(t.id)) {
-          seenRef.current.add(t.id)
-          if (t.level === 'error') toast.error(t.message)
-          else if (t.level === 'warn') toast.warning(t.message)
-          else toast.info(t.message)
-          // Auto-remove from uiStore since Sonner manages display lifecycle
-          setTimeout(() => useUIStore.getState().removeToast(t.id), 100)
-        }
-      }
-    })
-    return unsub
-  }, [])
-  return null
 }

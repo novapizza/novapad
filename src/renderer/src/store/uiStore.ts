@@ -1,5 +1,9 @@
 import { create } from 'zustand'
 import type { SchemaModel } from '../utils/schemaParse/types'
+import type { ReactNode } from 'react'
+import { toast } from '../lib/toast'
+
+export type ToastLevel = 'success' | 'info' | 'warn' | 'error' | 'progress'
 
 type Theme = string
 export type BottomPanelId = 'findResults' | 'console'
@@ -20,6 +24,21 @@ export type UIToggleKey =
 interface UIState {
   theme: Theme
   showToolbar: boolean
+  /** Settings is a page in place of everything under the top bar (Nova ›
+   *  Settings › One page), not a tab. */
+  settingsOpen: boolean
+  /** Section to scroll to when Settings opens ('about', 'appearance'…);
+   *  the page clears it once it has scrolled. */
+  settingsSection: string | null
+  openSettings: (section?: string) => void
+  closeSettings: () => void
+  /** Settings › Appearance › Show theme button (Nova › Custom themes). */
+  showThemeButton: boolean
+  setShowThemeButton: (v: boolean) => void
+  /** Release notes of the installed version not seen yet: the new-things
+   *  dot on the gear and on Settings › Release notes. */
+  releaseNotesUnseen: boolean
+  setReleaseNotesUnseen: (v: boolean) => void
   showStatusBar: boolean
   showSidebar: boolean
   wordWrap: boolean
@@ -79,7 +98,6 @@ interface UIState {
   commandPaletteMode: 'commands' | 'files' | null
   showBottomPanel: boolean
   activeBottomPanel: BottomPanelId
-  toasts: Array<{ id: string; message: string; level: 'info' | 'warn' | 'error' }>
   csvViewerOpen: boolean
   csvViewerText: string
   csvViewerFileName: string
@@ -161,8 +179,11 @@ interface UIState {
   setCommandPalette: (mode: 'commands' | 'files' | null) => void
   setShowBottomPanel: (v: boolean) => void
   setActiveBottomPanel: (p: BottomPanelId) => void
-  addToast: (message: string, level?: 'info' | 'warn' | 'error') => void
-  removeToast: (id: string) => void
+  /** Show a toast (Nova › Toasts, one at a time; lib/toast.ts draws it).
+   *  Kinds: 'success' a result, 'error' a failure ("Couldn't …", the raw
+   *  reason in `detail`), 'warn' not as asked, 'info' news, 'progress' a
+   *  wait. Words: the outcome in the past tense, no closing period. */
+  addToast: (message: string, level?: ToastLevel, opts?: { detail?: unknown; action?: ReactNode; duration?: number }) => void
   openCsvViewer: (csvText: string, fileName: string) => void
   closeCsvViewer: () => void
   openCompare: (left: { title: string; content: string }, right: { title: string; content: string }) => void
@@ -195,9 +216,26 @@ const CLOSE_TOP_OVERLAYS = {
   toolsPanelOpen: false,
 } as const
 
+const SHOW_THEME_BUTTON_KEY = 'novapad-show-theme-button'
+function readShowThemeButton(): boolean {
+  try { return localStorage.getItem(SHOW_THEME_BUTTON_KEY) !== 'false' } catch { return true }
+}
+
 export const useUIStore = create<UIState>((set, get) => ({
   theme: 'dark',
   showToolbar: true,
+  settingsOpen: false,
+  settingsSection: null,
+  openSettings: (section) => set({ settingsOpen: true, settingsSection: section ?? null }),
+  closeSettings: () => set({ settingsOpen: false, settingsSection: null }),
+  // Remembered in localStorage, read before the first render.
+  showThemeButton: readShowThemeButton(),
+  setShowThemeButton: (v) => {
+    try { localStorage.setItem(SHOW_THEME_BUTTON_KEY, String(v)) } catch { /* storage off */ }
+    set({ showThemeButton: v })
+  },
+  releaseNotesUnseen: false,
+  setReleaseNotesUnseen: (v) => set({ releaseNotesUnseen: v }),
   showStatusBar: true,
   showSidebar: false,
   wordWrap: false,
@@ -225,7 +263,6 @@ export const useUIStore = create<UIState>((set, get) => ({
   commandPaletteMode: null,
   showBottomPanel: false,
   activeBottomPanel: 'findResults',
-  toasts: [],
   csvViewerOpen: false,
   csvViewerText: '',
   csvViewerFileName: '',
@@ -356,12 +393,10 @@ export const useUIStore = create<UIState>((set, get) => ({
   setShowBottomPanel: (v) => set({ showBottomPanel: v }),
   setActiveBottomPanel: (p) => set({ activeBottomPanel: p }),
 
-  addToast: (message, level = 'info') => {
-    const id = Date.now().toString()
-    set((s) => ({ toasts: [...s.toasts, { id, message, level }] }))
-    setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 4000)
+  addToast: (message, level = 'success', opts) => {
+    const kind = level === 'warn' ? 'warning' : level
+    toast(message, { kind, detail: opts?.detail, action: opts?.action, duration: opts?.duration })
   },
-  removeToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
   openCsvViewer: (csvText, fileName) => set({ csvViewerOpen: true, csvViewerText: csvText, csvViewerFileName: fileName }),
   closeCsvViewer: () => set({ csvViewerOpen: false, csvViewerText: '', csvViewerFileName: '' }),
   openCompare: (left, right) => set({ compareOpen: true, compareLeft: left, compareRight: right }),

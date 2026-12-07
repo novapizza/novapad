@@ -3,6 +3,7 @@ import * as monaco from 'monaco-editor'
 import { useEditorStore } from '../store/editorStore'
 import { useUIStore } from '../store/uiStore'
 import { injectMarkStyles } from './useSearchEngine'
+import { readRole } from '../utils/monacoThemes'
 
 // Per-buffer decoration IDs (keyed by bufferId → decorationIds[])
 // Separate from _bookmarkIds in useSearchEngine which tracks search-result bookmarks
@@ -27,7 +28,7 @@ export function useBookmarks() {
           glyphMarginClassName: 'nmp-bookmark-glyph',
           glyphMarginHoverMessage: { value: 'Bookmark' },
           overviewRuler: {
-            color: '#4488FF',
+            color: readRole('editor-bookmark', 'var(--color-accent)'),
             position: monaco.editor.OverviewRulerLane.Left
           }
         }
@@ -62,7 +63,7 @@ export function useBookmarks() {
     (bufferId: string, currentLine: number): number | null => {
       const buf = getBuffer(bufferId)
       if (!buf || buf.bookmarks.length === 0) {
-        addToast('No bookmarks in this file.', 'info')
+        addToast('No bookmarks in this file', 'warn')
         return null
       }
       const sorted = buf.bookmarks
@@ -75,7 +76,7 @@ export function useBookmarks() {
     (bufferId: string, currentLine: number): number | null => {
       const buf = getBuffer(bufferId)
       if (!buf || buf.bookmarks.length === 0) {
-        addToast('No bookmarks in this file.', 'info')
+        addToast('No bookmarks in this file', 'warn')
         return null
       }
       const sorted = buf.bookmarks

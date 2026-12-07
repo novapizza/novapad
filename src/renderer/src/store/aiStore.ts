@@ -157,13 +157,13 @@ export const useAiStore = create<AiState>((set, get) => ({
       try {
         res = await window.api.ai.test(useConfigStore.getState().aiProvider)
       } catch (err) {
-        res = { ok: false, models: [], error: (err as Error).message || 'Could not load the model list.' }
+        res = { ok: false, models: [], error: (err as Error).message || "Couldn't load models" }
       }
       // A newer forced fetch (or a reset) supersedes this one; let it write the result.
       if (ticket !== modelsTicket) return { ok: res.ok, error: res.error }
       modelsInFlight = null
       if (!res.ok) {
-        set({ modelsLoading: false, modelsError: res.error ?? 'Could not load the model list.' })
+        set({ modelsLoading: false, modelsError: res.error ?? "Couldn't load models" })
         return { ok: false, error: res.error }
       }
       set({ modelsLoading: false, availableModels: res.models, modelsError: null })
@@ -195,7 +195,7 @@ export const useAiStore = create<AiState>((set, get) => ({
         text: '',
         error:
           ctx.notice ??
-          'This action needs document text to work on, but no context is available. Check the context selector.'
+          'This action needs text from the file. Pick a context under the prompt.'
       }
       set((s) => ({
         conversations: {
@@ -248,7 +248,7 @@ export const useAiStore = create<AiState>((set, get) => ({
           ...s.conversations,
           [bufferId]: (s.conversations[bufferId] ?? []).map((m) =>
             m.id === assistantMsg.id
-              ? { ...m, streaming: false, error: res.error ?? 'The request could not be started.' }
+              ? { ...m, streaming: false, error: res.error ?? "Couldn't start the request" }
               : m
           )
         }
@@ -293,9 +293,9 @@ export const useAiStore = create<AiState>((set, get) => ({
     let patch: Partial<ChatMessage> = { streaming: false }
 
     if (info.canceled) {
-      patch = { streaming: false, notice: raw ? 'Stopped.' : null, error: raw ? null : 'Stopped before any output.' }
+      patch = { streaming: false, notice: raw ? 'Stopped' : null, error: raw ? null : 'Stopped before any answer' }
     } else if (!raw.trim()) {
-      patch = { streaming: false, error: 'The model returned an empty response.' }
+      patch = { streaming: false, error: 'The model returned no answer' }
     } else if (info.truncated && meta && meta.mode !== 'chat') {
       // A truncated structured reply is a half-written document. Refuse it
       // outright rather than offering a diff built from incomplete JSON.
@@ -303,15 +303,14 @@ export const useAiStore = create<AiState>((set, get) => ({
         streaming: false,
         text: '',
         error:
-          'The model hit its output limit before finishing, so the result is incomplete. ' +
-          'Try a smaller selection or a narrower request.'
+          'Answer cut off at the model’s output limit. Try a smaller selection or a narrower request.'
       }
     } else if (meta && meta.mode === 'edit') {
       patch = interpretEdit(raw, meta, set)
     } else if (meta && meta.mode === 'find') {
       patch = interpretFind(raw)
     } else if (info.truncated) {
-      patch = { streaming: false, notice: 'Response was cut off at the model output limit.' }
+      patch = { streaming: false, notice: 'Answer cut off at the model’s output limit' }
     }
 
     set((s) => ({
@@ -349,7 +348,7 @@ export const useAiStore = create<AiState>((set, get) => ({
     const activeId = useEditorStore.getState().activeId
 
     if (!editor || !model || activeId !== edit.bufferId) {
-      useUIStore.getState().addToast('Switch back to that file before applying the change.', 'warn')
+      useUIStore.getState().addToast("Couldn't apply change", 'warn', { detail: 'Switch back to that file first' })
       return
     }
     // Refuse to clobber edits the user made while the request was in flight —
@@ -357,7 +356,7 @@ export const useAiStore = create<AiState>((set, get) => ({
     if (model.getAlternativeVersionId() !== edit.baseVersionId) {
       useUIStore
         .getState()
-        .addToast('The document changed since this was generated. Re-run the request.', 'warn')
+        .addToast("Couldn't apply change", 'warn', { detail: 'The file changed since. Ask again.' })
       get().discardEdit(editId)
       return
     }
@@ -369,7 +368,7 @@ export const useAiStore = create<AiState>((set, get) => ({
     ])
     editor.pushUndoStop()
     get().discardEdit(editId)
-    useUIStore.getState().addToast('Change applied. Ctrl+Z undoes it.', 'info')
+    useUIStore.getState().addToast('Change applied', 'success', { detail: `${window.api.platform === 'darwin' ? '⌘Z' : 'Ctrl+Z'} undoes it` })
   },
 
   discardEdit: (editId) =>
@@ -386,7 +385,7 @@ export const useAiStore = create<AiState>((set, get) => ({
     const base = buffer?.title ?? 'untitled'
     useEditorStore.getState().addBuffer({
       filePath: null,
-      title: `AI · ${base}`,
+      title: `${base} (AI)`,
       content: edit.newText,
       isDirty: true,
       encoding: buffer?.encoding ?? 'UTF-8',
@@ -425,17 +424,17 @@ function interpretEdit(
   } catch {
     return {
       streaming: false,
-      error: 'The model did not return a usable result for this action. Try rephrasing.'
+      error: "Couldn't use the model’s answer. Try asking another way."
     }
   }
   if (typeof payload.newText !== 'string') {
-    return { streaming: false, error: 'The model returned no replacement text.' }
+    return { streaming: false, error: 'The model returned no replacement text' }
   }
 
-  const explanation = payload.explanation?.trim() || 'Proposed change.'
+  const explanation = payload.explanation?.trim() || 'Proposed change'
 
   if (payload.newText === meta.ctx.text) {
-    return { streaming: false, text: explanation, notice: 'No change was needed.' }
+    return { streaming: false, text: explanation, notice: 'No change needed' }
   }
 
   // Capture the model's version now; applyEdit compares against it so a
@@ -459,7 +458,7 @@ function interpretEdit(
     text: explanation,
     editId,
     notice: meta.ctx.truncated
-      ? 'Only the truncated portion was rewritten — review the diff carefully.'
+      ? 'Only the sent part was rewritten. Check the diff.'
       : null
   }
 }
@@ -470,12 +469,12 @@ function interpretFind(raw: string): Partial<ChatMessage> {
   try {
     payload = JSON.parse(raw) as FindPayload
   } catch {
-    return { streaming: false, error: 'The model did not return a usable pattern.' }
+    return { streaming: false, error: "Couldn't use the model’s pattern" }
   }
-  if (!payload.find) return { streaming: false, error: 'The model returned no search pattern.' }
+  if (!payload.find) return { streaming: false, error: 'The model returned no search pattern' }
 
   const lines = [
-    payload.explanation?.trim() || 'Generated pattern.',
+    payload.explanation?.trim() || 'Generated pattern',
     '',
     `**Find** ${payload.isRegex ? '(regex)' : '(literal)'}:`,
     '```',
@@ -493,6 +492,6 @@ function interpretFind(raw: string): Partial<ChatMessage> {
   return {
     streaming: false,
     text: lines.join('\n'),
-    notice: 'Opened in Find & Replace.'
+    notice: 'Opened in Find'
   }
 }

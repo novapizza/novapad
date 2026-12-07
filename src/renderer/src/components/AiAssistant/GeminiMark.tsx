@@ -3,10 +3,12 @@ import React from 'react'
 /**
  * Gemini-style four-pointed spark, drawn inline.
  *
- * Deliberately our own glyph rather than a bundled copy of Google's brand asset:
- * it reads as "Gemini" in context, stays crisp at 14–24px, and inherits
- * `currentColor` so it follows the active theme. When the provider list grows,
- * give each provider its own mark component and pick by `aiProvider`.
+ * Our own glyph rather than a bundled copy of Google's brand asset: it reads
+ * as "Gemini" in context and stays crisp at 14 to 24px. A provider mark keeps
+ * its own colours in both themes (design/STYLEGUIDE.md › Extra colours ›
+ * Provider marks), so the gradient is content, not a role. When the provider
+ * list grows, give each provider its own mark component and pick by
+ * `aiProvider`.
  */
 export function GeminiMark({
   size = 18,

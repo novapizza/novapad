@@ -17,7 +17,8 @@ async function selectWord(page: Page, lineText: string, word: string): Promise<v
   await span.dblclick({ position: { x: box.width * ratio, y: box.height / 2 } })
 }
 
-const findInput = (page: Page) => page.getByPlaceholder(/Search pattern…|Pattern to mark…/)
+const findPanel = (page: Page) => page.getByRole('dialog', { name: 'Find' })
+const findInput = (page: Page) => findPanel(page).getByPlaceholder(/^(Find|Text to mark)$/)
 
 const LINE = 'alphaNeedle beta gammaTarget'
 
@@ -35,14 +36,14 @@ test.describe('Find dialog — selection prefill across modes', () => {
     await test.step('mode-switch shortcut while the dialog is open re-applies the new selection', async () => {
       await selectWord(page, LINE, 'gammaTarget')
       await sendIPC(electronApp, 'menu:replace')
-      await expect(page.getByPlaceholder('Replacement text…')).toBeVisible() // Replace tab active
+      await expect(findPanel(page).getByPlaceholder('Replace with')).toBeVisible() // Replace tab active
       await expect(findInput(page)).toHaveValue('gammaTarget')
     })
 
     await test.step('Mark menu opens the Mark tab with the selection prefilled', async () => {
       await selectWord(page, LINE, 'beta')
       await sendIPC(electronApp, 'menu:mark')
-      await expect(page.getByPlaceholder('Pattern to mark…')).toHaveValue('beta')
+      await expect(findPanel(page).getByPlaceholder('Text to mark')).toHaveValue('beta')
     })
   })
 })

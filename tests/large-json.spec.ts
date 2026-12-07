@@ -58,7 +58,9 @@ test.describe('Large JSON record viewer', () => {
         fs.writeFileSync(huge, '')
         fs.truncateSync(huge, 257 * 1024 * 1024)
         await openPath(electronApp, huge)
-        await expect(page.getByText(/"huge\.txt" is 257 MB — larger than the 256 MB limit/)).toBeVisible({ timeout: 10_000 })
+        const toast = page.getByRole('alert').filter({ hasText: "Couldn't open file" })
+        await expect(toast).toBeVisible({ timeout: 10_000 })
+        await expect(toast).toContainText(/"huge\.txt" is 257 MB, larger than the 256 MB limit/)
         await expect(page.getByText(/0x1fffffe8/)).toHaveCount(0)
         await expect(page.locator('[data-tab-title="huge.txt"]')).toHaveCount(0)
         fs.rmSync(huge)
@@ -70,7 +72,8 @@ test.describe('Large JSON record viewer', () => {
       // Routed to the record viewer, not Monaco.
       const tab = page.locator('[data-tab-kind="largeJson"]')
       await expect(tab).toBeVisible({ timeout: 15_000 })
-      await expect(page.getByTestId('tab-largejson-icon')).toBeVisible()
+      // The tab carries its kind icon (Braces), the only svg directly inside a tab.
+      await expect(tab.locator(':scope > svg')).toBeVisible()
 
       // Index completes and reports the exact record count.
       const count = page.getByTestId('ljson-count')

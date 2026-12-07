@@ -1,6 +1,9 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react'
-import { X, Plus, ChevronLeft, ChevronRight, Settings as SettingsIcon, Keyboard, Puzzle, Lock, Eye, Columns2, Braces } from 'lucide-react'
-import logoUrl from '../../assets/logo-mark.svg'
+import { X, Plus, ChevronLeft, ChevronRight, Settings as SettingsIcon, Keyboard, Puzzle, Lock, Eye, Columns2, Braces, Sparkles } from 'lucide-react'
+import { Icon } from '../nova/Icon'
+import { OnStrip } from '../nova/OnStrip'
+import { TOOL_BUTTON } from '../nova/button-classes'
+import { useKeyTip } from '../editor/TopBar'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -30,7 +33,15 @@ interface TabBarProps {
   onCloseView?: () => void
 }
 
+/** A tab: a framed 28px button on a div, since it holds its own close
+ *  button (design/STYLEGUIDE.md › Tab bar: the compact bar, Jasper
+ *  2026-12-05; the look is NovaFinder's tab at the toolbar's size). */
+const TAB =
+  'group/on relative h-7 max-w-[220px] pl-2.5 pr-1 inline-flex items-center gap-1.5 rounded-md bg-elevated border border-line text-xs font-medium flex-shrink-0 whitespace-nowrap hover:bg-elevated-hover hover:text-fg'
+
 export const TabBar: React.FC<TabBarProps> = ({ onClose, onNewFile, onReload, view = 'main', onCloseView }) => {
+  const newTip = useKeyTip('New', 'file.new')
+  const sidePreviewTip = useKeyTip('Side preview', 'view.preview')
   const allBuffers = useEditorStore((s) => s.buffers)
   const activeId = useEditorStore((s) => s.activeId)
   const focusedView = useEditorStore((s) => s.focusedView)
@@ -113,7 +124,7 @@ export const TabBar: React.FC<TabBarProps> = ({ onClose, onNewFile, onReload, vi
   useEffect(() => {
     if (!viewActiveId || !scrollRef.current) return
     const tab = scrollRef.current.querySelector(`[data-tab-id="${viewActiveId}"]`) as HTMLElement
-    tab?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+    tab?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [viewActiveId])
 
   const handleWheel = (e: React.WheelEvent) => {
@@ -195,46 +206,60 @@ export const TabBar: React.FC<TabBarProps> = ({ onClose, onNewFile, onReload, vi
 
   return (
     <div
-      className="h-9 bg-tab-inactive border-b border-border flex items-stretch select-none shrink-0 relative"
+      className="relative h-[41px] pb-px px-2.5 shrink-0 flex items-center gap-2 bg-content edge-b"
       data-testid={isSub ? 'tabbar-sub' : 'tabbar'}
       data-view={view}
       onDoubleClick={handleBarDoubleClick}
     >
-      {/* Left scroll arrow */}
       {canScrollLeft && (
         <button
-          className="absolute left-0 z-10 h-full px-1 bg-tab-inactive/90 backdrop-blur-sm border-r border-border text-tab-muted hover:text-tab-foreground transition-colors"
-          onClick={() => scrollRef.current?.scrollBy({ left: -200, behavior: 'smooth' })}
+          type="button"
+          className={TOOL_BUTTON}
+          onClick={() => scrollRef.current?.scrollBy({ left: -200 })}
+          data-tip="Scroll"
+          aria-label="Scroll tabs left"
         >
-          <ChevronLeft size={18} />
+          <Icon icon={ChevronLeft} size={14} />
         </button>
       )}
 
-      {/* Scrollable tab container */}
+      {/* Tabs scroll sideways; the bar's chevrons show while there's more. */}
       <div
         ref={scrollRef}
-        className="flex-1 flex items-stretch overflow-x-hidden"
+        role="tablist"
+        className="flex-1 min-w-0 h-full flex items-center gap-2 overflow-x-hidden"
         onWheel={handleWheel}
       >
         {buffers.map((buf) => {
-          // Large-JSON tabs are file-backed (path tooltip, dirty star) but have
-          // no Monaco model, so they are excluded from Compare below.
+          // Large-JSON tabs are file-backed (path tooltip, unsaved dot) but
+          // have no Monaco model, so they are excluded from Compare below.
           const isVirtual = buf.kind !== 'file' && buf.kind !== 'largeJson'
+          const current = buf.id === viewActiveId
+          const unsaved = !isVirtual && buf.isDirty
+          const kindIcon =
+            buf.kind === 'settings' ? SettingsIcon
+            : buf.kind === 'shortcuts' ? Keyboard
+            : buf.kind === 'whatsNew' ? Sparkles
+            : buf.kind === 'pluginManager' || buf.kind === 'pluginDetail' ? Puzzle
+            : buf.kind === 'largeJson' ? Braces
+            : null
           return (
           <ContextMenu key={buf.id}>
             <ContextMenuTrigger asChild>
               <div
+                role="tab"
+                aria-selected={current}
                 data-tab-id={buf.id}
                 data-tab-title={buf.title}
                 data-tab-kind={buf.kind}
                 data-tab-dirty={buf.isDirty ? 'true' : 'false'}
-                data-testid={buf.id === viewActiveId ? (isSub ? 'active-tab-sub' : 'active-tab') : undefined}
+                data-testid={current ? (isSub ? 'active-tab-sub' : 'active-tab') : undefined}
                 className={cn(
-                  'group relative flex items-center gap-1.5 pl-3 pr-2 cursor-pointer text-base min-w-0 shrink-0 transition-colors border-r border-border',
-                  buf.id === viewActiveId
-                    ? 'bg-tab-active text-tab-foreground font-medium shadow-[inset_0_-1px_0_0_hsl(var(--tab-active))]'
-                    : 'bg-tab-inactive text-tab-muted font-medium hover:bg-tab-hover hover:text-tab-foreground',
-                  !buf.loaded && 'opacity-55',
+                  TAB,
+                  buf.missing ? 'border-warning-line text-warning-text'
+                  : current ? 'text-fg'
+                  : buf.loaded ? 'text-fg-secondary'
+                  : 'text-fg-tertiary',
                 )}
                 onClick={() => activateInView(buf.id, view)}
                 onAuxClick={(e) => { if (e.button === 1) void closeTab(buf.id) }}
@@ -242,48 +267,43 @@ export const TabBar: React.FC<TabBarProps> = ({ onClose, onNewFile, onReload, vi
                 onDragStart={() => handleDragStart(buf.id)}
                 onDragOver={(e) => handleDragOver(e, buf.id)}
                 onDrop={handleDrop}
-                title={isVirtual ? buf.title : (buf.sourceUrl ?? buf.filePath ?? buf.title)}
+                data-tip={buf.missing ? 'Deleted from disk' : isVirtual ? undefined : (buf.sourceUrl ?? buf.filePath ?? undefined)}
               >
-                {/* Active indicator — accent top rule, only in the focused view
-                    so it is clear which view commands act on. */}
-                {buf.id === viewActiveId && isFocusedView && (
-                  <div className="absolute top-0 left-0 right-0 h-0.5 bg-primary" />
-                )}
+                {kindIcon && <Icon icon={kindIcon} size={14} />}
+                {buf.isReadOnly && <span data-testid="tab-readonly-icon" className="contents"><Icon icon={Lock} size={14} label="Read-only" /></span>}
+                <span className="truncate">{buf.title}</span>
 
-                {/* Kind icon for virtual tabs */}
-                {buf.kind === 'settings' && <SettingsIcon size={18} className="shrink-0 opacity-80" />}
-                {buf.kind === 'shortcuts' && <Keyboard size={18} className="shrink-0 opacity-80" />}
-                {buf.kind === 'whatsNew' && <img src={logoUrl} alt="" className="w-[18px] h-[18px] shrink-0" draggable={false} />}
-                {(buf.kind === 'pluginManager' || buf.kind === 'pluginDetail') && <Puzzle size={18} className="shrink-0 opacity-80" />}
-                {buf.kind === 'largeJson' && <Braces size={16} className="shrink-0 opacity-80" data-testid="tab-largejson-icon" />}
-
-                {/* Read-only (deeplink remote) indicator */}
-                {buf.isReadOnly && <Lock size={13} className="shrink-0 opacity-70" data-testid="tab-readonly-icon" />}
-
-                {/* Tab title — prefix dirty buffers with "*" (Notepad++ style) */}
-                <span className={cn('truncate', buf.missing && 'line-through opacity-50')}>
-                  {!isVirtual && buf.isDirty && (
-                    <span className="text-destructive font-bold mr-0.5">*</span>
+                {/* Close: shown on the current tab and under the pointer. An
+                    unsaved file shows a dot in its place until then. */}
+                <span className="relative w-5 h-5 shrink-0 flex items-center justify-center">
+                  {unsaved && (
+                    <span
+                      aria-label="Unsaved"
+                      data-testid="tab-unsaved-dot"
+                      className="w-1.5 h-1.5 rounded-full bg-fg-secondary group-hover/on:invisible"
+                    />
                   )}
-                  {buf.title}
-                </span>
-
-                {/* Close button */}
-                <span className="ml-1 w-[22px] h-[22px] flex items-center justify-center shrink-0">
                   <button
                     type="button"
-                    className="opacity-0 group-hover:opacity-100 hover:bg-secondary rounded-sm transition-opacity p-0.5 flex items-center justify-center"
+                    className={cn(
+                      'absolute inset-0 inline-flex items-center justify-center rounded-md text-fg-secondary hover:text-fg',
+                      unsaved || !current ? 'invisible group-hover/on:visible' : '',
+                    )}
                     onClick={(e) => { e.stopPropagation(); void closeTab(buf.id) }}
+                    data-tip="Close"
+                    aria-label={`Close ${buf.title}`}
                   >
-                    <X size={18} />
+                    <Icon icon={X} size={14} />
                   </button>
                 </span>
+                {/* The on strip marks the current tab of the view commands act on. */}
+                {current && isFocusedView && <OnStrip rounded="rounded-[5px]" />}
               </div>
             </ContextMenuTrigger>
-            <ContextMenuContent className="w-48">
+            <ContextMenuContent className="w-52">
               <ContextMenuItem onClick={() => void closeTab(buf.id)}>Close</ContextMenuItem>
-              <ContextMenuItem onClick={() => closeOthers(buf.id)}>Close Others</ContextMenuItem>
-              <ContextMenuItem onClick={() => closeAll()}>Close All</ContextMenuItem>
+              <ContextMenuItem onClick={() => closeOthers(buf.id)}>Close others</ContextMenuItem>
+              <ContextMenuItem onClick={() => closeAll()}>Close all</ContextMenuItem>
               {buf.kind === 'file' && (() => {
                 // Only file buffers are eligible — virtual tabs (settings,
                 // plugins, etc.) have no comparable content. Disable the
@@ -295,19 +315,17 @@ export const TabBar: React.FC<TabBarProps> = ({ onClose, onNewFile, onReload, vi
                   <>
                     <ContextMenuSeparator />
                     <ContextMenuItem data-testid="tab-move-other-view" onClick={() => moveToOtherView(buf.id, view)}>
-                      Move to Other View
+                      Move to other view
                     </ContextMenuItem>
                     {/* Already a clone: it is in both views, nothing to clone. */}
                     {buf.view !== 'both' && (
                       <ContextMenuItem data-testid="tab-clone-other-view" onClick={() => cloneToOtherView(buf.id, view)}>
-                        Clone to Other View
+                        Clone to other view
                       </ContextMenuItem>
                     )}
                     <ContextMenuSeparator />
                     {otherFileBuffers.length === 0 ? (
-                      <ContextMenuItem disabled>
-                        Compare with… <span className="ml-auto text-[10px] opacity-60">open another file</span>
-                      </ContextMenuItem>
+                      <ContextMenuItem disabled>Compare with…</ContextMenuItem>
                     ) : (
                       <ContextMenuSub>
                         <ContextMenuSubTrigger>Compare with…</ContextMenuSubTrigger>
@@ -327,9 +345,9 @@ export const TabBar: React.FC<TabBarProps> = ({ onClose, onNewFile, onReload, vi
                     <ContextMenuSeparator />
                     {/* Untitled buffers have no on-disk source to reload from. */}
                     <ContextMenuItem disabled={!buf.filePath} onClick={() => onReload?.(buf.id)}>
-                      Reload from Disk
+                      Reload from disk
                     </ContextMenuItem>
-                    <ContextMenuItem onClick={() => copyPath(buf.id)}>Copy File Path</ContextMenuItem>
+                    <ContextMenuItem onClick={() => copyPath(buf.id)}>Copy path</ContextMenuItem>
                     <ContextMenuItem onClick={() => revealInExplorer(buf.id)}>Reveal in {fileManagerName()}</ContextMenuItem>
                   </>
                 )
@@ -341,75 +359,72 @@ export const TabBar: React.FC<TabBarProps> = ({ onClose, onNewFile, onReload, vi
         {/* Filler eats the rest of the row so double-click anywhere past the
             last tab still hits the bar's onDoubleClick handler — gives tests
             a stable selector and gives users a bigger dbl-click target. */}
-        <div
-          data-testid="tabbar-filler"
-          className="flex-1 min-w-[24px]"
-        />
+        <div data-testid="tabbar-filler" className="flex-1 min-w-[24px] h-full" />
       </div>
 
-      {/* Right scroll arrow */}
       {canScrollRight && (
         <button
-          className="absolute right-9 z-10 h-full px-1 bg-tab-inactive/90 backdrop-blur-sm border-l border-border text-tab-muted hover:text-tab-foreground transition-colors"
-          onClick={() => scrollRef.current?.scrollBy({ left: 200, behavior: 'smooth' })}
+          type="button"
+          className={TOOL_BUTTON}
+          onClick={() => scrollRef.current?.scrollBy({ left: 200 })}
+          data-tip="Scroll"
+          aria-label="Scroll tabs right"
         >
-          <ChevronRight size={18} />
+          <Icon icon={ChevronRight} size={14} />
         </button>
       )}
 
       {/* Preview toggles — only for previewable buffers (markdown/json/csv/SQL plan) */}
       {isPreviewable && (
-        <div className="flex items-center shrink-0 border-l border-border" data-testid="preview-actions">
+        <div className="flex items-center gap-1 shrink-0" data-testid="preview-actions">
           <button
             type="button"
             onClick={toggleInlinePreview}
             aria-label="Toggle preview"
             aria-pressed={inlineActive}
-            title="Preview (replaces the editor in this tab)"
+            data-tip="Preview"
             data-testid="preview-toggle-inline"
-            className={cn(
-              'w-9 h-full flex items-center justify-center transition-colors hover:bg-tab-hover',
-              inlineActive ? 'text-primary' : 'text-tab-muted hover:text-tab-foreground'
-            )}
+            className={TOOL_BUTTON}
           >
-            <Eye size={17} />
+            <Icon icon={Eye} size={14} />
+            {inlineActive && <OnStrip rounded="rounded-md" />}
           </button>
           <button
             type="button"
             onClick={toggleSidePreview}
             aria-label="Open preview to the side"
             aria-pressed={sideActive}
-            title="Open Preview to the Side (Ctrl/Cmd+P)"
+            data-tip={sidePreviewTip}
             data-testid="preview-toggle-side"
-            className={cn(
-              'w-9 h-full flex items-center justify-center transition-colors hover:bg-tab-hover',
-              sideActive ? 'text-primary' : 'text-tab-muted hover:text-tab-foreground'
-            )}
+            className={TOOL_BUTTON}
           >
-            <Columns2 size={17} />
+            <Icon icon={Columns2} size={14} />
+            {sideActive && <OnStrip rounded="rounded-md" />}
           </button>
         </div>
       )}
 
-      {/* New file button — outermost on the right */}
       <button
-        className="w-9 flex items-center justify-center text-tab-muted hover:text-tab-foreground hover:bg-tab-hover transition-colors shrink-0 border-l border-border"
+        type="button"
+        className={TOOL_BUTTON}
         onClick={newFileHere}
-        title="New file"
+        data-tip={newTip}
+        aria-label="New file"
         data-testid={isSub ? 'tabbar-sub-new-btn' : 'tabbar-new-btn'}
       >
-        <Plus size={18} />
+        <Icon icon={Plus} size={14} />
       </button>
 
       {onCloseView && (
         <button
-          className="w-9 flex items-center justify-center text-tab-muted hover:text-tab-foreground hover:bg-tab-hover transition-colors shrink-0 border-l border-border"
+          type="button"
+          className={TOOL_BUTTON}
           onClick={onCloseView}
           aria-label="Close split view"
-          title="Close split view (tabs move back to the main view)"
+          data-tip="Close view"
           data-testid="split-close"
         >
-          <X size={18} />
+          <Icon icon={X} size={14} />
         </button>
       )}
     </div>

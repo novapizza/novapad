@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import { jsonrepair } from 'jsonrepair'
-import { CopyButton, ErrorRow, HighlightedJsonOutput } from './shared'
+import { CopyButton, ErrorRow, HighlightedJsonOutput, TAB_BAR } from './shared'
 
 export function RepairTab({ content }: { content: string }) {
   const { output, error } = useMemo(() => {
@@ -10,21 +10,21 @@ export function RepairTab({ content }: { content: string }) {
       const parsed = JSON.parse(fixed)
       return { output: JSON.stringify(parsed, null, 2), error: null }
     } catch (e) {
-      return { output: '', error: e instanceof Error ? e.message : 'Could not repair' }
+      return { output: '', error: e instanceof Error ? e.message : 'Unknown error' }
     }
   }, [content])
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-secondary/10">
-        <span className="text-[12px] text-muted-foreground">
-          Auto-fix trailing commas, single quotes, unquoted keys, missing commas…
+      <div className={TAB_BAR}>
+        <span className="min-w-0 text-xs text-fg-secondary">
+          Fixes trailing commas, single quotes, unquoted keys and missing commas
         </span>
         <div className="ml-auto">
           <CopyButton text={output} />
         </div>
       </div>
-      {error && <ErrorRow msg={`Could not repair: ${error}`} />}
+      {error && <ErrorRow title="Couldn't repair JSON" detail={error} />}
       <div className="flex-1 overflow-auto p-3">
         <HighlightedJsonOutput value={output} />
       </div>

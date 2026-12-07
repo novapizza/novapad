@@ -1,5 +1,12 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
-import { Check } from 'lucide-react'
+import React, { useState, useRef, useEffect, useMemo } from 'react'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger
+} from '../ui/dropdown-menu'
+import { SearchField } from './SearchField'
 
 export interface QuickPickItem {
   value: string
@@ -8,22 +15,38 @@ export interface QuickPickItem {
 }
 
 export interface QuickPickProps {
+  /** The control that opens it (a status bar button). */
+  children: React.ReactElement
+  open: boolean
+  onOpenChange: (open: boolean) => void
   items: QuickPickItem[]
   activeValue: string | null
+  /** What it picks, for assistive tech ("Line ending"). */
+  label: string
+  /** A long list: Nova's search field at the top, the rows scroll under it. */
+  searchable?: boolean
   placeholder?: string
   onSelect: (value: string) => void
-  onClose: () => void
 }
 
+/**
+ * A single-choice menu callout above the status bar button that opened it
+ * (design/STYLEGUIDE.md › Status bar; Nova › Callouts and menus): elevated
+ * box, inset line ring, 12px gap, triangle, centred on the button, kept 8px
+ * inside the window. The current value carries the check. A pick closes it.
+ */
 export const QuickPick: React.FC<QuickPickProps> = ({
+  children,
+  open,
+  onOpenChange,
   items,
   activeValue,
-  placeholder = 'Type to filter...',
-  onSelect,
-  onClose
+  label,
+  searchable = false,
+  placeholder = 'Search',
+  onSelect
 }) => {
   const [query, setQuery] = useState('')
-  const [highlightedIndex, setHighlightedIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -33,134 +56,123 @@ export const QuickPick: React.FC<QuickPickProps> = ({
     return items.filter((item) => item.label.toLowerCase().includes(q))
   }, [items, query])
 
-  // Reset highlight when filter changes
+  // A fresh search each time it opens; the field takes focus once Radix has
+  // focused the menu box.
   useEffect(() => {
-    setHighlightedIndex(0)
-  }, [filtered])
+    if (!open) return
+    setQuery('')
+    if (!searchable) return
+    const id = requestAnimationFrame(() => inputRef.current?.focus())
+    return () => cancelAnimationFrame(id)
+  }, [open, searchable])
 
-  // Auto-focus input on mount
-  useEffect(() => {
-    inputRef.current?.focus()
-  }, [])
+  const pick = (value: string): void => {
+    onSelect(value)
+    onOpenChange(false)
+  }
 
-  // Scroll highlighted item into view
-  useEffect(() => {
-    const list = listRef.current
-    if (!list) return
-    const el = list.children[highlightedIndex] as HTMLElement | undefined
-    el?.scrollIntoView({ block: 'nearest' })
-  }, [highlightedIndex])
+  const firstRow = (): HTMLElement | null =>
+    listRef.current?.querySelector<HTMLElement>('[role="menuitemradio"]') ?? null
 
-  const dismiss = useCallback(
-    (action?: () => void) => {
-      action?.()
-      onClose()
-    },
-    [onClose]
-  )
+  /** Keys typed in the search field stay there: Radix's menu would read them
+   *  as typeahead and move focus to a row. Esc still closes (Radix listens
+   *  on the document). */
+  const onFieldKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (e.key === 'Escape') return
+    e.stopPropagation()
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      firstRow()?.focus()
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      if (filtered[0]) pick(filtered[0].value)
+    }
+  }
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      switch (e.key) {
-        case 'ArrowDown':
-          e.preventDefault()
-          setHighlightedIndex((i) => (i + 1) % filtered.length)
-          break
-        case 'ArrowUp':
-          e.preventDefault()
-          setHighlightedIndex((i) => (i - 1 + filtered.length) % filtered.length)
-          break
-        case 'Enter':
-          e.preventDefault()
-          if (filtered[highlightedIndex]) {
-            const value = filtered[highlightedIndex].value
-            dismiss(() => onSelect(value))
-          }
-          break
-        case 'Escape':
-          e.preventDefault()
-          dismiss()
-          break
-      }
-    },
-    [filtered, highlightedIndex, onSelect, dismiss]
-  )
+  /** A letter typed while a row has focus goes back into the search field
+   *  instead of Radix's typeahead. */
+  const onBoxKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    // Esc closes the picker even right after another picker closed: Radix
+    // then still counts the old menu's layer as the top one for a moment and
+    // ignores the first Esc (found by the E2E run, 2026-12-05).
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      onOpenChange(false)
+      return
+    }
+    if (!searchable || e.target === inputRef.current) return
+    if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault()
+      setQuery((q) => q + e.key)
+      inputRef.current?.focus()
+    } else if (e.key === 'ArrowUp' && e.target === firstRow()) {
+      e.preventDefault()
+      inputRef.current?.focus()
+    }
+  }
+
+  // With a search field, the pointer only paints the row (MENU_ROW's hover);
+  // it doesn't move focus out of the field the way Radix's rows would.
+  const keepFieldFocus = searchable
+    ? { onPointerMove: (e: React.PointerEvent) => e.preventDefault(), onPointerLeave: (e: React.PointerEvent) => e.preventDefault() }
+    : {}
 
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        className="fixed top-0 left-0 right-0 bottom-6 z-[9000] bg-black/30"
-        onClick={() => dismiss()}
-        data-testid="quickpick-backdrop"
-      />
-
-      {/* Dialog */}
-      <div
-        className="fixed z-[9001] left-1/2 -translate-x-1/2 top-[60px] w-[min(400px,90vw)] bg-popover border border-border rounded-lg shadow-2xl flex flex-col"
-        onKeyDown={handleKeyDown}
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      <DropdownMenuContent
+        side="top"
+        aria-label={label}
         data-testid="quickpick"
+        onKeyDown={onBoxKeyDown}
+        // Focus doesn't come back to the status bar button (Nova › Keyboard
+        // and focus: a click never leaves focus on a button).
+        onCloseAutoFocus={(e) => e.preventDefault()}
+        className={searchable ? 'w-56 flex flex-col gap-1 overflow-hidden' : undefined}
       >
-        {/* Search input */}
-        <div className="p-2 border-b border-border">
-          <input
+        {searchable && (
+          <SearchField
             ref={inputRef}
-            type="text"
-            className="w-full bg-input border border-border rounded px-2 py-1 text-base text-popover-foreground outline-none focus:ring-1 focus:ring-ring"
-            placeholder={placeholder}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(next) => {
+              setQuery(next)
+              inputRef.current?.focus()
+            }}
+            onKeyDown={onFieldKeyDown}
+            placeholder={placeholder}
+            aria-label={placeholder}
             data-testid="quickpick-input"
           />
-        </div>
-
-        {/* List */}
+        )}
         <div
           ref={listRef}
-          className="max-h-[300px] overflow-y-auto py-1"
+          className={searchable ? 'min-h-0 max-h-[296px] overflow-y-auto' : undefined}
           data-testid="quickpick-list"
         >
           {filtered.length === 0 ? (
-            <div
-              className="px-3 py-2 text-base text-muted-foreground text-center"
-              data-testid="quickpick-empty"
-            >
-              No matching items
-            </div>
+            <p className="h-7 px-2.5 flex items-center text-xs font-medium text-fg-tertiary" data-testid="quickpick-empty">
+              No matches
+            </p>
           ) : (
-            filtered.map((item, index) => {
-              const isActive = item.value === activeValue
-              const isHighlighted = index === highlightedIndex
-              return (
-                <div
+            <DropdownMenuRadioGroup value={activeValue ?? ''} onValueChange={pick}>
+              {filtered.map((item) => (
+                <DropdownMenuRadioItem
                   key={item.value}
-                  className={`flex items-center gap-2 px-3 py-1.5 text-base cursor-pointer ${
-                    isHighlighted
-                      ? 'bg-secondary text-secondary-foreground'
-                      : 'text-popover-foreground hover:bg-secondary/50'
-                  }`}
-                  onClick={() => {
-                    const value = item.value
-                    dismiss(() => onSelect(value))
-                  }}
-                  onMouseEnter={() => setHighlightedIndex(index)}
+                  value={item.value}
+                  // Radix closes the menu after onValueChange; keep that.
                   data-testid="quickpick-item"
+                  {...keepFieldFocus}
                 >
-                  <span className="w-[18px] shrink-0 flex items-center justify-center">
-                    {isActive && <Check size={18} />}
-                  </span>
-                  <span>{item.label}</span>
+                  <span className="truncate">{item.label}</span>
                   {item.description && (
-                    <span className="text-muted-foreground ml-auto text-sm">
-                      {item.description}
-                    </span>
+                    <span className="ml-auto pl-6 text-[10px] font-medium text-fg-tertiary">{item.description}</span>
                   )}
-                </div>
-              )
-            })
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
           )}
         </div>
-      </div>
-    </>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

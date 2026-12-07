@@ -1,5 +1,5 @@
 // Sidebar Document Map and Function List panels, opened from their toolbar buttons
-// ("Document Map", "Function / Symbol List"). The File Browser panel is covered by
+// ("Document map", "Function list"). The File browser panel is covered by
 // open-folder.spec.ts; the old Project panel is no longer rendered anywhere.
 //
 // JS symbols are not asserted: Monaco's DocumentSymbolProvider does not activate a JS worker in
@@ -9,21 +9,21 @@ import { test, expect, sendIPC, tempDir } from './fixtures'
 import path from 'path'
 import fs from 'fs'
 
-test('Document Map and Function List panels', async ({ electronApp, page }) => {
+test('Document map and Function list panels', async ({ electronApp, page }) => {
   const sidebar = page.locator('[data-testid="sidebar"]')
   const toolbar = page.locator('[data-testid="toolbar"]')
   // The map is a second Monaco instance in the sidebar, so scope the main editor to the editor pane.
   const mainTextarea = page.locator('[data-testid="editor-pane"] .monaco-editor textarea').first()
   const mapEditor = sidebar.locator('.monaco-editor').first()
 
-  await test.step('Function List shows "No symbols found." for a plain-text buffer', async () => {
-    await toolbar.getByRole('button', { name: 'Function / Symbol List' }).click()
+  await test.step('Function list shows "No symbols" for a plain-text buffer', async () => {
+    await toolbar.getByRole('button', { name: 'Function list', exact: true }).click()
     await expect(sidebar).toBeVisible({ timeout: 2_000 })
-    await expect(sidebar.getByText('No symbols found.')).toBeVisible({ timeout: 2_000 })
+    await expect(sidebar.getByText('No symbols', { exact: true })).toBeVisible({ timeout: 2_000 })
   })
 
   await test.step('Document Map renders a second Monaco editor inside the sidebar', async () => {
-    await toolbar.getByRole('button', { name: 'Document Map' }).click()
+    await toolbar.getByRole('button', { name: 'Document map', exact: true }).click()
     await expect(mapEditor).toBeVisible({ timeout: 3_000 })
     expect(await page.locator('.monaco-editor').count()).toBeGreaterThanOrEqual(2)
   })
@@ -46,7 +46,7 @@ test('Document Map and Function List panels', async ({ electronApp, page }) => {
       await sidebar.getByText('longfile.txt').click({ timeout: 3_000 })
       await expect(page.locator('[data-tab-title="longfile.txt"]')).toBeVisible({ timeout: 5_000 })
 
-      await toolbar.getByRole('button', { name: 'Document Map' }).click()
+      await toolbar.getByRole('button', { name: 'Document map', exact: true }).click()
       await expect(mapEditor).toBeVisible({ timeout: 3_000 })
       await expect(sidebar.locator('.monaco-editor .view-lines')).toContainText('line 1 content', { timeout: 3_000 })
 

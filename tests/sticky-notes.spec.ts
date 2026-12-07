@@ -28,6 +28,7 @@ async function newNote(page: Page, text: string, collapse = true): Promise<void>
 test.describe('Sticky Notes', () => {
   test('Notes-Layout — toggle, stacking below Explorer, own dismiss, empty state', async ({ page, electronApp }) => {
     const sidebar = page.locator('[data-testid="sidebar"]')
+    const fileBrowserTitle = sidebar.getByRole('heading', { name: 'File browser', exact: true })
 
     await test.step('Mod+Shift+N opens Notes in a hidden sidebar', async () => {
       await openNotes(page)
@@ -47,25 +48,25 @@ test.describe('Sticky Notes', () => {
       await expect(sidebar).not.toBeVisible()
     })
 
-    await test.step('Notes stacks below the File Explorer instead of replacing it', async () => {
+    await test.step('Notes stacks below the File browser instead of replacing it', async () => {
       await sendIPC(electronApp, 'ui:toggle-sidebar', true)
-      await expect(sidebar.getByText('File Browser')).toBeVisible()
+      await expect(fileBrowserTitle).toBeVisible()
       await openNotes(page)
-      await expect(sidebar.getByText('File Browser')).toBeVisible()
+      await expect(fileBrowserTitle).toBeVisible()
       await expect(sidebar.getByText('Notes', { exact: true })).toBeVisible()
       // Collapsing Notes leaves the Explorer where it was — Notes is not what opened the sidebar.
       await page.keyboard.press(`${MOD}+Shift+N`)
       await expect(notesPanel(page)).toHaveCount(0)
       await expect(sidebar).toBeVisible()
-      await expect(sidebar.getByText('File Browser')).toBeVisible()
+      await expect(fileBrowserTitle).toBeVisible()
     })
 
     await test.step('the Notes view has its own dismiss button that does not close the Explorer', async () => {
       await openNotes(page)
-      // The ✕ next to the NOTES header, not the Explorer's.
-      await sidebar.locator('button:right-of(:text-is("Notes"))').first().click()
+      // The Notes header's own close button, not the File browser's.
+      await notesPanel(page).getByRole('button', { name: 'Close', exact: true }).click()
       await expect(notesPanel(page)).toHaveCount(0)
-      await expect(sidebar.getByText('File Browser')).toBeVisible()
+      await expect(fileBrowserTitle).toBeVisible()
     })
   })
 
@@ -106,7 +107,7 @@ test.describe('Sticky Notes', () => {
       await newNote(page, 'kept text', false)
       // Find & Replace listens for Escape on window (bubble phase), so the textarea's
       // stopPropagation has to shield it.
-      const findDialog = page.getByText('Find & Replace', { exact: true })
+      const findDialog = page.getByRole('dialog', { name: 'Find' })
       await sendIPC(electronApp, 'menu:find')
       await expect(findDialog).toBeVisible()
       // Find & Replace focuses its input on open, which can steal focus back after the click
@@ -140,6 +141,8 @@ test.describe('Sticky Notes', () => {
     await test.step('pinned notes sort above unpinned ones', async () => {
       // Newest-updated first: "beta note" leads.
       await expect(cards(page).first()).toContainText('beta note')
+      // The actions button shows under the pointer (or on focus), as on Nova's note cards.
+      await cards(page).nth(1).hover()
       await cards(page).nth(1).locator('button[aria-label="Note actions"]').click()
       await page.getByRole('menuitem', { name: 'Pin to top' }).click()
       await expect(cards(page).first()).toContainText('alpha note')
@@ -150,6 +153,7 @@ test.describe('Sticky Notes', () => {
        *  layer is still up is swallowed as an outside-dismiss. Wait it out, as a human would. */
       const chooseDelete = async () => {
         await expect(page.getByRole('menuitem')).toHaveCount(0)
+        await cards(page).first().hover()
         await cards(page).first().locator('button[aria-label="Note actions"]').click()
         await page.getByRole('menuitem', { name: 'Delete' }).click()
       }
@@ -166,15 +170,15 @@ test.describe('Sticky Notes', () => {
     })
   })
 
-  test('Notes-Bridges — Insert at Cursor, Send Selection, Open as Tab', async ({ page }) => {
+  test('Notes-Bridges — Insert at cursor, Send selection, Open as tab', async ({ page }) => {
     const editor = page.locator('.monaco-editor textarea').first()
 
-    await test.step('Insert at Cursor drops the body into the document as one undo step', async () => {
+    await test.step('Insert at cursor drops the body into the document as one undo step', async () => {
       await editor.click({ force: true })
       await page.keyboard.type('start')
       await openNotes(page)
       await newNote(page, 'INSERTED', false)
-      await notesPanel(page).getByRole('button', { name: 'Insert at Cursor' }).click()
+      await notesPanel(page).getByRole('button', { name: 'Insert at cursor' }).click()
       await expect(viewLines(page)).toContainText('startINSERTED')
       // Focus returns to the editor; a single undo reverts only the insert, not the typed text.
       await page.keyboard.press(`${MOD}+Z`)
@@ -186,19 +190,19 @@ test.describe('Sticky Notes', () => {
       await expect(noteBody(page)).toHaveCount(0)
     })
 
-    await test.step('Send Selection to Note copies the selection without touching the document', async () => {
+    await test.step('Send selection to note copies the selection without touching the document', async () => {
       await editor.click({ force: true })
       await page.keyboard.press(`${MOD}+A`)
       await page.keyboard.type('const answer = 42')
       await page.keyboard.press(`${MOD}+A`)
       await editor.click({ button: 'right', force: true })
-      await page.getByRole('menuitem', { name: 'Send Selection to Note' }).click()
+      await page.getByRole('menuitem', { name: 'Send selection to note' }).click()
       await expect(noteBody(page)).toHaveValue('const answer = 42')
       await expect(viewLines(page)).toContainText('const answer = 42')
     })
 
-    await test.step('Open as Tab creates an untitled buffer and keeps the note', async () => {
-      await notesPanel(page).getByRole('button', { name: 'Open as Tab' }).click()
+    await test.step('Open as tab creates an untitled buffer and keeps the note', async () => {
+      await notesPanel(page).getByRole('button', { name: 'Open as tab' }).click()
       await expect(page.locator('[data-tab-title="const answer = 42"]')).toBeVisible()
       await expect(cards(page)).toHaveCount(2)
     })

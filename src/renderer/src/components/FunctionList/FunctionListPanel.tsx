@@ -1,9 +1,15 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import * as monaco from 'monaco-editor'
-import { RefreshCw } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
+import {
+  RefreshCw, FileText, Package, Box, SquareFunction, Tag, Variable, Hash, ListOrdered, Shapes,
+  Quote, ToggleLeft, Brackets, Braces, CircleSlash, Type, ListTree,
+} from 'lucide-react'
 import { useEditorStore } from '../../store/editorStore'
 import { editorRegistry } from '../../utils/editorRegistry'
+import { Icon, type IconComponent } from '../nova/Icon'
+import { PanelHeader } from '../nova/PanelHeader'
+import { EmptyState } from '../nova/Feedback'
+import { BARE_ICON_BUTTON } from '../nova/button-classes'
 
 interface SymbolNode {
   name: string
@@ -13,31 +19,33 @@ interface SymbolNode {
   children: SymbolNode[]
 }
 
-const SYMBOL_ICONS: Record<number, string> = {
-  1:  'F',  // File
-  2:  'M',  // Module
-  3:  'N',  // Namespace
-  4:  'P',  // Package
-  5:  'C',  // Class
-  6:  'm',  // Method
-  7:  'p',  // Property
-  8:  'f',  // Field
-  9:  'c',  // Constructor
-  10: 'E',  // Enum
-  11: 'I',  // Interface
-  12: 'ƒ',  // Function
-  13: 'v',  // Variable
-  14: 'K',  // Constant
-  15: 'S',  // String
-  16: '#',  // Number
-  17: 'b',  // Boolean
-  18: '[]', // Array
-  19: '{}', // Object
-  20: 'k',  // Key
-  21: 'n',  // Null
-  22: 'e',  // EnumMember
-  23: 'S',  // Struct
-  24: 'T',  // TypeParameter
+/** Symbol kind to a 16px icon (the keys of the letter map this replaced).
+ *  Kinds without an entry fall back to Tag. */
+const SYMBOL_ICONS: Record<number, IconComponent> = {
+  1:  FileText,       // File
+  2:  Package,        // Module
+  3:  Package,        // Namespace
+  4:  Package,        // Package
+  5:  Box,            // Class
+  6:  SquareFunction, // Method
+  7:  Tag,            // Property
+  8:  Tag,            // Field
+  9:  SquareFunction, // Constructor
+  10: ListOrdered,    // Enum
+  11: Shapes,         // Interface
+  12: SquareFunction, // Function
+  13: Variable,       // Variable
+  14: Variable,       // Constant
+  15: Quote,          // String
+  16: Hash,           // Number
+  17: ToggleLeft,     // Boolean
+  18: Brackets,       // Array
+  19: Braces,         // Object
+  20: Tag,            // Key
+  21: CircleSlash,    // Null
+  22: ListOrdered,    // EnumMember
+  23: Box,            // Struct
+  24: Type,           // TypeParameter
 }
 
 function toSymbolNode(sym: monaco.languages.DocumentSymbol): SymbolNode {
@@ -76,21 +84,24 @@ interface SymbolRowProps {
   onClick: (node: SymbolNode) => void
 }
 
+/** A symbol row (design/STYLEGUIDE.md › Sidebar › Tree rows, Nova › Dense
+ *  lists): 28px, a 16px icon, the name at the List rank, its detail at the
+ *  Meta rank, toolbar-hover under the pointer. Indent copied from the File
+ *  browser: 10px, then 16px per level. */
 function SymbolRow({ node, depth, onClick }: SymbolRowProps) {
   return (
     <>
-      <div
-        className="flex items-center gap-1.5 py-[3px] cursor-pointer text-base whitespace-nowrap overflow-hidden rounded hover:bg-explorer-hover"
-        style={{ paddingLeft: depth * 12 + 8 }}
+      <button
+        type="button"
+        className="w-full h-7 pr-2.5 flex items-center gap-1.5 rounded-md text-left text-[11px] font-medium text-fg-secondary whitespace-nowrap hover:bg-toolbar-hover hover:text-fg"
+        style={{ paddingLeft: 10 + depth * 16 }}
         onClick={() => onClick(node)}
-        title={`${node.name}${node.detail ? ` — ${node.detail}` : ''} (line ${node.range.startLineNumber})`}
+        aria-label={`${node.name}, line ${node.range.startLineNumber}`}
       >
-        <span className="text-base font-bold w-3.5 text-center shrink-0 text-primary font-mono">
-          {SYMBOL_ICONS[node.kind] ?? '·'}
-        </span>
+        <Icon icon={SYMBOL_ICONS[node.kind] ?? Tag} size={16} />
         <span className="truncate flex-1">{node.name}</span>
-        {node.detail && <span className="text-sm text-muted-foreground shrink-0 ml-1">{node.detail}</span>}
-      </div>
+        {node.detail && <span className="shrink-0 max-w-[50%] truncate text-[10px] font-medium text-fg-tertiary">{node.detail}</span>}
+      </button>
       {node.children.map((child, i) => (
         <SymbolRow key={i} node={child} depth={depth + 1} onClick={onClick} />
       ))}
@@ -98,7 +109,8 @@ function SymbolRow({ node, depth, onClick }: SymbolRowProps) {
   )
 }
 
-export function FunctionListPanel() {
+/** The Function list (design/STYLEGUIDE.md › Sidebar). */
+export function FunctionListPanel({ onClose }: { onClose: () => void }) {
   const [symbols, setSymbols] = useState<SymbolNode[]>([])
   const { activeId, getBuffer } = useEditorStore()
 
@@ -136,26 +148,15 @@ export function FunctionListPanel() {
   }, [])
 
   return (
-    <div className="flex flex-col h-full overflow-hidden text-foreground">
-      <div className="flex items-center justify-between text-sm font-semibold uppercase tracking-wider text-muted-foreground px-3 py-1.5 shrink-0 bg-explorer border-b border-border">
-        <span>Functions</span>
-        <TooltipProvider delayDuration={300}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                className="bg-transparent border-none cursor-pointer text-muted-foreground p-1 rounded hover:text-foreground hover:bg-secondary"
-                onClick={refresh}
-              >
-                <RefreshCw size={18} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" className="text-base">Refresh</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      </div>
-      <div className="flex-1 overflow-y-auto editor-scrollbar">
+    <div className="flex flex-col h-full overflow-hidden">
+      <PanelHeader title="Function list" onClose={onClose}>
+        <button type="button" className={BARE_ICON_BUTTON} onClick={() => void refresh()} data-tip="Refresh" aria-label="Refresh">
+          <Icon icon={RefreshCw} size={16} />
+        </button>
+      </PanelHeader>
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-2.5">
         {symbols.length === 0 ? (
-          <div className="p-4 text-muted-foreground text-sm text-center">No symbols found.</div>
+          <EmptyState icon={ListTree} label="No symbols" />
         ) : (
           symbols.map((s, i) => (
             <SymbolRow key={i} node={s} depth={0} onClick={handleClick} />

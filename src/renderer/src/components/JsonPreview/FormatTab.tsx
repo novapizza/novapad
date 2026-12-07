@@ -1,15 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import {
-  ChevronDown, ChevronUp, Maximize2, Minimize2 as MinifyIcon,
-  Search as SearchIcon, TreePine, Type, X,
-} from 'lucide-react'
+import { Braces, ChevronDown, ChevronUp, Search as SearchIcon, X } from 'lucide-react'
 import {
   ACTIVE_MATCH_DOM_ID, CopyButton, ErrorRow, HighlightedJsonOutput, JsonTreeNode, collectMatches,
 } from './shared'
+import { Icon } from '../nova/Icon'
+import { Segmented } from '../nova/Segmented'
+import { EmptyState, Wait } from '../nova/Feedback'
+import { ICON_BUTTON, TEXT_FIELD } from '../nova/button-classes'
+
+type Indent = '2' | '4' | 'tab'
 
 export function FormatTab({ content }: { content: string }) {
-  const [indent, setIndent] = useState<2 | 4 | 'tab'>(2)
-  // Tree is the default — it's the only view that stays responsive on big
+  const [indent, setIndent] = useState<Indent>('2')
+  // Tree is the default: it's the only view that stays responsive on big
   // JSON (the spine-expansion + pagination renders ~100 rows regardless of
   // payload size). Text view is still available for raw inspection but the
   // pretty-printed string of a multi-megabyte payload stalls the renderer.
@@ -29,7 +32,7 @@ export function FormatTab({ content }: { content: string }) {
   const [query, setQuery] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
 
-  const indentVal = (): string | number => (indent === 'tab' ? '\t' : indent)
+  const indentVal = (): string | number => (indent === 'tab' ? '\t' : Number(indent))
 
   // Defer parse + stringify off the render path. Without this, JSON.parse on
   // an 18 MB payload runs inside useMemo during commit and freezes the UI
@@ -37,7 +40,7 @@ export function FormatTab({ content }: { content: string }) {
   // "Parsing…" busy state render first; the synchronous parse then blocks
   // afterwards, but at least the user knows work is happening.
   //
-  // Stringify is skipped when the user is in Tree view — for 18 MB JSON
+  // Stringify is skipped when the user is in Tree view: for 18 MB JSON
   // that saves ~2 s of wasted work since JsonTreeNode reads `parsed`, not
   // the formatted string.
   useEffect(() => {
@@ -74,10 +77,7 @@ export function FormatTab({ content }: { content: string }) {
     return () => cancelAnimationFrame(handle)
   }, [content, view, mode, indent])
 
-  const handleMinify = () => setMode('minify')
-
   const sizeMB = content.length / 1024 / 1024
-  const isLarge = content.length > 1_000_000
 
   // Total count of object keys + array indices across the whole tree. Cheap
   // single-pass walk over the already-parsed value; for an 18 MB payload it
@@ -109,7 +109,7 @@ export function FormatTab({ content }: { content: string }) {
   }, [parsed])
 
   // Ordered list of search hits. Recomputed only when the parse result or
-  // committed query changes — typing into the input does not trigger this
+  // committed query changes: typing into the input does not trigger this
   // walk. Skipped entirely in Text view since highlighting only flows
   // through JsonTreeNode.
   const needle = query.trim().toLowerCase()
@@ -126,7 +126,7 @@ export function FormatTab({ content }: { content: string }) {
   const safeActiveIdx = matchCount === 0 ? 0 : Math.min(activeIdx, matchCount - 1)
   const activeMatch = matchCount > 0 ? matches[safeActiveIdx] : null
   // Force-expand only the active match's ancestor chain. Other matches stay
-  // collapsed in the tree — the user reaches them by clicking next/prev.
+  // collapsed in the tree: the user reaches them by clicking next/prev.
   const forceExpandSet = useMemo(() => {
     return new Set<object>(activeMatch ? activeMatch.ancestors : [])
   }, [activeMatch])
@@ -142,7 +142,7 @@ export function FormatTab({ content }: { content: string }) {
   useEffect(() => {
     if (!activeMatch) return
     const el = document.getElementById(ACTIVE_MATCH_DOM_ID)
-    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    if (el) el.scrollIntoView({ block: 'center' })
   }, [activeMatch])
 
   function commitSearch() {
@@ -153,10 +153,10 @@ export function FormatTab({ content }: { content: string }) {
       return
     }
     if (trimmed.toLowerCase() === needle && matchCount > 0) {
-      // Same query — step to next match (wrap at the end).
+      // Same query: step to next match (wrap at the end).
       setActiveIdx((i) => (i + 1) % matchCount)
     } else {
-      // New query — commit it and reset to the first match.
+      // New query: commit it and reset to the first match.
       setQuery(trimmed)
       setActiveIdx(0)
     }
@@ -180,104 +180,79 @@ export function FormatTab({ content }: { content: string }) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-secondary/10 flex-wrap">
-        <div className="flex bg-secondary rounded p-0.5 gap-0.5">
-          {([2, 4, 'tab'] as const).map((v) => (
-            <button
-              key={String(v)}
-              onClick={() => setIndent(v as typeof indent)}
-              className={
-                'px-2 py-0.5 text-[11px] font-bold rounded transition-colors ' +
-                (indent === v ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')
-              }
-            >
-              {v === 'tab' ? 'Tab' : `${v}sp`}
-            </button>
-          ))}
-        </div>
-        <div className="flex bg-secondary rounded p-0.5 gap-0.5">
-          <button
-            onClick={() => setMode('beautify')}
-            className={
-              'flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded transition-colors ' +
-              (mode === 'beautify' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')
-            }
-          >
-            <Maximize2 size={10} /> Beautify
-          </button>
-          <button
-            onClick={handleMinify}
-            className={
-              'flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded transition-colors ' +
-              (mode === 'minify' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')
-            }
-          >
-            <MinifyIcon size={10} /> Minify
-          </button>
-        </div>
-        <div className="flex bg-secondary rounded p-0.5 gap-0.5">
-          <button
-            onClick={() => setView('text')}
-            title="Text view"
-            className={
-              'flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded transition-colors ' +
-              (view === 'text' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')
-            }
-          >
-            <Type size={10} /> Text
-          </button>
-          <button
-            onClick={() => setView('tree')}
-            title="Tree view — only the root spine auto-expands; click chevrons to drill in"
-            className={
-              'flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded transition-colors ' +
-              (view === 'tree' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')
-            }
-          >
-            <TreePine size={10} /> Tree
-          </button>
-        </div>
+      <div className="p-2.5 shrink-0 flex items-center gap-3 flex-wrap bg-toolbar edge-b">
+        <Segmented<Indent>
+          value={indent}
+          onChange={setIndent}
+          options={[
+            { key: '2', label: '2 spaces' },
+            { key: '4', label: '4 spaces' },
+            { key: 'tab', label: 'Tabs' },
+          ]}
+        />
+        <Segmented<'beautify' | 'minify'>
+          value={mode}
+          onChange={setMode}
+          options={[
+            { key: 'beautify', label: 'Beautify' },
+            { key: 'minify', label: 'Minify' },
+          ]}
+        />
+        <Segmented<'text' | 'tree'>
+          value={view}
+          onChange={setView}
+          options={[
+            { key: 'text', label: 'Text' },
+            { key: 'tree', label: 'Tree' },
+          ]}
+        />
         {!busy && topLevelLabel && (
-          <span
-            className="text-[12px] text-primary font-mono font-semibold"
-            title={`${itemCount.toLocaleString()} total entries across the tree`}
-          >
-            {topLevelLabel}
-            <span className="opacity-70"> · {itemCount.toLocaleString()} total</span>
+          <span className="text-[10px] font-medium text-fg-secondary tabular-nums whitespace-nowrap">
+            {`${topLevelLabel}, ${itemCount.toLocaleString()} in all`}
           </span>
         )}
         {busy && (
-          <span className="text-[12px] text-muted-foreground italic">
+          <span className="text-[10px] font-medium text-fg-secondary whitespace-nowrap">
             {`Parsing ${sizeMB.toFixed(1)} MB…`}
           </span>
         )}
         {view === 'tree' && (
-          <div className="ml-auto flex items-center gap-1 bg-secondary rounded px-2 py-0.5 min-w-[200px] focus-within:ring-1 focus-within:ring-primary">
-            <SearchIcon size={11} className="text-muted-foreground shrink-0" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  if (e.shiftKey) stepPrev()
-                  else commitSearch()
-                } else if (e.key === 'Escape') {
-                  e.preventDefault()
-                  clearSearch()
-                }
-              }}
-              placeholder="Search — Enter to find"
-              aria-label="Search nodes"
-              className="bg-transparent outline-none text-[12px] font-mono text-foreground placeholder:text-muted-foreground flex-1 min-w-0"
-            />
+          <div className="ml-auto flex items-center gap-3">
+            <div className="relative w-[200px]">
+              <Icon icon={SearchIcon} size={16} className="absolute left-[7px] top-1/2 -translate-y-1/2 text-fg-tertiary pointer-events-none" />
+              <input
+                type="text"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    if (e.shiftKey) stepPrev()
+                    else commitSearch()
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault()
+                    clearSearch()
+                  }
+                }}
+                placeholder="Search keys and values"
+                aria-label="Search nodes"
+                className={`${TEXT_FIELD} w-full pl-[30px] pr-7`}
+              />
+              {(searchInput || query) && (
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  aria-label="Clear search"
+                  data-tip="Clear (Esc)"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 inline-flex items-center justify-center text-fg-tertiary hover:text-fg"
+                >
+                  <Icon icon={X} size={14} />
+                </button>
+              )}
+            </div>
             {needle && (
-              <span
-                className="text-[11px] text-muted-foreground tabular-nums shrink-0"
-                title={`${matchCount.toLocaleString()} match${matchCount === 1 ? '' : 'es'}`}
-              >
-                {matchCount === 0 ? '0 / 0' : `${(safeActiveIdx + 1).toLocaleString()} / ${matchCount.toLocaleString()}`}
+              <span className="text-[10px] font-medium text-fg-secondary tabular-nums whitespace-nowrap">
+                {matchCount === 0 ? 'No matches' : `${(safeActiveIdx + 1).toLocaleString()} of ${matchCount.toLocaleString()}`}
               </span>
             )}
             <button
@@ -285,49 +260,34 @@ export function FormatTab({ content }: { content: string }) {
               onClick={stepPrev}
               disabled={matchCount === 0}
               aria-label="Previous match"
-              title="Previous match (Shift+Enter)"
-              className="p-0.5 rounded hover:bg-background/60 text-muted-foreground hover:text-foreground shrink-0 disabled:opacity-30 disabled:cursor-not-allowed"
+              data-tip="Previous (⇧↩)"
+              className={ICON_BUTTON}
             >
-              <ChevronUp size={11} />
+              <Icon icon={ChevronUp} size={16} />
             </button>
             <button
               type="button"
               onClick={stepNext}
               disabled={matchCount === 0}
               aria-label="Next match"
-              title="Next match (Enter)"
-              className="p-0.5 rounded hover:bg-background/60 text-muted-foreground hover:text-foreground shrink-0 disabled:opacity-30 disabled:cursor-not-allowed"
+              data-tip="Next (↩)"
+              className={ICON_BUTTON}
             >
-              <ChevronDown size={11} />
+              <Icon icon={ChevronDown} size={16} />
             </button>
-            {(searchInput || query) && (
-              <button
-                type="button"
-                onClick={clearSearch}
-                aria-label="Clear search"
-                title="Clear search (Esc)"
-                className="p-0.5 rounded hover:bg-background/60 text-muted-foreground hover:text-foreground shrink-0"
-              >
-                <X size={11} />
-              </button>
-            )}
           </div>
         )}
         <div className={view === 'tree' ? '' : 'ml-auto'}>
           <CopyButton text={output} />
         </div>
       </div>
-      {parseError && <ErrorRow msg={`Invalid JSON: ${parseError}`} />}
-      <div className="flex-1 overflow-auto p-3">
+      {parseError && <ErrorRow title="Invalid JSON" detail={parseError} />}
+      <div className="flex-1 overflow-auto p-3 select-text">
         {busy && parsed === null ? (
-          <p className="text-muted-foreground text-[13px] italic">
-            {isLarge
-              ? `Parsing ${sizeMB.toFixed(1)} MB — this may take a few seconds…`
-              : '// Parsing…'}
-          </p>
+          <Wait label={`Parsing ${sizeMB.toFixed(1)} MB…`} className="h-full" />
         ) : view === 'tree' ? (
           parsed === null ? (
-            <p className="text-muted-foreground text-[13px] italic">{'// Tree will render here once JSON parses…'}</p>
+            parseError ? null : <EmptyState icon={Braces} label="No JSON yet" className="h-full" />
           ) : (
             <JsonTreeNode
               value={parsed}

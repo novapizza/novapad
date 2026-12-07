@@ -1,5 +1,7 @@
 import React, { Suspense, lazy, startTransition, useEffect, useState } from 'react'
+import { Network } from 'lucide-react'
 import { ErrorRow } from './shared'
+import { EmptyState, Wait } from '../nova/Feedback'
 
 const JsonDiagram = lazy(() => import('./JsonDiagram'))
 
@@ -26,24 +28,18 @@ export function DiagramTab({ content }: { content: string }) {
 
   if (error) {
     return (
-      <div className="p-3">
-        <ErrorRow msg={`Invalid JSON: ${error}`} />
-      </div>
+      <ErrorRow title="Invalid JSON" detail={error} />
     )
   }
   if (parsed === null) {
     return (
-      <div className="flex items-center justify-center h-full text-[13px] text-muted-foreground">
-        Buffer is empty — paste JSON to render diagram.
-      </div>
+      <EmptyState icon={Network} label="No JSON to draw" className="h-full" />
     )
   }
   return (
     <Suspense
       fallback={
-        <div className="flex items-center justify-center h-full text-[13px] text-muted-foreground">
-          Loading diagram…
-        </div>
+        <Wait label="Loading diagram…" className="h-full" />
       }
     >
       <JsonDiagram data={parsed} />

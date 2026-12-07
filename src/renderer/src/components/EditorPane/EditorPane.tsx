@@ -10,10 +10,12 @@ import { useFileOps } from '../../hooks/useFileOps'
 import { refineLanguageAsync, sampleFromString } from '../../utils/refineLanguage'
 import { beautify, detectBeautifyFormat } from '../../utils/beautify'
 import { registerNppThemes } from '../../utils/monacoThemes'
-import { monacoThemeFor } from '../../utils/themes'
+import { prepareMonacoTheme, readRole } from '../../utils/monacoThemes'
 import { registerLogLanguage } from '../../utils/logLanguage'
 import { EditorContextMenu } from './EditorContextMenu'
 import { hasPendingTableEdits } from '../CsvViewer/tableLensBridge'
+import { FileX, LoaderCircle } from 'lucide-react'
+import { Icon } from '../nova/Icon'
 
 registerLogLanguage()
 registerNppThemes()
@@ -35,7 +37,7 @@ function injectAnchorStyles(): void {
   style.textContent = `
     .nmp-anchor-glyph::before {
       content: '◆';
-      color: #f59e0b;
+      color: var(--color-accent);
       font-size: 11px;
       line-height: 1;
     }
@@ -44,7 +46,7 @@ function injectAnchorStyles(): void {
       display: inline-block;
       width: 0;
       height: 1.2em;
-      border-left: 2px solid #f59e0b;
+      border-left: 2px solid var(--color-accent);
       margin-right: -2px;
       vertical-align: text-bottom;
       pointer-events: none;
@@ -146,7 +148,8 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
         editor.trigger('command', 'redo', null)
         break
       case 'goToLine':
-        editor.getAction('editor.action.gotoLine')?.run()
+        editor.focus()
+        void editor.getAction('editor.action.gotoLine')?.run()
         break
       // zoomIn/zoomOut/zoomReset are handled globally in App.tsx (whole-window
       // zoom via webFrame) so they work even without an active editor.
@@ -213,13 +216,13 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
           }
         }
         if (!value) {
-          useUIStore.getState().addToast('Save the document first — it has no path on disk yet.', 'warn')
+          useUIStore.getState().addToast('Save the file first', 'warn', { detail: 'It has no path on disk yet' })
           break
         }
         void navigator.clipboard.writeText(value)
         const what =
-          command === 'copyFullPath' ? 'Full path' : command === 'copyFileName' ? 'File name' : 'Directory path'
-        useUIStore.getState().addToast(`${what} copied to clipboard.`, 'info')
+          command === 'copyFullPath' ? 'Path' : command === 'copyFileName' ? 'Name' : 'Folder path'
+        useUIStore.getState().addToast(`${what} copied`, 'success')
         break
       }
       case 'insertDateTimeShort':
@@ -269,7 +272,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
             return
           }
           if (res.model.tables.length === 0) {
-            useUIStore.getState().addToast('No tables found in this buffer.', 'warn')
+            useUIStore.getState().addToast('No tables in this file', 'warn')
             return
           }
           useUIStore.getState().openTransform(res.model, res.kind, title)
@@ -296,9 +299,9 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
           const removed = before - after
           useUIStore.getState().addToast(
             removed > 0
-              ? `Removed ${removed} duplicate line${removed !== 1 ? 's' : ''} (${after} unique).`
-              : 'No duplicates found.',
-            removed > 0 ? 'info' : 'warn'
+              ? `Removed ${removed} duplicate line${removed !== 1 ? 's' : ''} (${after} left)`
+              : 'No duplicate lines',
+            removed > 0 ? 'success' : 'warn'
           )
         })()
         break
@@ -337,12 +340,12 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
               glyphMarginClassName: 'nmp-anchor-glyph',
               glyphMarginHoverMessage: {
                 value: isColumn
-                  ? 'Begin Select anchor (column mode) — invoke again to complete'
-                  : 'Begin Select anchor — invoke again to complete'
+                  ? 'Selection start (column mode). Run Begin/End Select again to finish.'
+                  : 'Selection start. Run Begin/End Select again to finish.'
               },
               beforeContentClassName: 'nmp-anchor-bar',
               overviewRuler: {
-                color: '#f59e0b',
+                color: readRole('accent'),
                 position: monaco.editor.OverviewRulerLane.Center
               }
             }
@@ -350,9 +353,10 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
           beginEndAnchorRef.current = { decorationId: ids[0], isColumn, modelUri }
           useUIStore.getState().addToast(
             isColumn
-              ? 'Begin Select set (column mode) — invoke again to complete'
-              : 'Begin Select set — invoke again to complete',
-            'info'
+              ? 'Selection start set (column mode)'
+              : 'Selection start set',
+            'info',
+            { detail: 'Run Begin/End Select again to finish' }
           )
         } else {
           // Second invoke: read tracked anchor (already drift-corrected by Monaco)
@@ -378,7 +382,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
             editor.setSelection(new monaco.Selection(aLine, aCol, pos.lineNumber, pos.column))
           }
           editor.focus()
-          useUIStore.getState().addToast('Selection completed', 'info')
+          useUIStore.getState().addToast('Selected', 'success')
         }
         break
       }
@@ -405,7 +409,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
         if (!format) {
           useUIStore
             .getState()
-            .addToast('Cannot beautify — unrecognized format (JSON / SQL / XML / Markdown).', 'warn')
+            .addToast("Couldn't beautify", 'warn', { detail: 'NovaPad beautifies JSON, SQL, XML and Markdown' })
           break
         }
 
@@ -443,7 +447,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
           } catch {
             useUIStore
               .getState()
-              .addToast(`Not valid ${format.toUpperCase()} — cannot beautify.`, 'warn')
+              .addToast("Couldn't beautify", 'warn', { detail: `Not valid ${format.toUpperCase()}` })
           }
         })()
         break
@@ -467,12 +471,12 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
               ? buf.filePath.replace(/\.[^.]+$/, '')
               : title.replace(/\.[^.]+$/, '')
             const res = await window.api.print.toPdf(html, `${base}.pdf`)
-            if (res?.error) useUIStore.getState().addToast(`PDF export failed: ${res.error}`, 'error')
-            else if (!res?.canceled) useUIStore.getState().addToast('Saved PDF.', 'info')
+            if (res?.error) useUIStore.getState().addToast("Couldn't export PDF", 'error', { detail: res.error })
+            else if (!res?.canceled) useUIStore.getState().addToast('Exported to PDF', 'success')
           } else {
             const res = await window.api.print.document(html)
             if (res && !res.success && res.error) {
-              useUIStore.getState().addToast(`Print failed: ${res.error}`, 'error')
+              useUIStore.getState().addToast("Couldn't print", 'error', { detail: res.error })
             }
           }
         })()
@@ -487,7 +491,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
 
     const cfg = useConfigStore.getState()
     const editor = monaco.editor.create(containerRef.current, {
-      theme: monacoThemeFor(theme),
+      theme: prepareMonacoTheme(theme),
       fontSize: cfg.fontSize,
       fontFamily: cfg.fontFamily,
       lineNumbers: cfg.showLineNumbers ? 'on' : 'off',
@@ -693,7 +697,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
   // Update theme
   useEffect(() => {
     if (editorRef.current) {
-      monaco.editor.setTheme(monacoThemeFor(theme))
+      monaco.editor.setTheme(prepareMonacoTheme(theme))
     }
   }, [theme])
 
@@ -860,7 +864,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
   useEffect(() => {
     editorRef.current?.updateOptions({
       readOnly: activeBufIsReadOnly,
-      readOnlyMessage: { value: 'Read-only remote file — use File → Save As to edit a local copy' }
+      readOnlyMessage: { value: 'Read-only file from a link. Use File › Save As to edit a copy.' }
     })
   }, [activeBufIsReadOnly, activeId])
 
@@ -1088,8 +1092,20 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
     <EditorContextMenu>
     <div className="flex flex-col flex-1 h-full overflow-hidden relative" data-testid="editor-pane">
       <div ref={containerRef} className="flex-1 h-full w-full" />
-      {loading && <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground bg-background pointer-events-none z-[1]">Loading...{loadingSize ? ` (${(loadingSize / 1024 / 1024).toFixed(1)} MB)` : ''}</div>}
-      {missingFile && <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground bg-background pointer-events-none z-[1]">File not found: {missingFile}</div>}
+      {/* Waits: the grey 16px spinner with a label, centred (Nova › Dialogs › Waits). */}
+      {loading && (
+        <div className="absolute inset-0 flex items-center justify-center gap-2 text-xs font-medium text-fg-secondary bg-toolbar pointer-events-none z-[1]">
+          <Icon icon={LoaderCircle} size={16} className="animate-spin" />
+          Loading…{loadingSize ? ` (${(loadingSize / 1024 / 1024).toFixed(1)} MB)` : ''}
+        </div>
+      )}
+      {/* Empty state: a bare 24px icon 8px above the message (Nova › Cards, lists and empty states). */}
+      {missingFile && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs font-medium text-fg-secondary bg-toolbar pointer-events-none z-[1]">
+          <Icon icon={FileX} size={24} className="text-fg-tertiary" />
+          Couldn't find {missingFile}
+        </div>
+      )}
     </div>
     </EditorContextMenu>
   )
