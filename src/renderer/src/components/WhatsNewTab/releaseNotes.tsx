@@ -33,13 +33,12 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
-    version: '1.6.18',
-    date: '2026-11-26',
+    version: '1.7.0',
+    date: '2026-12-08',
     summary: (
       <>
         A <strong>new look</strong> shared with the other Nova apps, every setting on{' '}
-        <strong>one page</strong>, updates that wait for you, and open dialogs that show{' '}
-        <strong>hidden files and folders</strong>.
+        <strong>one page</strong>, your own colours, and updates that wait for you.
       </>
     ),
     highlights: [
@@ -88,6 +87,27 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         )
       },
       {
+        title: 'Go to line from the editor menu',
+        body: (
+          <>
+            <strong>Go to line…</strong> in the editor&apos;s right-click menu opens the line box
+            again. <strong>Help › Check for Updates</strong> now opens Settings › About and checks
+            there; on a copy that can&apos;t update itself, it tells you why.
+          </>
+        )
+      }
+    ]
+  },
+  {
+    version: '1.6.18',
+    date: '2026-11-26',
+    summary: (
+      <>
+        Open dialogs now show <strong>hidden files and folders</strong>.
+      </>
+    ),
+    highlights: [
+      {
         title: 'Pick hidden files and folders',
         body: (
           <>
@@ -95,16 +115,6 @@ export const RELEASE_NOTES: ReleaseNote[] = [
             <strong>Tools → Hash → Generate from files</strong> now list hidden items such as{' '}
             <span className="font-mono">.config</span> or <span className="font-mono">.env</span>, so you can
             open them without typing the path.
-          </>
-        )
-      },
-      {
-        title: 'Go to line from the editor menu',
-        body: (
-          <>
-            <strong>Go to line…</strong> in the editor&apos;s right-click menu opens the line box
-            again. <strong>Help › Check for Updates</strong> now opens Settings › About and checks
-            there; on a copy that can&apos;t update itself, it tells you why.
           </>
         )
       }

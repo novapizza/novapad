@@ -10,6 +10,8 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 
 ## [Unreleased]
 
+## [1.7.0]
+
 ### Added
 - **Custom colours.** Settings › Appearance sets an accent and a window tint for light and dark.
   Settings › Editor colours starts from a preset (NovaPad, Paper, Solarized Light, Dracula) and
@@ -384,7 +386,8 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 - **Settings page reset its selected category** when you switched to another tab and back — the
   active category is now preserved.
 
-[Unreleased]: https://github.com/novapizza/novapad/compare/v1.6.18...HEAD
+[Unreleased]: https://github.com/novapizza/novapad/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/novapizza/novapad/compare/v1.6.18...v1.7.0
 [1.6.18]: https://github.com/novapizza/novapad/compare/v1.6.17...v1.6.18
 [1.6.17]: https://github.com/novapizza/novapad/compare/v1.6.16...v1.6.17
 [1.6.16]: https://github.com/novapizza/novapad/compare/v1.6.15...v1.6.16
