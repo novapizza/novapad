@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Ellipsis } from 'lucide-react'
 import { useUIStore } from '../../store/uiStore'
 import { useEditorStore } from '../../store/editorStore'
 import { usePluginStore } from '../../store/pluginStore'
@@ -12,6 +13,8 @@ import { HASH_ALGOS, openHashGenerator, hashFromFiles, hashSelectionToClipboard 
 import { ENCODINGS, EOLS } from '../../constants/registries'
 import { runCommand } from '../../commands/registry'
 import { OnStrip } from '../nova/OnStrip'
+import { Icon } from '../nova/Icon'
+import { ICON_BUTTON, ICON_BUTTON_FRAME } from '../nova/button-classes'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -41,7 +44,17 @@ export interface MenuBarProps {
   onOpenRecent: (paths: string[]) => void
 }
 
-interface MenuItem {
+/** What TopBar adds when the bar folds into one More button. */
+export interface MenuBarFold {
+  /** Fold every menu, and these items after them, into one More button. */
+  folded: boolean
+  /** The top bar's own buttons as menu items (Back, Forward, theme, Settings). */
+  items: MenuItem[]
+  /** Settings' new-things dot, carried onto the More button. */
+  dot: boolean
+}
+
+export interface MenuItem {
   /** Sentence case, `&` before the Alt mnemonic letter. */
   label: string
   /** A tooltip (a recent file's full path). */
@@ -65,6 +78,9 @@ const editorCmd = (cmd: string) => () =>
 /** Invoke a registry command, so these menus share one implementation with
  *  the palette, the keyboard and the native menu. */
 const cmd = (id: string) => () => runCommand(id)
+
+/** The folded bar's one menu (MenuBarFold), and its path prefix. */
+const MORE = 'More'
 
 const TOP_MENUS: { key: string; label: string }[] = [
   { key: 'File', label: '&File' },
@@ -92,11 +108,17 @@ const MENU_BUTTON =
  *
  * Alt mnemonics: Alt+letter opens a menu; inside an open menu a plain letter
  * runs its item or opens its submenu. Holding Alt underlines the letters.
+ *
+ * Folded (a narrow window, see TopBar): one More button whose menu holds the
+ * menus as submenus, then the bar's own buttons. Alt+letter opens More and
+ * the menu's submenu.
  */
 export function MenuBar({
   onNew, onOpen, onOpenFolder, onSave, onSaveAs, onSaveAll,
   onClose, onCloseAll, onFind, onReplace, onFindInFiles, onReload, onOpenRecent,
-}: MenuBarProps) {
+  fold,
+}: MenuBarProps & { fold?: MenuBarFold }) {
+  const folded = fold?.folded ?? false
   const [activeMenu, setActiveMenuState] = useState<string | null>(null)
   const activeMenuRef = useRef<string | null>(null)
   const setActiveMenu = (next: string | null | ((prev: string | null) => string | null)) => {
@@ -149,7 +171,7 @@ export function MenuBar({
 
   // Refresh recents whenever the File menu opens so newly opened files appear.
   useEffect(() => {
-    if (activeMenu === 'File') {
+    if (activeMenu === 'File' || activeMenu === MORE) {
       window.api.file.getRecents().then(setRecentFiles)
     }
   }, [activeMenu])
@@ -424,7 +446,13 @@ export function MenuBar({
     itemsByPath.set(path, items)
     for (const item of items) if (item.submenu) indexItems(item.submenu, `${path}/${item.label}`)
   }
-  for (const { key } of TOP_MENUS) indexItems(menuItems[key], key)
+  // Folded: the menus become submenus of More, then the bar's own buttons.
+  const foldedItems: MenuItem[] = [
+    ...TOP_MENUS.map(({ key, label }) => ({ label, submenu: menuItems[key] })),
+    ...(fold?.items.length ? [SEPARATOR, ...fold.items] : []),
+  ]
+  if (folded) indexItems(foldedItems, MORE)
+  else for (const { key } of TOP_MENUS) indexItems(menuItems[key], key)
   const itemsByPathRef = useRef(itemsByPath)
   itemsByPathRef.current = itemsByPath
 
@@ -433,11 +461,30 @@ export function MenuBar({
     setActiveMenu((prev) => (prev === key ? null : key))
   }
 
-  // Alt+letter opens a top menu.
+  // Radix opens a submenu from its focused trigger on ArrowRight.
+  const openSubmenu = (subPath: string) => {
+    const trigger = Array.from(document.querySelectorAll<HTMLElement>('[data-sub-path]'))
+      .find((el) => el.dataset.subPath === subPath)
+    if (trigger) {
+      trigger.focus()
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    }
+  }
+
+  // Alt+letter opens a top menu; folded, it opens More and then that menu's
+  // submenu once More has rendered.
+  const foldedRef = useRef(folded)
+  foldedRef.current = folded
   const topLevelHandlers: Record<string, () => void> = {}
   for (const { key, label } of TOP_MENUS) {
     const { letter } = parseMnemonic(label)
-    if (letter) topLevelHandlers[letter] = () => toggleMenu(key)
+    if (!letter) continue
+    topLevelHandlers[letter] = () => {
+      if (!foldedRef.current) return toggleMenu(key)
+      rememberFocus()
+      setActiveMenu(MORE)
+      requestAnimationFrame(() => requestAnimationFrame(() => openSubmenu(`${MORE}/${label}`)))
+    }
   }
   useAltMnemonics(usesAltMnemonics(), topLevelHandlers, { allowInsideInputs: true })
 
@@ -458,14 +505,7 @@ export function MenuBar({
         e.preventDefault()
         e.stopPropagation()
         if (item.submenu) {
-          // Radix opens a submenu from its focused trigger on ArrowRight.
-          const subPath = `${path}/${item.label}`
-          const trigger = Array.from(document.querySelectorAll<HTMLElement>('[data-sub-path]'))
-            .find((el) => el.dataset.subPath === subPath)
-          if (trigger) {
-            trigger.focus()
-            trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
-          }
+          openSubmenu(`${path}/${item.label}`)
         } else {
           item.action?.()
           setActiveMenu(null)
@@ -537,6 +577,59 @@ export function MenuBar({
       )
     })
 
+  // Hand focus back to where it was (the editor) when a menu closes, unless
+  // another menu took over or the picked item focused something else.
+  const restoreFocus = (e: Event) => {
+    e.preventDefault()
+    if (activeMenuRef.current) return
+    const el = restoreFocusRef.current
+    restoreFocusRef.current = null
+    const current = document.activeElement
+    if (el && el.isConnected && (!current || current === document.body)) el.focus()
+  }
+
+  if (folded) {
+    const open = activeMenu === MORE
+    return (
+      <div className="flex items-center min-w-0" data-testid="menubar">
+        <DropdownMenu
+          modal={false}
+          open={open}
+          onOpenChange={(o) => {
+            if (o) {
+              rememberFocus()
+              setActiveMenu(MORE)
+            } else {
+              setActiveMenu((prev) => (prev === MORE ? null : prev))
+            }
+          }}
+        >
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              onPointerDown={rememberFocus}
+              className={open
+                ? `${ICON_BUTTON_FRAME} relative group/on text-fg hover:bg-elevated-hover`
+                : `${ICON_BUTTON} relative group/on`}
+              data-tip="More"
+              aria-label={fold?.dot ? 'More, something new' : 'More'}
+              data-testid="menubar-more"
+            >
+              <Icon icon={Ellipsis} size={16} />
+              {fold?.dot && (
+                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-accent pointer-events-none" />
+              )}
+              {open && <OnStrip />}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent data-menu-path={MORE} className="min-w-[220px]" onCloseAutoFocus={restoreFocus}>
+            {renderItems(foldedItems, MORE)}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    )
+  }
+
   return (
     <div className="flex items-center min-w-0" data-testid="menubar">
       {TOP_MENUS.map(({ key, label }) => {
@@ -573,16 +666,7 @@ export function MenuBar({
             <DropdownMenuContent
               data-menu-path={key}
               className="min-w-[220px]"
-              onCloseAutoFocus={(e) => {
-                // Hand focus back to where it was (the editor), unless another
-                // menu took over or the picked item focused something else.
-                e.preventDefault()
-                if (activeMenuRef.current) return
-                const el = restoreFocusRef.current
-                restoreFocusRef.current = null
-                const current = document.activeElement
-                if (el && el.isConnected && (!current || current === document.body)) el.focus()
-              }}
+              onCloseAutoFocus={restoreFocus}
             >
               {renderItems(menuItems[key], key)}
             </DropdownMenuContent>
