@@ -9,12 +9,13 @@ import { useNavigation } from '../../hooks/useNavigation'
 import { bindingDisplay, formatBinding } from '../../utils/shortcutCatalog'
 import { isMacOS } from '../../utils/platform'
 import { getTheme } from '../../utils/themes'
+import { topBarFit, type TopBarFit } from '../../utils/topBarFit'
 import { runCommand } from '../../commands/registry'
 import { Icon } from '../nova/Icon'
 import { MoonSlim } from '../nova/icons'
 import { OnStrip } from '../nova/OnStrip'
 import { ICON_BUTTON, ICON_BUTTON_FRAME } from '../nova/button-classes'
-import { MenuBar, type MenuBarProps } from './MenuBar'
+import { MenuBar, type MenuBarProps, type MenuItem } from './MenuBar'
 import logoUrl from '../../assets/logo-mark.svg'
 
 /** "Word (⌘K)": a tooltip with the command's current key, or the word alone
@@ -98,12 +99,58 @@ function useTitleBarOverlaySync(enabled: boolean): void {
   }, [enabled])
 }
 
+const SEPARATOR_ITEM: MenuItem = { separator: true, label: '' }
+
 /** Room the native window controls take at the right on Windows and Linux,
  *  read from the Window Controls Overlay (138px, Windows' three buttons,
  *  where the env values are missing), plus 16px before them: the mirror of
  *  macOS's content starting 16px after the green light. */
 const OVERLAY_PADDING: CSSProperties = {
   paddingRight: 'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)) + 16px)',
+}
+
+/** Windows and Linux: how much of the logo, menus and buttons fits,
+ *  measured (no breakpoints; utils/topBarFit.ts). The name's width and the
+ *  group's unfolded widths are kept from while they showed, so hiding or
+ *  folding them can't flip the stage back. */
+function useTopBarFit(enabled: boolean) {
+  const barRef = useRef<HTMLDivElement>(null)
+  const groupRef = useRef<HTMLDivElement>(null)
+  const nameRef = useRef<HTMLSpanElement>(null)
+  const nameWidth = useRef(0)
+  const partWidths = useRef<number[]>([0, 0, 0])
+  const [fit, setFit] = useState<TopBarFit>('full')
+
+  useLayoutEffect(() => {
+    const bar = barRef.current
+    const group = groupRef.current
+    if (!enabled || !bar || !group) return
+    const measure = () => {
+      if (nameRef.current) nameWidth.current = nameRef.current.getBoundingClientRect().width
+      const cs = getComputedStyle(bar)
+      const available = bar.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+      // Unfolded, the group holds the menus, Back/Forward and theme/Settings.
+      if (group.children.length === 3) {
+        partWidths.current = Array.from(group.children, (el) => el.getBoundingClientRect().width)
+      }
+      const [menus, page, app] = partWidths.current
+      setFit(topBarFit({
+        available, menus, page, app,
+        searchMin: 32, // the search icon button
+        logoMark: 30,
+        logoName: nameWidth.current + 6, // gap-1.5 to the mark
+      }))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(bar)
+    ro.observe(group)
+    // The name's width moves once Manrope has loaded.
+    if (nameRef.current) ro.observe(nameRef.current)
+    return () => ro.disconnect()
+  }, [enabled])
+
+  return { barRef, groupRef, nameRef, fit }
 }
 
 /** The search field that opens the palette; shrinks to an icon button when
@@ -170,8 +217,11 @@ function SearchField() {
  * the app's own (theme, Settings), groups gap-10 apart, buttons gap-3.
  *
  * Windows and Linux: mirrored, with the native window controls at the right
- * (titleBarOverlay). The app's buttons, then the page's, then the menus at
- * the left; the search field in the middle; the logo and name at the right.
+ * (titleBarOverlay). The menus at the left, where Windows users expect them,
+ * then the page's controls and the app's own in macOS order (Back, Forward,
+ * theme, Settings); the search field in the middle; the logo and name at the
+ * right. When even the search icon has no room, the name goes, then the
+ * logo, then the menus and buttons fold into one More button.
  *
  * While a page is open over the editor (Compare, Transform, the CSV viewer,
  * full-screen preview), the gear turns into a Back arrow that closes it.
@@ -201,11 +251,12 @@ export function TopBar(menu: MenuBarProps) {
   const dark = getTheme(theme).base === 'dark'
 
   useTitleBarOverlaySync(!mac)
+  const { barRef, groupRef, nameRef, fit } = useTopBarFit(!mac)
 
   const logo = (
     <div className="flex items-center gap-1.5 shrink-0">
       <img src={logoUrl} alt="" className="w-[30px] h-[30px] shrink-0" draggable={false} />
-      <span className="text-[21px] leading-none font-extrabold text-fg">NovaPad</span>
+      <span ref={nameRef} className="text-[21px] leading-none font-extrabold text-fg">NovaPad</span>
     </div>
   )
 
@@ -321,19 +372,38 @@ export function TopBar(menu: MenuBarProps) {
     )
   }
 
+  // Folded, the bar's own buttons come back as items of the More menu.
+  const folded = fit === 'folded'
+  const foldItems: MenuItem[] = [
+    { label: '&Back', combo: 'Alt+Left', disabled: !canBack, action: () => navigate('back') },
+    { label: 'Fo&rward', combo: 'Alt+Right', disabled: !canForward, action: () => navigate('forward') },
+    SEPARATOR_ITEM,
+    ...(showThemeButton
+      ? [{ label: '&Dark theme', checked: dark, action: () => runCommand('prefs.toggleTheme') }]
+      : []),
+    settingsOpen
+      ? { label: 'Close settin&gs', action: toggleSettings }
+      : { label: 'Settin&gs', keyId: 'prefs.settings', action: toggleSettings },
+    ...(closePage && !settingsOpen ? [{ label: '&Close page', action: closePage }] : []),
+  ]
+
   return (
     <div
+      ref={barRef}
       className="relative z-10 h-[53px] pb-px pl-2.5 shrink-0 flex items-center gap-10 bg-toolbar edge-b app-drag"
       style={OVERLAY_PADDING}
       data-testid="quickstrip"
     >
-      <div className="flex items-center gap-10 shrink-0">
-        {appControls}
-        {pageControls}
-        <MenuBar {...menu} />
+      <div ref={groupRef} className="flex items-center gap-10 shrink-0">
+        <MenuBar {...menu} fold={{ folded, items: foldItems, dot }} />
+        {!folded && pageControls}
+        {!folded && appControls}
       </div>
       <SearchField />
-      {logo}
+      {fit === 'full' && logo}
+      {fit === 'mark' && (
+        <img src={logoUrl} alt="" className="w-[30px] h-[30px] shrink-0" draggable={false} />
+      )}
     </div>
   )
 }

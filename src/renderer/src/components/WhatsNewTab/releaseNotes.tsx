@@ -50,7 +50,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
             NovaPad now looks like the other Nova apps: Manrope type, quiet greys with one purple
             accent, and the same buttons, menus, dialogs and toasts. Switch between light and dark
             with the moon or sun in the top bar. The toolbar keeps every button in a lighter style
-            and folds the rest into <strong>More</strong> when the window gets narrow.
+            and folds the rest into <strong>More</strong> when the window gets narrow. On Windows and
+            Linux the menus sit at the left of the top bar, followed by Back, Forward, the theme and
+            Settings. In a narrow window they all fold into one <strong>…</strong> button.
           </>
         )
       },

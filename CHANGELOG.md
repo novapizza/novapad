@@ -20,7 +20,9 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 ### Changed
 - **New look shared with the other Nova apps.** Manrope type, greys with one purple accent, Nova's
   buttons, menus, dialogs and toasts, a light/dark switch in the top bar, and a toolbar that folds
-  into More when the window is narrow. On Windows and Linux the menus sit in the top bar.
+  into More when the window is narrow. On Windows and Linux the menus sit at the left of the top
+  bar, followed by Back, Forward, theme and Settings, and all of them fold into one … button when
+  the window is narrow.
 - **Settings is one page.** The gear opens every setting on one page. Keyboard shortcuts, the AI
   assistant, plugins (was Plugin Manager), release notes (was the What's New tab) and About (was
   a dialog) are sections of it. A dot on the gear marks unread release notes; nothing opens by
