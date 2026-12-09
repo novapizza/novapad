@@ -1,0 +1,7 @@
+{
+  "name": "pwsh-sort-lines",
+  "version": "1.0.0",
+  "description": "Example PowerShell 7 plugin: sorts the selected lines with a pwsh script.",
+  "author": "NovaPad",
+  "license": "MIT"
+}
