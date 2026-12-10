@@ -24,6 +24,7 @@ function fakeApi() {
     handle,
     views,
     items,
+    workspace: { getFolder: vi.fn((): string | null => null) },
     ui: {
       registerSidebarView: vi.fn((view: ViewDefinition) => {
         views.push(view)
@@ -34,8 +35,23 @@ function fakeApi() {
   }
 }
 
-function fakePort(): ViewPort {
-  return { close: vi.fn(), on: vi.fn() }
+// The parts of Electron's MessagePortMain the session uses; messages arrive only after start().
+function fakePort() {
+  const messageListeners: ((e: { data: unknown }) => void)[] = []
+  let started = false
+  return {
+    close: vi.fn(),
+    postMessage: vi.fn(),
+    start: vi.fn(() => {
+      started = true
+    }),
+    on: vi.fn((event: string, cb: (e: { data: unknown }) => void) => {
+      if (event === 'message') messageListeners.push(cb)
+    }),
+    send(data: unknown) {
+      if (started) messageListeners.forEach((cb) => cb({ data }))
+    }
+  }
 }
 
 describe('pwsh-terminal plugin', () => {
@@ -59,6 +75,19 @@ describe('pwsh-terminal plugin', () => {
 
     expect(() => api.views[0].onConnect(port)).not.toThrow()
     expect(port.close).not.toHaveBeenCalled()
+  })
+
+  it("starts the session from the file browser's folder read through api.workspace", () => {
+    const api = fakeApi()
+    plugin.activate(api)
+    const port = fakePort()
+    api.views[0].onConnect(port)
+
+    // The real session then looks up pwsh and loads node-pty; when either is missing on this
+    // machine it reports an error message to the port instead of throwing.
+    expect(() => port.send({ type: 'start', cols: 80, rows: 24 })).not.toThrow()
+
+    expect(api.workspace.getFolder).toHaveBeenCalledTimes(1)
   })
 
   it('adds a menu item that reveals the terminal view', () => {
