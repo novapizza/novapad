@@ -1,0 +1,42 @@
+/* xterm draws on black by default; the page matches it so no white shows around the grid. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: #000;
+  color: #ccc;
+  font: 12px system-ui, sans-serif;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+.bar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 8px;
+  flex: none;
+}
+
+.bar button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #555;
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.bar button:hover {
+  border-color: #888;
+}
+
+#terminal {
+  flex: 1;
+  min-height: 0;
+  /* No padding: main.js fits the grid to this box's client size. */
+  overflow: hidden;
+}

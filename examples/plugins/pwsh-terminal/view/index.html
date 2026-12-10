@@ -1,20 +1,29 @@
 <!doctype html>
 <!--
-  Place for the terminal view (NOT-024). NovaPad serves this page over novapad-plugin:// in a
-  sandboxed sidebar iframe with no window.api and no Node. Its only link to the plugin is the
-  MessagePort it receives in a `novapad:connect` window message; it also receives
-  `novapad:theme` messages. The page sets its own CSP.
+  The terminal view (NOT-024). NovaPad serves this page over novapad-plugin:// in a sandboxed
+  sidebar iframe with no window.api and no Node. Its only link to the plugin is the MessagePort it
+  receives in a `novapad:connect` window message. vendor/ holds xterm's UMD build, copied there by
+  scripts/stage-pwsh-terminal.mjs. xterm adds <style> elements at runtime, hence 'unsafe-inline'
+  for styles only.
 -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'"
     />
     <title>PowerShell</title>
+    <link rel="stylesheet" href="vendor/xterm.css" />
+    <link rel="stylesheet" href="terminal.css" />
   </head>
   <body>
+    <div class="bar">
+      <button type="button" id="close-session" title="End the PowerShell session">End session</button>
+    </div>
     <div id="terminal"></div>
+    <script src="vendor/xterm.js"></script>
+    <script src="terminalView.js"></script>
+    <script src="main.js"></script>
   </body>
 </html>
