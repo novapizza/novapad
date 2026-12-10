@@ -1,0 +1,7 @@
+{
+  "name": "pwsh-terminal",
+  "version": "0.1.0",
+  "description": "Interactive PowerShell 7 (pwsh) terminal in NovaPad's side panel.",
+  "author": "NovaPad",
+  "license": "MIT"
+}

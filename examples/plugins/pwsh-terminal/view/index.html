@@ -1,0 +1,20 @@
+<!doctype html>
+<!--
+  Place for the terminal view (NOT-024). NovaPad serves this page over novapad-plugin:// in a
+  sandboxed sidebar iframe with no window.api and no Node. Its only link to the plugin is the
+  MessagePort it receives in a `novapad:connect` window message; it also receives
+  `novapad:theme` messages. The page sets its own CSP.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'"
+    />
+    <title>PowerShell</title>
+  </head>
+  <body>
+    <div id="terminal"></div>
+  </body>
+</html>
