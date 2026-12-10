@@ -131,6 +131,17 @@ describe('createTerminalSession', () => {
     expect(session.getState().status).toBe('error')
   })
 
+  it('shows a start call that throws in the panel', async () => {
+    const { api } = fakeApi()
+    api.start.mockRejectedValueOnce(new Error("No handler registered for 'terminal:start'"))
+    const v = fakeView()
+    const session = createTerminalSession(api, () => null)
+    session.attach(v.view)
+    await flush()
+    expect(v.written()).toContain("No handler registered for 'terminal:start'")
+    expect(session.getState().status).toBe('error')
+  })
+
   it('shows an error event of its session in the panel', async () => {
     const backend = fakeApi()
     const v = fakeView()
