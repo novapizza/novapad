@@ -252,13 +252,7 @@ export class PluginLoader {
     if (!info) throw new Error(`Plugin "${pluginName}" not found`)
     if (!info.enabled) return info
 
-    // Call deactivate if available
-    const mod = this.pluginModules.get(pluginName)
-    if (mod && typeof mod.deactivate === 'function') {
-      try { mod.deactivate() } catch (err) {
-        console.warn(`[PluginLoader] deactivate() failed for ${pluginName}:`, err)
-      }
-    }
+    this.deactivateModule(pluginName)
 
     // Clear require cache so a future enable gets fresh code
     try { delete require.cache[require.resolve(info.entryPath)] } catch { /* ignore */ }
@@ -401,7 +395,10 @@ export class PluginLoader {
   // ── Existing bulk methods ──
 
   reloadAll(): PluginInfo[] {
-    for (const name of this.plugins.keys()) this.releasePluginUi(name)
+    for (const [name, info] of this.plugins) {
+      if (info.enabled) this.deactivateModule(name)
+      this.releasePluginUi(name)
+    }
     this.plugins.clear()
     this.pluginModules.clear()
     this.pluginSettingsSchemas.clear()
@@ -422,6 +419,16 @@ export class PluginLoader {
     const info = this.plugins.get(pluginName)
     if (!info?.enabled || !this.views.hasViews(pluginName)) return null
     return info.dirPath
+  }
+
+  /** Call the plugin's deactivate() if it has one, so it can dispose its session. */
+  private deactivateModule(pluginName: string): void {
+    const mod = this.pluginModules.get(pluginName)
+    if (mod && typeof mod.deactivate === 'function') {
+      try { mod.deactivate() } catch (err) {
+        console.warn(`[PluginLoader] deactivate() failed for ${pluginName}:`, err)
+      }
+    }
   }
 
   /** Drop the plugin's sidebar views (closing their ports) and its folder listeners. */
