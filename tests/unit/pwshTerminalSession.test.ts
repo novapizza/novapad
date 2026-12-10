@@ -309,6 +309,17 @@ describe('pwsh-terminal session: exit and stop', () => {
     expect(port.sent.length).toBe(sentBefore)
   })
 
+  it('closes its view ports on dispose and starts no pwsh afterwards', () => {
+    const { session, port, startShell } = setup()
+
+    session.dispose()
+    port.send({ type: 'start', cols: 80, rows: 24 })
+    port.send({ type: 'restart' })
+
+    expect(port.close).toHaveBeenCalledTimes(1)
+    expect(startShell).not.toHaveBeenCalled()
+  })
+
   it('disposes without error when no shell was started', () => {
     const { session } = setup()
 
