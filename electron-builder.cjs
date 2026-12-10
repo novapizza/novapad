@@ -21,12 +21,16 @@ const allAzureVarsSet = [
   AZURE_PUBLISHER_NAME,
 ].every(Boolean)
 
-// magika/@tensorflow are excluded from the bundle so no included package needs
-// a native rebuild. npmRebuild:false skips @electron/rebuild entirely, avoiding
-// the VS Build Tools requirement on Windows.
-const noRebuild = {
+// node-pty (the terminal's PTY backend, main process) is a native module, so
+// npmRebuild runs @electron/rebuild to build it against Electron's headers for
+// each target platform/arch. @electron/rebuild compiles every installed native
+// prod dep, so magika's unused optional @tensorflow/tfjs-node is kept out of the
+// install via package.json `pnpm.ignoredOptionalDependencies` (pnpm ignores the
+// .npmrc `omit=optional`). nodeGypRebuild stays off: the app itself has no
+// binding.gyp.
+const nativeRebuild = {
   nodeGypRebuild: false,
-  npmRebuild: false,
+  npmRebuild: true,
 }
 
 // Build publish targets only when env vars are present — avoids URL parse errors
@@ -47,7 +51,7 @@ if (GH_TOKEN) {
 
 const config = {
   ...base,
-  ...noRebuild,
+  ...nativeRebuild,
   ...(publish.length ? { publish } : {}),
 }
 
