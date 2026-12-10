@@ -289,6 +289,9 @@ export class PluginLoader {
       fs.mkdirSync(this.pluginsDir, { recursive: true })
     }
 
+    // Stop a running copy first: deactivate it, drop its views and clear its require cache
+    if (this.plugins.get(pluginName)?.enabled) this.disablePlugin(pluginName)
+
     // Copy plugin folder
     fs.cpSync(sourcePath, targetPath, { recursive: true })
 
