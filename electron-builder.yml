@@ -48,10 +48,18 @@ files:
   - "!**/node_modules/tailwindcss-animate/**"
   - "!**/node_modules/zustand/**"
   - "!**/node_modules/papaparse/**"
+  - "!**/node_modules/@xterm/**"
   # NOTE: do NOT exclude js-yaml — electron-updater uses it to parse the
   # release manifest. core-js similarly may be a polyfill peer for main deps;
   # tiny enough that keeping them is safer than risking another runtime
   # require failure.
+
+# node-pty is a native module loaded by the main process. Its .node binaries,
+# and the helpers it spawns (spawn-helper on macOS, conpty.dll / OpenConsole.exe /
+# winpty-agent.exe on Windows), cannot be loaded or executed from inside app.asar,
+# so the whole package goes to app.asar.unpacked on every platform.
+asarUnpack:
+  - "**/node_modules/node-pty/**"
 
 # Custom URL scheme for deeplinks (novapad://open?url=…). electron-builder
 # writes CFBundleURLTypes on macOS and the protocol registry keys in the NSIS
