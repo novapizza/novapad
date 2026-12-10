@@ -8,30 +8,25 @@ const { createSession } = require('./session')
 const TERMINAL_VIEW = { id: 'terminal', title: 'PowerShell', entry: 'view/index.html' }
 const MENU_LABEL = 'PowerShell Terminal'
 
-function createPlugin(deps) {
-  let view = null
-  let session = null
+let view = null
+let session = null
 
-  return {
-    activate(api) {
-      const newSession = deps.createSession()
-      const newView = api.ui.registerSidebarView({
-        ...TERMINAL_VIEW,
-        onConnect: (port) => newSession.attach(port)
-      })
-      api.ui.addMenuItem({ label: MENU_LABEL, callback: () => newView.reveal() })
-      session = newSession
-      view = newView
-    },
-    deactivate() {
-      if (view) view.dispose()
-      if (session) session.dispose()
-      view = null
-      session = null
-    }
-  }
+function activate(api) {
+  const newSession = createSession()
+  const newView = api.ui.registerSidebarView({
+    ...TERMINAL_VIEW,
+    onConnect: (port) => newSession.attach(port)
+  })
+  api.ui.addMenuItem({ label: MENU_LABEL, callback: () => newView.reveal() })
+  session = newSession
+  view = newView
 }
 
-const { activate, deactivate } = createPlugin({ createSession })
+function deactivate() {
+  if (view) view.dispose()
+  if (session) session.dispose()
+  view = null
+  session = null
+}
 
-module.exports = { activate, deactivate, createPlugin }
+module.exports = { activate, deactivate }
