@@ -1,0 +1,78 @@
+name: pwsh-terminal plugin
+
+# Builds the self-contained pwsh-terminal plugin zip (examples/plugins/pwsh-terminal).
+# node-pty ships prebuilt binaries for Windows and macOS but none for Linux, so the Linux
+# pty.node is built here from the same node-pty version the plugin pins, then
+# scripts/stage-pwsh-terminal.mjs assembles the plugin folder and it is zipped on Linux so
+# macOS's spawn-helper keeps its execute bit. The macOS binaries are not signed or notarized.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'examples/plugins/pwsh-terminal/**'
+      - 'scripts/stage-pwsh-terminal.mjs'
+      - '.github/workflows/pwsh-terminal-plugin.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-pty:
+    name: Build node-pty for linux-x64
+    # The runner's glibc sets the oldest Linux the binary loads on: Ubuntu 22.04 has glibc 2.35.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # node-pty has no linux-x64 prebuild, so its install script falls back to node-gyp.
+      # It is a Node-API addon, so a Node build loads in Electron without a rebuild.
+      - name: Build pty.node
+        run: |
+          version=$(node -p "require('./examples/plugins/pwsh-terminal/package.json').dependencies['node-pty']")
+          mkdir -p "$RUNNER_TEMP/build" linux-out
+          cd "$RUNNER_TEMP/build"
+          npm init -y
+          npm install "node-pty@$version" --foreground-scripts
+          cp node_modules/node-pty/build/Release/pty.node "$GITHUB_WORKSPACE/linux-out/"
+
+      - name: Show the glibc floor
+        run: objdump -T linux-out/pty.node | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-pty-linux-x64
+          path: linux-out/pty.node
+          if-no-files-found: error
+
+  package:
+    name: Stage and zip the plugin
+    needs: linux-pty
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: node-pty-linux-x64
+          path: linux-out
+
+      - name: Stage the plugin folder
+        run: node scripts/stage-pwsh-terminal.mjs --out stage --linux-pty linux-out/pty.node
+
+      - name: Zip
+        run: cd stage && zip -r -y ../pwsh-terminal.zip pwsh-terminal
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pwsh-terminal-plugin
+          path: pwsh-terminal.zip
+          if-no-files-found: error
