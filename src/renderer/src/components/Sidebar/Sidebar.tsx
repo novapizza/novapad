@@ -5,6 +5,7 @@ import { FileBrowserPanel } from '../FileBrowser/FileBrowserPanel'
 import { FunctionListPanel } from '../FunctionList/FunctionListPanel'
 import { DocumentMapPanel } from '../DocumentMap/DocumentMapPanel'
 import { NotesPanel } from '../Notes/NotesPanel'
+import { TerminalPanel } from '../Terminal/TerminalPanel'
 
 // Must match UIState['sidebarPanel'] in store/uiStore.ts.
 // 'search' and 'plugins' are reachable from SideNav but those handlers open
@@ -15,7 +16,7 @@ import { NotesPanel } from '../Notes/NotesPanel'
 // Notes is NOT one of these. It is a second, independently-toggled view stacked
 // below whichever panel is active (see uiStore.showNotes), so opening Notes
 // doesn't take the File browser away.
-type SidebarPanelId = 'files' | 'search' | 'plugins' | 'functions' | 'docmap'
+type SidebarPanelId = 'files' | 'search' | 'plugins' | 'functions' | 'docmap' | 'terminal'
 
 /**
  * The sidebar (design/STYLEGUIDE.md › Sidebar; copies NovaGitX's side panels
@@ -34,6 +35,7 @@ export function Sidebar() {
     plugins:   <FileBrowserPanel onClose={closeSidebar} />,
     functions: <FunctionListPanel onClose={closeSidebar} />,
     docmap:    <DocumentMapPanel onClose={closeSidebar} />,
+    terminal:  <TerminalPanel onClose={closeSidebar} />,
   }
 
   const primaryView = <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{panels[sidebarPanel]}</div>

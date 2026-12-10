@@ -35,7 +35,7 @@ interface SessionVirtualTab {
 /** Must stay in sync with UIState['sidebarPanel'] in store/uiStore.ts. When these
  *  drifted, 'functions' and 'docmap' silently failed to restore — the validator
  *  below rejected them and the value fell back to 'files'. */
-type SidebarPanel = 'files' | 'search' | 'plugins' | 'functions' | 'docmap'
+type SidebarPanel = 'files' | 'search' | 'plugins' | 'functions' | 'docmap' | 'terminal'
 
 interface Session {
   version: number
@@ -58,7 +58,7 @@ interface Session {
 }
 
 const KNOWN_SIDEBAR_PANELS: ReadonlySet<SidebarPanel> =
-  new Set(['files', 'search', 'plugins', 'functions', 'docmap'])
+  new Set(['files', 'search', 'plugins', 'functions', 'docmap', 'terminal'])
 
 const KNOWN_VIRTUAL_KINDS: ReadonlySet<SessionVirtualKind> = new Set(['settings', 'shortcuts', 'whatsNew', 'pluginManager', 'pluginDetail'])
 

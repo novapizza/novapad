@@ -11,6 +11,16 @@ const applyZoom = (l: number): number => {
   return clamped
 }
 
+/** Subscribe to one terminal event channel; returns its unsubscribe, as `api.on` does. */
+const onTerminalEvent = (
+  channel: 'terminal:data' | 'terminal:exit' | 'terminal:error',
+  cb: (payload: unknown) => void
+): (() => void) => {
+  const listener = (_event: Electron.IpcRendererEvent, payload: unknown) => cb(payload)
+  ipcRenderer.on(channel, listener)
+  return () => ipcRenderer.removeListener(channel, listener)
+}
+
 // Expose safe IPC API to renderer via window.api
 const api = {
   // Platform info
@@ -161,6 +171,19 @@ const api = {
     cancel: (requestId: string) => ipcRenderer.invoke('ai:cancel', requestId)
   },
 
+  // Terminal side panel (NOT-009 contract). Main picks the shell and its
+  // arguments and owns the session; the renderer sends only the folder, the
+  // size, keystrokes and the session id it was given.
+  terminal: {
+    start: (req: { cwd: string | null; cols: number; rows: number }) => ipcRenderer.invoke('terminal:start', req),
+    input: (msg: { sessionId: string; data: string }): void => ipcRenderer.send('terminal:input', msg),
+    resize: (msg: { sessionId: string; cols: number; rows: number }): void => ipcRenderer.send('terminal:resize', msg),
+    dispose: (msg: { sessionId: string }): Promise<void> => ipcRenderer.invoke('terminal:dispose', msg),
+    onData: (cb: (p: unknown) => void) => onTerminalEvent('terminal:data', cb),
+    onExit: (cb: (p: unknown) => void) => onTerminalEvent('terminal:exit', cb),
+    onError: (cb: (p: unknown) => void) => onTerminalEvent('terminal:error', cb)
+  },
+
   // App-level metadata
   app: {
     /** Reliable app version from app.getVersion() (preferred over the legacy appVersion constant). */
@@ -213,6 +236,7 @@ const api = {
       'menu:tools-open', 'menu:tools-hash',
       'menu:ai-assistant',
       'ai:stream-chunk', 'ai:stream-done', 'ai:stream-error',
+      'terminal:data', 'terminal:exit', 'terminal:error',
       'editor:command', 'editor:set-option', 'editor:set-language',
       'editor:set-encoding', 'editor:set-eol', 'editor:set-eol-marker',
       'ui:toggle-toolbar', 'ui:toggle-statusbar', 'ui:toggle-sidebar',
@@ -249,6 +273,7 @@ const api = {
       'menu:tools-open', 'menu:tools-hash',
       'menu:ai-assistant',
       'ai:stream-chunk', 'ai:stream-done', 'ai:stream-error',
+      'terminal:data', 'terminal:exit', 'terminal:error',
       'editor:command', 'editor:set-option', 'editor:set-language',
       'editor:set-encoding', 'editor:set-eol', 'editor:set-eol-marker',
       'ui:toggle-toolbar', 'ui:toggle-statusbar', 'ui:toggle-sidebar',

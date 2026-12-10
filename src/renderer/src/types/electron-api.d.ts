@@ -165,6 +165,9 @@ interface ElectronAPI {
     cancel: (requestId: string) => Promise<{ error: string | null }>
   }
 
+  /** Terminal side panel (NOT-009 contract); shape in utils/terminalSession.ts. */
+  terminal: import('../utils/terminalSession').TerminalApi
+
   app: {
     getVersion: () => Promise<string>
   }

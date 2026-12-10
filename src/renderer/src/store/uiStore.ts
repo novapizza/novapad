@@ -53,7 +53,7 @@ interface UIState {
    *  SidebarPanel in main/sessions/SessionManager.ts.
    *  Notes is deliberately NOT a member: it stacks below the active panel as its
    *  own view (VS Code's Explorer/Outline layout) rather than replacing it. */
-  sidebarPanel: 'files' | 'search' | 'plugins' | 'functions' | 'docmap'
+  sidebarPanel: 'files' | 'search' | 'plugins' | 'functions' | 'docmap' | 'terminal'
   /** Whether the Notes view is expanded at the bottom of the sidebar. Independent
    *  of sidebarPanel, so opening Notes never closes the File Explorer. */
   showNotes: boolean

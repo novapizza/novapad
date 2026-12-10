@@ -56,7 +56,7 @@ export interface SessionData {
   sidebarVisible?: boolean
   /** Must match UIState['sidebarPanel'] in store/uiStore.ts and SidebarPanel in
    *  main/sessions/SessionManager.ts — main only ever sends values from that set. */
-  sidebarPanel?: 'files' | 'search' | 'plugins' | 'functions' | 'docmap'
+  sidebarPanel?: 'files' | 'search' | 'plugins' | 'functions' | 'docmap' | 'terminal'
   /** Whether the stacked Notes view was expanded at save time. */
   notesVisible?: boolean
   expandedFolders?: string[]

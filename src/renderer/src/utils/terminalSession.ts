@@ -66,6 +66,8 @@ export function createTerminalSession(api: TerminalApi, getCwd: () => string | n
   let scrollback = ''
   let view: TerminalView | null = null
   let unsubscribeView: (() => void)[] = []
+  /** Bumped by close(), so a start still in flight knows its session was closed. */
+  let generation = 0
 
   const show = (data: string): void => {
     scrollback = (scrollback + data).slice(-SCROLLBACK_MAX_CHARS)
@@ -90,7 +92,21 @@ export function createTerminalSession(api: TerminalApi, getCwd: () => string | n
 
   const start = async (size: TerminalSize): Promise<void> => {
     state.status = 'starting'
-    const reply = await api.start({ cwd: getCwd(), cols: size.cols, rows: size.rows })
+    const startedIn = generation
+    let reply: TerminalStartReply
+    try {
+      reply = await api.start({ cwd: getCwd(), cols: size.cols, rows: size.rows })
+    } catch (err) {
+      if (startedIn !== generation) return
+      // The invoke itself failed (no handler in main, IPC error): not a contract reply,
+      // so it is reported as a failed spawn with the IPC's own message.
+      return fail({ code: 'SPAWN_FAILED', message: err instanceof Error ? err.message : String(err) })
+    }
+    if (startedIn !== generation) {
+      // Closed while starting: end the shell that came up too late instead of orphaning it.
+      if (reply.ok) await api.dispose({ sessionId: reply.sessionId })
+      return
+    }
     if (!reply.ok) return fail(reply.error)
     state.status = 'running'
     state.sessionId = reply.sessionId
@@ -120,6 +136,7 @@ export function createTerminalSession(api: TerminalApi, getCwd: () => string | n
       view = null
     },
     async close() {
+      generation++
       const sessionId = state.sessionId
       Object.assign(state, { status: 'idle', sessionId: null, exitCode: null, error: null })
       scrollback = ''

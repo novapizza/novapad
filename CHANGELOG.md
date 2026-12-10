@@ -10,6 +10,10 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 
 ## [Unreleased]
 
+### Added
+- **Terminal side panel.** The Terminal toolbar button opens PowerShell 7 in the sidebar, in the
+  File browser's folder. Hiding the panel keeps the shell running; Kill ends it.
+
 ## [1.7.0]
 
 ### Added
