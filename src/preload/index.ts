@@ -79,7 +79,12 @@ const api = {
     install: () => ipcRenderer.invoke('plugin:install'),
     uninstall: (name: string) => ipcRenderer.invoke('plugin:uninstall', name),
     settingsSchemas: () => ipcRenderer.invoke('plugin:settings-schemas'),
-    reload: () => ipcRenderer.invoke('plugin:reload')
+    reload: () => ipcRenderer.invoke('plugin:reload'),
+    /** Plugin sidebar views: [{ pluginName, viewId, title, url }]. */
+    views: () => ipcRenderer.invoke('plugin:views'),
+    /** Ask main for a view channel; the port arrives as a 'novapad:view-port' window message. */
+    connectView: (pluginName: string, viewId: string) =>
+      ipcRenderer.invoke('plugin:view-connect', { pluginName, viewId })
   },
 
   // Search operations
@@ -222,7 +227,7 @@ const api = {
       'session:restore', 'app:before-close',
       'plugin:add-menu-item', 'plugin:insert-text', 'plugin:state-changed',
       'plugin:editor-get-text', 'plugin:editor-get-selection', 'plugin:editor-get-path',
-      'plugin:open-csv-viewer',
+      'plugin:open-csv-viewer', 'plugin:views-changed', 'plugin:reveal-view',
       'file:externally-changed', 'file:externally-deleted',
       'search:chunk', 'search:progress', 'search:done',
       'largejson:progress', 'largejson:chunk',
@@ -258,7 +263,7 @@ const api = {
       'session:restore', 'app:before-close',
       'plugin:add-menu-item', 'plugin:insert-text', 'plugin:state-changed',
       'plugin:editor-get-text', 'plugin:editor-get-selection', 'plugin:editor-get-path',
-      'plugin:open-csv-viewer',
+      'plugin:open-csv-viewer', 'plugin:views-changed', 'plugin:reveal-view',
       'file:externally-changed', 'file:externally-deleted',
       'search:chunk', 'search:progress', 'search:done',
       'largejson:progress', 'largejson:chunk',
@@ -286,7 +291,8 @@ const api = {
       'session:save',
       'ui:state-changed',
       'window:minimize',
-      'window:toggle-maximize'
+      'window:toggle-maximize',
+      'workspace:folder-changed'
     ]
     if (allowedChannels.includes(channel)) {
       ipcRenderer.send(channel, ...args)
@@ -295,5 +301,17 @@ const api = {
 }
 
 contextBridge.exposeInMainWorld('api', api)
+
+// A plugin view's MessagePort cannot cross contextBridge, so it goes to the
+// page as a window message (Electron's pattern for ports under context
+// isolation). PluginViewHost trusts it only with event.source === window and
+// hands the port on into the view's iframe. (The preload's tsconfig has no DOM
+// lib; the global object here is the page's window.)
+const pageWindow = globalThis as unknown as {
+  postMessage(message: unknown, targetOrigin: string, transfer: Electron.IpcRendererEvent['ports']): void
+}
+ipcRenderer.on('plugin:view-port', (event, info: { pluginName: string; viewId: string }) => {
+  pageWindow.postMessage({ type: 'novapad:view-port', pluginName: info.pluginName, viewId: info.viewId }, '*', event.ports)
+})
 
 export type ElectronAPI = typeof api

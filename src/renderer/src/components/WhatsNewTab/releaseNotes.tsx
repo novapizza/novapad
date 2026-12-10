@@ -95,6 +95,17 @@ export const RELEASE_NOTES: ReleaseNote[] = [
             there; on a copy that can&apos;t update itself, it tells you why.
           </>
         )
+      },
+      {
+        title: 'Plugins can add a side panel',
+        body: (
+          <>
+            A plugin can now show its own view in the sidebar with{' '}
+            <span className="font-mono">api.ui.registerSidebarView</span>, in a sandboxed frame
+            that talks only to that plugin, and can follow the file browser&apos;s folder with{' '}
+            <span className="font-mono">api.workspace.getFolder</span>.
+          </>
+        )
       }
     ]
   },
