@@ -7,9 +7,13 @@ import * as path from 'path'
  * shows the view's HTML (served over `novapad-plugin://`) in a sandboxed
  * iframe in the sidebar, and every mount of that iframe gets a fresh
  * MessageChannel: port1 goes to the plugin's `onConnect`, port2 to the iframe.
- * When the iframe goes away (panel switch, sidebar closed) port1 emits
- * 'close'; that does not end the plugin's session. Disabling the plugin calls
- * its `deactivate()` and removes its views here.
+ * When the iframe goes away (panel switch, sidebar closed, or the panel
+ * header's close button, which only hides the sidebar like every other panel)
+ * port1 emits 'close'; that does not end the plugin's session. Per NOT-020's
+ * contract (user decision on NOT-027) a session ends only on an explicit close
+ * the view sends over its own port (e.g. `{type:'kill'}`) or on the plugin's
+ * `deactivate()`; the app adds no separate close hook. Disabling the plugin
+ * calls its `deactivate()` and removes its views here.
  *
  * Electron-free: the channel factory and the renderer notifications are
  * injected so this runs under vitest.

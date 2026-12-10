@@ -41,7 +41,10 @@ export function Sidebar() {
   }
 
   // A plugin view panel (plugin:<name>/<viewId>); keyed so switching between
-  // two plugin views mounts a fresh iframe.
+  // two plugin views mounts a fresh iframe. Its header close button hides the
+  // sidebar like every other panel; it does not end the plugin's session,
+  // which ends only on the view's own port message or on deactivate()
+  // (NOT-020's contract, kept by user decision on NOT-027).
   const pluginView = isPluginPanel(sidebarPanel) ? findPluginView(sidebarPanel, pluginViews) : undefined
   const content = isPluginPanel(sidebarPanel)
     ? pluginView && <PluginViewHost key={sidebarPanel} view={pluginView} onClose={closeSidebar} />
