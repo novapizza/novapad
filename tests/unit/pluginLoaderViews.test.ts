@@ -142,6 +142,16 @@ describe('PluginLoader sidebar views', () => {
     expect(loader.views.list()).toHaveLength(1)
   })
 
+  it('reloadAll deactivates each running plugin so it can dispose its session', () => {
+    writePlugin('pwsh-terminal', VIEW)
+    writePlugin('broken', `throw new Error('boom')`)
+    loader.loadAll(win as never)
+
+    loader.reloadAll()
+
+    expect((globalThis as Record<string, unknown>).__deactivated).toBe(1)
+  })
+
   it('removes the views of a plugin whose activate() throws after registering', () => {
     writePlugin('broken', `${VIEW}; throw new Error('boom')`)
     loader.loadAll(win as never)
