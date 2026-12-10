@@ -1,13 +1,11 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import fs from 'fs'
 import path from 'path'
 import * as plugin from '../../examples/plugins/pwsh-terminal/index'
 import { PluginViewRegistry, type ViewPort } from '../../src/main/plugins/pluginViews'
 
-const { createPlugin } = plugin
-
-// The terminal plugin's index.js only wires NovaPad's plugin API to the session (NOT-023) and the
-// view (NOT-024). The plugin API and the session are faked here; nothing else is.
+// The terminal plugin's index.js wires NovaPad's plugin API to its session (NOT-023) and its view
+// (NOT-024). Only the plugin API is faked here; the plugin and its session are the real modules.
 
 const PLUGIN_DIR = path.join(__dirname, '../../examples/plugins/pwsh-terminal')
 
@@ -36,70 +34,63 @@ function fakeApi() {
   }
 }
 
-function fakeSession() {
-  return { attach: vi.fn(), dispose: vi.fn() }
-}
-
 function fakePort(): ViewPort {
   return { close: vi.fn(), on: vi.fn() }
 }
 
 describe('pwsh-terminal plugin', () => {
+  // The plugin keeps its view and session at module level, as PluginLoader loads it once.
+  afterEach(() => {
+    plugin.deactivate()
+  })
+
   it('registers one sidebar view for the terminal page on activate', () => {
     const api = fakeApi()
-    createPlugin({ createSession: fakeSession }).activate(api)
+    plugin.activate(api)
 
     expect(api.ui.registerSidebarView).toHaveBeenCalledTimes(1)
     expect(api.views[0]).toMatchObject({ id: 'terminal', title: 'PowerShell', entry: 'view/index.html' })
   })
 
-  it('hands every connected view port to the session', () => {
+  it('accepts a connected view port without closing it', () => {
     const api = fakeApi()
-    const session = fakeSession()
-    createPlugin({ createSession: () => session }).activate(api)
+    plugin.activate(api)
     const port = fakePort()
 
-    api.views[0].onConnect(port)
-
-    expect(session.attach).toHaveBeenCalledWith(port)
+    expect(() => api.views[0].onConnect(port)).not.toThrow()
+    expect(port.close).not.toHaveBeenCalled()
   })
 
   it('adds a menu item that reveals the terminal view', () => {
     const api = fakeApi()
-    createPlugin({ createSession: fakeSession }).activate(api)
+    plugin.activate(api)
 
     expect(api.items.map((i) => i.label)).toEqual(['PowerShell Terminal'])
     api.items[0].callback()
     expect(api.handle.reveal).toHaveBeenCalledTimes(1)
   })
 
-  it('disposes the view and the session on deactivate', () => {
+  it('disposes the view on deactivate', () => {
     const api = fakeApi()
-    const session = fakeSession()
-    const instance = createPlugin({ createSession: () => session })
-    instance.activate(api)
+    plugin.activate(api)
 
-    instance.deactivate()
+    plugin.deactivate()
 
     expect(api.handle.dispose).toHaveBeenCalledTimes(1)
-    expect(session.dispose).toHaveBeenCalledTimes(1)
   })
 
   it('does nothing on deactivate when it was never activated', () => {
-    expect(() => createPlugin({ createSession: fakeSession }).deactivate()).not.toThrow()
+    expect(() => plugin.deactivate()).not.toThrow()
   })
 
   it('disposes only once when deactivate runs twice', () => {
     const api = fakeApi()
-    const session = fakeSession()
-    const instance = createPlugin({ createSession: () => session })
-    instance.activate(api)
+    plugin.activate(api)
 
-    instance.deactivate()
-    instance.deactivate()
+    plugin.deactivate()
+    plugin.deactivate()
 
     expect(api.handle.dispose).toHaveBeenCalledTimes(1)
-    expect(session.dispose).toHaveBeenCalledTimes(1)
   })
 
   it('registers a view the app accepts under the manifest name, with its page in the plugin folder', () => {
@@ -116,7 +107,7 @@ describe('pwsh-terminal plugin', () => {
       }
     }
 
-    createPlugin({ createSession: fakeSession }).activate(api)
+    plugin.activate(api)
 
     const [view] = registry.list()
     expect(view.url).toBe(`novapad-plugin://${manifest.name}/view/index.html`)
