@@ -12,7 +12,7 @@ let view = null
 let session = null
 
 function activate(api) {
-  const newSession = createSession()
+  const newSession = createSession({ getFolder: () => api.workspace.getFolder() })
   const newView = api.ui.registerSidebarView({
     ...TERMINAL_VIEW,
     onConnect: (port) => newSession.attach(port)
