@@ -10,6 +10,12 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 
 ## [Unreleased]
 
+### Added
+- **Plugin side panels.** A plugin can show its own view in the sidebar
+  (`api.ui.registerSidebarView`), served from its folder over `novapad-plugin://` in a sandboxed
+  frame linked to the plugin by a MessagePort, and can follow the file browser's folder
+  (`api.workspace.getFolder` / `onDidChangeFolder`).
+
 ## [1.7.0]
 
 ### Added

@@ -54,6 +54,7 @@ import { dismissToast } from './lib/toast'
 import { useEditorStore } from './store/editorStore'
 import { useUIStore } from './store/uiStore'
 import { usePluginStore } from './store/pluginStore'
+import { panelAfterViewsChange, pluginPanelId, startFolderPush } from './utils/pluginViews'
 import { useConfigStore } from './store/configStore'
 import { useNotesStore } from './store/notesStore'
 import { useAiStore } from './store/aiStore'
@@ -755,6 +756,32 @@ export default function App() {
   useEffect(() => {
     usePluginStore.getState().fetchPlugins()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Plugin sidebar views: keep the list current, leave a view whose plugin
+  // went away, open a view when its plugin calls reveal(). Main also learns
+  // the file browser's folder from here (api.workspace for plugins).
+  useEffect(() => {
+    const refreshViews = async (): Promise<void> => {
+      const views = await usePluginStore.getState().fetchViews()
+      const ui = useUIStore.getState()
+      const panel = panelAfterViewsChange(ui.sidebarPanel, views)
+      if (panel !== ui.sidebarPanel) ui.setSidebarPanel(panel)
+    }
+    void refreshViews()
+    const offViewsChanged = window.api.on('plugin:views-changed', () => void refreshViews())
+    const offRevealView = window.api.on('plugin:reveal-view', (...args) => {
+      const { pluginName, viewId } = args[0] as { pluginName: string; viewId: string }
+      const ui = useUIStore.getState()
+      ui.setSidebarPanel(pluginPanelId(pluginName, viewId))
+      ui.setShowSidebar(true)
+    })
+    const stopFolderPush = startFolderPush(useUIStore, (channel, folder) => window.api.send(channel, folder))
+    return () => {
+      offViewsChanged()
+      offRevealView()
+      stopFolderPush()
+    }
+  }, [])
 
   // AutoSave: save dirty buffers on interval when enabled
   const { autoSaveEnabled, autoSaveIntervalMs } = useConfigStore()

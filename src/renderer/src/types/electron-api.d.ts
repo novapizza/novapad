@@ -86,6 +86,8 @@ interface ElectronAPI {
     uninstall: (name: string) => Promise<unknown>
     settingsSchemas: () => Promise<unknown>
     reload: () => Promise<unknown>
+    views: () => Promise<Array<{ pluginName: string; viewId: string; title: string; url: string }>>
+    connectView: (pluginName: string, viewId: string) => Promise<void>
   }
 
   search: {

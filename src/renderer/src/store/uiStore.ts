@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { SchemaModel } from '../utils/schemaParse/types'
 import type { ReactNode } from 'react'
 import { toast } from '../lib/toast'
+import type { PluginPanelId } from '../utils/pluginViews'
 
 export type ToastLevel = 'success' | 'info' | 'warn' | 'error' | 'progress'
 
@@ -52,8 +53,10 @@ interface UIState {
   /** Keep in sync with the local unions in SideNav.tsx / Sidebar.tsx and with
    *  SidebarPanel in main/sessions/SessionManager.ts.
    *  Notes is deliberately NOT a member: it stacks below the active panel as its
-   *  own view (VS Code's Explorer/Outline layout) rather than replacing it. */
-  sidebarPanel: 'files' | 'search' | 'plugins' | 'functions' | 'docmap'
+   *  own view (VS Code's Explorer/Outline layout) rather than replacing it.
+   *  A PluginPanelId shows a plugin's sidebar view; SessionManager does not
+   *  restore one (it falls back to 'files'). */
+  sidebarPanel: 'files' | 'search' | 'plugins' | 'functions' | 'docmap' | PluginPanelId
   /** Whether the Notes view is expanded at the bottom of the sidebar. Independent
    *  of sidebarPanel, so opening Notes never closes the File Explorer. */
   showNotes: boolean
