@@ -161,6 +161,16 @@ describe('createTerminalSession', () => {
     expect(session.getState().status).toBe('idle')
   })
 
+  it('disposes a session that finishes starting after the panel was closed', async () => {
+    const { api } = fakeApi()
+    const session = createTerminalSession(api, () => null)
+    session.attach(fakeView().view)
+    await session.close()
+    await flush()
+    expect(api.dispose).toHaveBeenCalledWith({ sessionId: 's1' })
+    expect(session.getState()).toMatchObject({ status: 'idle', sessionId: null })
+  })
+
   it('keeps the session when the view detaches and replays its output on re-attach', async () => {
     const backend = fakeApi()
     const session = createTerminalSession(backend.api, () => null)
