@@ -152,6 +152,19 @@ describe('PluginLoader sidebar views', () => {
     expect((globalThis as Record<string, unknown>).__deactivated).toBe(1)
   })
 
+  it('reinstalling an enabled plugin deactivates the old copy and registers its view again', () => {
+    const installed = writePlugin('pwsh-terminal', VIEW)
+    loader.loadAll(win as never)
+    const source = path.join(electron.userData, 'download', 'pwsh-terminal')
+    fs.cpSync(installed, source, { recursive: true })
+
+    loader.installPlugin(source)
+
+    expect((globalThis as Record<string, unknown>).__deactivated).toBe(1)
+    expect(loader.getPluginList()[0].error).toBeUndefined()
+    expect(loader.views.list()).toHaveLength(1)
+  })
+
   it('removes the views of a plugin whose activate() throws after registering', () => {
     writePlugin('broken', `${VIEW}; throw new Error('boom')`)
     loader.loadAll(win as never)
