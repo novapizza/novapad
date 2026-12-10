@@ -59,6 +59,7 @@ function createSession(overrides) {
   let size = null
   let scrollback = ''
   let state = { status: 'idle', exitCode: null, error: null }
+  let disposed = false
 
   function broadcast(msg) {
     for (const port of ports) port.postMessage(msg)
@@ -121,7 +122,7 @@ function createSession(overrides) {
   }
 
   function handleMessage(msg) {
-    if (!msg || typeof msg !== 'object') return
+    if (disposed || !msg || typeof msg !== 'object') return
     switch (msg.type) {
       case 'start': {
         const requested = readSize(msg)
@@ -162,7 +163,10 @@ function createSession(overrides) {
       port.postMessage({ type: 'replay', data: scrollback })
     },
     // Called on deactivate: kills the shell and drops the attached ports.
+    // After it, messages from any port still open are ignored, so no new pwsh can start.
     dispose() {
+      disposed = true
+      for (const port of ports) port.close()
       ports.clear()
       stopSilently()
     }
