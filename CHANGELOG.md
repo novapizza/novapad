@@ -10,6 +10,10 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 
 ## [Unreleased]
 
+### Fixed
+- **Ctrl/Cmd + scroll zooms the editor text again.** `Ctrl/Cmd+0` resets it together with the
+  window zoom.
+
 ## [1.7.0]
 
 ### Added

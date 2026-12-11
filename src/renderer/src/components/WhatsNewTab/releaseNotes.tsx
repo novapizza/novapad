@@ -95,6 +95,16 @@ export const RELEASE_NOTES: ReleaseNote[] = [
             there; on a copy that can&apos;t update itself, it tells you why.
           </>
         )
+      },
+      {
+        title: 'Zoom the text with Ctrl + scroll',
+        body: (
+          <>
+            Hold <span className="font-mono">Ctrl</span> (<span className="font-mono">Cmd</span> on
+            macOS) and scroll in the editor to make the text bigger or smaller.{' '}
+            <span className="font-mono">Ctrl+0</span> sets it back to normal.
+          </>
+        )
       }
     ]
   },
