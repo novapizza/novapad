@@ -1,4 +1,6 @@
 import { Menu, MenuItem, BrowserWindow, app, dialog } from 'electron'
+import { getInterfaceSize } from './interfaceSize'
+import { ZOOM_MENU_IDS, zoomItemsEnabled } from '../shared/interfaceSize'
 
 interface PluginMenuEntry {
   pluginName: string
@@ -444,17 +446,23 @@ export function buildMenu(win: BrowserWindow, recentFiles: string[] = []): void 
         },
         { type: 'separator' },
         {
+          id: ZOOM_MENU_IDS.zoomIn,
           label: 'Zoom In',
+          enabled: zoomItemsEnabled(getInterfaceSize()).zoomIn,
           ...displayKey('CmdOrCtrl+='),
           click: () => win.webContents.send('editor:command', 'zoomIn')
         },
         {
+          id: ZOOM_MENU_IDS.zoomOut,
           label: 'Zoom Out',
+          enabled: zoomItemsEnabled(getInterfaceSize()).zoomOut,
           ...displayKey('CmdOrCtrl+-'),
           click: () => win.webContents.send('editor:command', 'zoomOut')
         },
         {
+          id: ZOOM_MENU_IDS.zoomReset,
           label: 'Reset Zoom',
+          enabled: zoomItemsEnabled(getInterfaceSize()).zoomReset,
           ...displayKey('CmdOrCtrl+0'),
           click: () => win.webContents.send('editor:command', 'zoomReset')
         },

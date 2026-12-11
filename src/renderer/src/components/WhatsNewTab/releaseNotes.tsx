@@ -76,6 +76,17 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         )
       },
       {
+        title: 'Make everything larger',
+        body: (
+          <>
+            <strong>Settings › Appearance › Choose interface size</strong> makes text, icons and
+            controls larger: 100%, 110%, 125% or 150%. <strong>View › Zoom In</strong>,{' '}
+            <strong>Zoom Out</strong> and <strong>Reset Zoom</strong> move one size at a time. A
+            zoom level you set before carries over to the nearest size.
+          </>
+        )
+      },
+      {
         title: 'Install updates when you choose',
         body: (
           <>
