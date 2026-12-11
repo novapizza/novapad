@@ -54,6 +54,7 @@ import { dismissToast } from './lib/toast'
 import { useEditorStore } from './store/editorStore'
 import { useUIStore } from './store/uiStore'
 import { usePluginStore } from './store/pluginStore'
+import { followInterfaceSize } from './store/interfaceSizeStore'
 import { useConfigStore } from './store/configStore'
 import { useNotesStore } from './store/notesStore'
 import { useAiStore } from './store/aiStore'
@@ -291,26 +292,17 @@ export default function App() {
     })()
   }, [configLoaded, readyForAutoOpen])
 
-  // Apply the persisted whole-window zoom once config has loaded.
-  const zoomAppliedRef = useRef(false)
+  // Zoom in / out / reset step the interface size (main owns and applies it),
+  // handled here so they work regardless of the active tab, including the
+  // Welcome screen and virtual tabs where no Monaco editor is mounted. Fires
+  // for both native-menu IPC and custom MenuBar/Toolbar CustomEvents on the
+  // shared 'editor:command' channel.
   useEffect(() => {
-    if (!configLoaded || zoomAppliedRef.current) return
-    zoomAppliedRef.current = true
-    window.api.zoom.set(useConfigStore.getState().windowZoomLevel ?? 0)
-  }, [configLoaded])
-
-  // Whole-window zoom (UI + editor) handled here so it works regardless of the
-  // active tab — including the Welcome screen and virtual tabs where no Monaco
-  // editor is mounted. Fires for both native-menu IPC and custom MenuBar/Toolbar
-  // CustomEvents on the shared 'editor:command' channel.
-  useEffect(() => {
+    followInterfaceSize()
     const applyZoom = (cmd: string): void => {
-      let level: number
-      if (cmd === 'zoomIn') level = window.api.zoom.in()
-      else if (cmd === 'zoomOut') level = window.api.zoom.out()
-      else if (cmd === 'zoomReset') level = window.api.zoom.reset()
-      else return
-      useConfigStore.getState().setProp('windowZoomLevel', level)
+      if (cmd === 'zoomIn') void window.api.interfaceSize.step('in')
+      else if (cmd === 'zoomOut') void window.api.interfaceSize.step('out')
+      else if (cmd === 'zoomReset') void window.api.interfaceSize.step('reset')
     }
     const ipcHandler = (...args: unknown[]) => applyZoom(args[0] as string)
     const customHandler = (e: Event) => applyZoom((e as CustomEvent<string>).detail)

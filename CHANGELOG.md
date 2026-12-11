@@ -10,6 +10,11 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 
 ## [Unreleased]
 
+### Changed
+- **Choose interface size** in Settings › Appearance replaces Zoom window: 100%, 110%, 125% or
+  150% for text, icons and controls. View › Zoom In, Zoom Out and Reset Zoom move one size at a
+  time and stop at the ends. An earlier zoom level carries over to the nearest size.
+
 ## [1.7.0]
 
 ### Added
