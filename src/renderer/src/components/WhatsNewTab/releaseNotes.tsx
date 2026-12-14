@@ -97,12 +97,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         )
       },
       {
-        title: 'Run PowerShell in the side panel',
+        title: 'Zoom the text with Ctrl + scroll',
         body: (
           <>
-            The <strong>Terminal</strong> button in the toolbar opens PowerShell 7 in the sidebar,
-            starting in the File browser&apos;s folder. Hiding the panel keeps the shell running and
-            its output in place; <strong>Kill</strong> ends it.
+            Hold <span className="font-mono">Ctrl</span> (<span className="font-mono">Cmd</span> on
+            macOS) and scroll in the editor to make the text bigger or smaller.{' '}
+            <span className="font-mono">Ctrl+0</span> sets it back to normal.
           </>
         )
       }

@@ -53,7 +53,7 @@ export const SplitEditorPane: React.FC<SplitEditorPaneProps> = ({ onClose, onNew
       tabSize: cfg.tabSize,
       insertSpaces: cfg.insertSpaces,
       contextmenu: false,
-      mouseWheelZoom: false,
+      mouseWheelZoom: true,
       padding: { top: 4 }
     })
     editorRef.current = editor
