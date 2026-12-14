@@ -1,5 +1,7 @@
 // Stages the self-contained pwsh-terminal plugin folder, ready to zip:
 //   node scripts/stage-pwsh-terminal.mjs --out <dir> --linux-pty <pty.node>
+// or, to install on this Windows or macOS machine (no Linux binary in the result):
+//   node scripts/stage-pwsh-terminal.mjs --out <dir> --local
 // It fetches the node-pty and @xterm/xterm versions pinned in the plugin's package.json with
 // `npm pack`, and copies upstream's Windows and macOS prebuilds plus a Linux pty.node built in CI
 // (.github/workflows/pwsh-terminal-plugin.yml) into the plugin's own node_modules. Zip the result
@@ -21,7 +23,9 @@ export const NATIVE_PLATFORMS = ['win32-x64', 'darwin-x64', 'darwin-arm64', 'lin
 const NODE_PTY_ROOT_FILES = ['package.json', 'LICENSE']
 const NODE_PTY_RUNTIME_DIRS = ['lib/', 'typings/']
 const NOT_SHIPPED = /\.(map|pdb)$|\.test\.js$/
-const USAGE = 'Usage: node scripts/stage-pwsh-terminal.mjs --out <dir> --linux-pty <pty.node>'
+const USAGE =
+  'Usage: node scripts/stage-pwsh-terminal.mjs --out <dir> --linux-pty <pty.node> ' +
+  '(or --out <dir> --local, to install on this Windows or macOS machine)'
 const SPAWN_HELPER = 'spawn-helper'
 const EXECUTABLE_MODE = 0o755
 
@@ -52,16 +56,24 @@ export function packSpecs(manifest) {
   })
 }
 
-/** `--out <dir> --linux-pty <file>`, resolved against the current folder. */
+/**
+ * `--out <dir> --linux-pty <file>`, resolved against the current folder. `--local` instead of
+ * `--linux-pty` stages a copy to install on this Windows or macOS machine: linuxPty is null.
+ */
 export function parseCliArgs(args) {
   const { values } = parseArgs({
     args,
-    options: { out: { type: 'string' }, 'linux-pty': { type: 'string' } }
+    options: { out: { type: 'string' }, 'linux-pty': { type: 'string' }, local: { type: 'boolean' } }
   })
-  for (const name of ['out', 'linux-pty']) {
+  if (values.local && values['linux-pty']) {
+    throw new Error(`--local stages without the Linux binary: drop --linux-pty. ${USAGE}`)
+  }
+  const required = values.local ? ['out'] : ['out', 'linux-pty']
+  for (const name of required) {
     if (!values[name]) throw new Error(`Missing --${name}. ${USAGE}`)
   }
-  return { outDir: path.resolve(values.out), linuxPty: path.resolve(values['linux-pty']) }
+  const linuxPty = values.local ? null : path.resolve(values['linux-pty'])
+  return { outDir: path.resolve(values.out), linuxPty }
 }
 
 function readManifest(pluginDir) {
@@ -70,18 +82,18 @@ function readManifest(pluginDir) {
 
 /**
  * Builds `<outDir>/<plugin name>/` from the plugin source and the unpacked npm packages.
- * Returns the staged folder.
+ * linuxPty null (a `--local` stage) leaves the Linux binary out. Returns the staged folder.
  */
 export function stagePlugin({ pluginDir, nodePtyDir, xtermDir, linuxPty, outDir }) {
   // Upstream ships no Linux prebuild; CI builds it from the same node-pty version.
-  if (!fs.existsSync(linuxPty)) throw new Error(`Linux node-pty binary not found: ${linuxPty}`)
+  if (linuxPty !== null && !fs.existsSync(linuxPty)) throw new Error(`Linux node-pty binary not found: ${linuxPty}`)
   const staged = path.join(outDir, readManifest(pluginDir).name)
   // Leftovers would ship too, and a node-pty build/ folder would win over prebuilds/.
   if (fs.existsSync(staged)) throw new Error(`Staged plugin folder already exists: ${staged}`)
   fs.cpSync(pluginDir, staged, { recursive: true })
   const nodePty = path.join(staged, 'node_modules', 'node-pty')
   copyNodePty(nodePtyDir, nodePty)
-  copyFile(linuxPty, path.join(nodePty, 'prebuilds', 'linux-x64', 'pty.node'))
+  if (linuxPty !== null) copyFile(linuxPty, path.join(nodePty, 'prebuilds', 'linux-x64', 'pty.node'))
   // The view runs in a sandboxed iframe with no bundler: it loads xterm's UMD build by <script>.
   const vendor = path.join(staged, 'view', 'vendor')
   copyFile(path.join(xtermDir, 'lib', 'xterm.js'), path.join(vendor, 'xterm.js'))

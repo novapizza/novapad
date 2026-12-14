@@ -49,12 +49,19 @@ export interface PluginDetail {
   iconDataUrl: string | null
 }
 
+/** A plugin's menu entry as the renderer's menu bar and command palette show it. */
+export interface PluginMenuItem {
+  pluginName: string
+  label: string
+}
+
 export class PluginLoader {
   private static instance: PluginLoader
   private plugins: Map<string, PluginInfo> = new Map()
   private pluginModules: Map<string, { activate?: Function; deactivate?: Function }> = new Map()
   private pluginSettingsSchemas: Map<string, PluginSettingsSchema> = new Map()
   private menuCallbacks: Map<string, () => void> = new Map()
+  private menuItems: Map<string, PluginMenuItem> = new Map()
   private win: BrowserWindow | null = null
 
   /** Sidebar views registered by plugins (api.ui.registerSidebarView). */
@@ -183,7 +190,9 @@ export class PluginLoader {
           if (win) addPluginMenuItem(win, pluginName, [item])
           win?.webContents.send('plugin:add-menu-item', pluginName, item.label, item.accelerator)
           // Register the callback in a lookup so the renderer-side custom menu can invoke it
-          this.menuCallbacks.set(`${pluginName}::${item.label}`, item.callback)
+          const key = `${pluginName}::${item.label}`
+          this.menuCallbacks.set(key, item.callback)
+          this.menuItems.set(key, { pluginName, label: item.label })
         },
         showMessage: (msg: string, level = 'info') => {
           win?.webContents.send('ui:show-toast', msg, level)
@@ -223,6 +232,14 @@ export class PluginLoader {
         }
       }
     }
+  }
+
+  /**
+   * `plugin:menu-items`: every item plugins added. Start-up loading runs before the renderer
+   * listens for 'plugin:add-menu-item', so the renderer fetches this list once it is ready.
+   */
+  getMenuItems(): PluginMenuItem[] {
+    return Array.from(this.menuItems.values(), (item) => ({ ...item }))
   }
 
   private sendToRenderer(channel: string): Promise<unknown> {

@@ -25,12 +25,27 @@ function spawnHelperPath(pluginDir, arch) {
   return path.join(pluginDir, 'node_modules', 'node-pty', 'prebuilds', `darwin-${arch}`, 'spawn-helper')
 }
 
+// The plugin's source folder has no node_modules (it is staged by the script), and a staged copy
+// may lack this platform's binary. The view shows this message, so it says what to do.
+function loadNodePty(deps) {
+  try {
+    return deps.loadNodePty()
+  } catch (err) {
+    const folder = path.join(deps.pluginDir, 'node_modules', 'node-pty')
+    throw new Error(
+      `The terminal's native module (node-pty) could not be loaded from ${folder} for ` +
+        `${deps.platform}-${deps.arch}: ${err.message}\n` +
+        'Install the plugin folder staged by scripts/stage-pwsh-terminal.mjs (see the README), not its source folder.'
+    )
+  }
+}
+
 function createPtyStarter(overrides) {
   const deps = { ...defaultDeps(), ...overrides }
   let helperReady = deps.platform !== 'darwin'
 
   return function startShell({ shellPath, args, cwd, cols, rows }) {
-    const nodePty = deps.loadNodePty()
+    const nodePty = loadNodePty(deps)
     if (!helperReady) {
       deps.chmod(spawnHelperPath(deps.pluginDir, deps.arch), EXECUTABLE_MODE)
       helperReady = true

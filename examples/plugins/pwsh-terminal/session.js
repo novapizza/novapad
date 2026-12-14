@@ -12,7 +12,7 @@
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const { resolvePwsh, pwshArgs } = require('./pwsh')
+const { resolvePwsh, pwshArgs, executableExists } = require('./pwsh')
 const { createPtyStarter } = require('./ptyShell')
 
 const MAX_SCROLLBACK_CHARS = 200000
@@ -34,7 +34,7 @@ function defaultDeps() {
     platform: process.platform,
     arch: process.arch,
     envPath: process.env.PATH,
-    existsSync: fs.existsSync,
+    existsSync: (candidate) => executableExists(candidate),
     isDirectory,
     homedir: os.homedir,
     getFolder: () => null
