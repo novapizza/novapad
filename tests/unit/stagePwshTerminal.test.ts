@@ -181,6 +181,42 @@ describe('stagePlugin', () => {
     expect(chmod).toHaveBeenCalledWith(helper, 0o755)
   })
 
+  // Every file node-pty 1.1.0's win32-x64 prebuild loads or spawns: pty.node/conpty.node/
+  // conpty_console_list.node are required by lib/, winpty-agent.exe and conpty/OpenConsole.exe are
+  // spawned, and the DLLs are found next to them. One missing file breaks the Windows terminal.
+  it('lays out every Windows x64 native file node-pty loads under prebuilds/win32-x64', () => {
+    const windowsNativeFiles = [
+      'pty.node',
+      'conpty.node',
+      'conpty_console_list.node',
+      'winpty.dll',
+      'winpty-agent.exe',
+      'conpty/conpty.dll',
+      'conpty/OpenConsole.exe'
+    ]
+    const options = fixtures()
+    for (const file of windowsNativeFiles) {
+      writeFile(path.join(options.nodePtyDir, 'prebuilds/win32-x64', file))
+    }
+
+    const prebuild = path.join(stagePlugin({ ...options, linuxPty: null }), 'node_modules/node-pty/prebuilds/win32-x64')
+
+    const missing = windowsNativeFiles.filter((file) => !fs.existsSync(path.join(prebuild, file)))
+    expect(missing).toEqual([])
+  })
+
+  // The view loads xterm by <script>/<link> from vendor/ (view/index.html); the staged folder
+  // must hold every file it names, or the panel stays blank.
+  it('stages every vendor file the terminal view loads', () => {
+    const html = fs.readFileSync(path.join(PLUGIN_DIR, 'view/index.html'), 'utf8')
+    const vendorRefs = [...html.matchAll(/(?:src|href)="(vendor\/[^"]+)"/g)].map((match) => match[1])
+
+    const view = path.join(stagePlugin(fixtures()), 'view')
+
+    expect(vendorRefs).toEqual(expect.arrayContaining(['vendor/xterm.js', 'vendor/xterm.css']))
+    expect(vendorRefs.filter((ref) => !fs.existsSync(path.join(view, ref)))).toEqual([])
+  })
+
   it('stages node-pty and xterm without a Linux binary for a local install', () => {
     const staged = stagePlugin({ ...fixtures(), linuxPty: null })
     const nodePty = path.join(staged, 'node_modules', 'node-pty')
