@@ -95,6 +95,16 @@ export const RELEASE_NOTES: ReleaseNote[] = [
             there; on a copy that can&apos;t update itself, it tells you why.
           </>
         )
+      },
+      {
+        title: 'Run PowerShell in the side panel',
+        body: (
+          <>
+            The <strong>Terminal</strong> button in the toolbar opens PowerShell 7 in the sidebar,
+            starting in the File browser&apos;s folder. Hiding the panel keeps the shell running and
+            its output in place; <strong>Kill</strong> ends it.
+          </>
+        )
       }
     ]
   },

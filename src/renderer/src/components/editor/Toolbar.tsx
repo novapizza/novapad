@@ -7,7 +7,7 @@ import {
   ZoomIn, ZoomOut, RotateCcw,
   IndentIncrease, IndentDecrease, MessageSquare,
   ArrowUpDown, Eraser,
-  Files, ListTree, Map as MapIcon, StickyNote, Sparkles, Ellipsis,
+  Files, ListTree, Map as MapIcon, StickyNote, Sparkles, Ellipsis, SquareTerminal,
 } from 'lucide-react'
 import { editorRegistry } from '../../utils/editorRegistry'
 import { useUIStore } from '../../store/uiStore'
@@ -45,7 +45,7 @@ interface ToolbarItem {
 }
 
 /** Open the sidebar to a specific panel, or close it if that panel is already showing. */
-function toggleSidebarPanel(panel: 'files' | 'functions' | 'docmap') {
+function toggleSidebarPanel(panel: 'files' | 'functions' | 'docmap' | 'terminal') {
   const ui = useUIStore.getState()
   if (ui.showSidebar && ui.sidebarPanel === panel) {
     ui.setShowSidebar(false)
@@ -137,6 +137,7 @@ export function Toolbar({ onNew, onOpen, onSave, onSaveAll, onFind, onReplace, o
     [
       { icon: ListTree, tip: 'Symbols', label: 'Function list', action: () => toggleSidebarPanel('functions'), on: panelOn('functions') },
       { icon: MapIcon, tip: 'Map', label: 'Document map', action: () => toggleSidebarPanel('docmap'), on: panelOn('docmap') },
+      { icon: SquareTerminal, tip: 'Terminal', label: 'Terminal', action: () => toggleSidebarPanel('terminal'), on: panelOn('terminal') },
       // Notes stacks below the active panel rather than replacing it.
       { icon: StickyNote, tip: 'Notes', label: 'Notes', command: 'view.notes', action: () => useUIStore.getState().toggleNotesPanel(), on: showNotes },
     ],
