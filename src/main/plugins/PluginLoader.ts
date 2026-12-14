@@ -451,10 +451,21 @@ export class PluginLoader {
     }
   }
 
-  /** Drop the plugin's sidebar views (closing their ports) and its folder listeners. */
+  /** Drop the plugin's sidebar views (closing their ports), folder listeners and menu items. */
   private releasePluginUi(pluginName: string): void {
     this.views.removePlugin(pluginName)
     this.workspace.removeOwner(pluginName)
+    this.removeMenuItems(pluginName)
+  }
+
+  private removeMenuItems(pluginName: string): void {
+    const prefix = `${pluginName}::`
+    for (const key of Array.from(this.menuItems.keys())) {
+      if (key.startsWith(prefix)) this.menuItems.delete(key)
+    }
+    for (const key of Array.from(this.menuCallbacks.keys())) {
+      if (key.startsWith(prefix)) this.menuCallbacks.delete(key)
+    }
   }
 
   private sendIfOpen(channel: string, ...args: unknown[]): void {
