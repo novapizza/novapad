@@ -4,11 +4,21 @@
 // panel's size, the close button and the host's window messages. The logic lives in
 // terminalView.js, which the unit tests cover.
 ;(function () {
-  const { TERMINAL_OPTIONS, createTerminalView, portFromConnectMessage, fitSize } = window.PwshTerminalView
+  const { openTerminal, createTerminalView, portFromConnectMessage, fitSize } = window.PwshTerminalView
 
   const container = document.getElementById('terminal')
-  const terminal = new window.Terminal(TERMINAL_OPTIONS)
-  terminal.open(container)
+  const closeButton = document.getElementById('close-session')
+
+  const showError = (message) => {
+    const text = document.createElement('p')
+    text.className = 'load-error'
+    text.textContent = message
+    container.replaceChildren(text)
+    closeButton.disabled = true
+  }
+
+  const terminal = openTerminal({ Terminal: window.Terminal, container, showError })
+  if (!terminal) return
   const view = createTerminalView({ terminal })
 
   // xterm sizes its screen to cols × rows whole cells, so one cell is the screen over the grid.
@@ -29,7 +39,7 @@
     if (port) view.connect(port)
   })
 
-  document.getElementById('close-session').addEventListener('click', () => {
+  closeButton.addEventListener('click', () => {
     view.closeSession()
     terminal.focus()
   })

@@ -162,6 +162,33 @@ describe('pwsh-terminal view', () => {
     expect(port.postMessage).not.toHaveBeenCalled()
   })
 
+  // A live change arrives twice: session.js sends the new state, then the event itself. The
+  // state alone is for a view that connects later; a connected view shows the event once.
+  const occurrences = (text: string, part: string) => text.split(part).length - 1
+
+  it('shows one notice when the running shell exits, from the exit event', () => {
+    const { terminal, port } = connectedView()
+    port.receive({ type: 'state', status: 'running', exitCode: null, error: null })
+
+    port.receive({ type: 'state', status: 'exited', exitCode: null, error: null })
+    port.receive({ type: 'exit', exitCode: null, signal: 'SIGKILL' })
+
+    const written = terminal.write.mock.calls.join('')
+    expect(occurrences(written, 'PowerShell was ended by SIGKILL.')).toBe(1)
+    expect(written).not.toContain('PowerShell exited with code')
+  })
+
+  it('shows a start error once, when it follows the start the view asked for', () => {
+    const { terminal, port } = connectedView()
+    const error = { code: 'PWSH_NOT_FOUND', message: 'PowerShell 7 (pwsh) not found.' }
+    port.receive({ type: 'state', status: 'idle', exitCode: null, error: null })
+
+    port.receive({ type: 'state', status: 'error', exitCode: null, error })
+    port.receive({ type: 'error', error })
+
+    expect(occurrences(terminal.write.mock.calls.join(''), 'PowerShell 7 (pwsh) not found.')).toBe(1)
+  })
+
   it("asks the session to end when the user closes the terminal from the view's own close button", () => {
     const { view, port } = connectedView()
 
@@ -223,6 +250,50 @@ describe('pwsh-terminal view', () => {
 
     it('has the close button that ends the session', () => {
       expect(html).toMatch(/<button[^>]*id="close-session"/)
+    })
+  })
+
+  // The page's xterm comes from vendor/xterm.js, which only a staged copy of the plugin has.
+  // Without it the page used to throw on `new window.Terminal` and leave a black, dead panel.
+  describe('openTerminal', () => {
+    it('opens xterm with the view options in the panel container', () => {
+      const container = {}
+      const terminal = { open: vi.fn() }
+      const Terminal = vi.fn(function () {
+        return terminal
+      })
+      const showError = vi.fn()
+
+      const opened = terminalView.openTerminal({ Terminal, container, showError })
+
+      expect(Terminal).toHaveBeenCalledWith(terminalView.TERMINAL_OPTIONS)
+      expect(terminal.open).toHaveBeenCalledWith(container)
+      expect(opened).toBe(terminal)
+      expect(showError).not.toHaveBeenCalled()
+    })
+
+    it('shows a readable message instead of a black panel when xterm did not load', () => {
+      const showError = vi.fn()
+
+      const opened = terminalView.openTerminal({ Terminal: undefined, container: {}, showError })
+
+      expect(opened).toBeNull()
+      expect(showError).toHaveBeenCalledWith(expect.stringContaining('view/vendor/xterm.js'))
+      expect(showError).toHaveBeenCalledWith(expect.stringContaining('scripts/stage-pwsh-terminal.mjs'))
+    })
+
+    it('shows the reason when xterm fails to open', () => {
+      const Terminal = vi.fn(function () {
+        return {
+          open: () => {
+            throw new Error('canvas unavailable')
+          }
+        }
+      })
+      const showError = vi.fn()
+
+      expect(terminalView.openTerminal({ Terminal, container: {}, showError })).toBeNull()
+      expect(showError).toHaveBeenCalledWith(expect.stringContaining('canvas unavailable'))
     })
   })
 

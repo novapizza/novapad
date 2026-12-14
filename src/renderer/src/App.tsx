@@ -757,9 +757,11 @@ export default function App() {
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // On startup: fetch plugin list (welcome screen shown when no buffers)
+  // On startup: fetch plugin list (welcome screen shown when no buffers) and the menu items
+  // plugins added while loading, which main sent before this window listened for them.
   useEffect(() => {
     usePluginStore.getState().fetchPlugins()
+    void usePluginStore.getState().fetchMenuItems()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Plugin sidebar views: keep the list current, leave a view whose plugin

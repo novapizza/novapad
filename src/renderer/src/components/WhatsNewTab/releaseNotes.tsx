@@ -105,6 +105,16 @@ export const RELEASE_NOTES: ReleaseNote[] = [
             <span className="font-mono">Ctrl+0</span> sets it back to normal.
           </>
         )
+      },
+      {
+        title: 'Plugin commands show up when NovaPad starts',
+        body: (
+          <>
+            The command palette, and the <strong>Plugins</strong> menu on Windows and Linux, now
+            list the commands of plugins that were already installed when NovaPad started. Before,
+            they appeared only after a plugin was installed or reloaded.
+          </>
+        )
       }
     ]
   },

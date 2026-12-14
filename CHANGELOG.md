@@ -21,6 +21,13 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 - **Ctrl/Cmd + scroll zooms the editor text again.** `Ctrl/Cmd+0` resets it together with the
   window zoom.
 
+### Fixed
+- **Ctrl/Cmd + scroll zooms the editor text again.** `Ctrl/Cmd+0` resets it together with the
+  window zoom.
+- **Plugin commands show up when NovaPad starts.** The command palette, and the in-window Plugins
+  menu on Windows and Linux, now list the commands of plugins loaded at start-up; before, they
+  appeared only after a plugin was installed or reloaded.
+
 ## [1.7.0]
 
 ### Added

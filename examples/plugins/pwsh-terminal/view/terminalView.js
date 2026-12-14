@@ -51,10 +51,18 @@
       if (typeof data === 'string') terminal.write(data)
     }
 
+    // The session sends a live exit or start error twice: the new state, then the event. Only the
+    // first state after connecting (a session that failed or exited before this view) shows a
+    // notice; later ones leave it to the event, which also names the signal.
+    let connectedState = false
+
     const handlers = {
       state(message) {
+        const reconnected = !connectedState
+        connectedState = true
         if (message.status === 'idle') send({ type: 'start', cols: terminal.cols, rows: terminal.rows })
         if (message.status === 'running') send({ type: 'resize', cols: terminal.cols, rows: terminal.rows })
+        if (!reconnected) return
         if (message.status === 'error') showError(message.error)
         if (message.status === 'exited') showNotice(exitNotice(message.exitCode, null), GREY)
       },
@@ -114,5 +122,29 @@
     return { cols: cellsIn(area.width, cell.width), rows: cellsIn(area.height, cell.height) }
   }
 
-  return { TERMINAL_OPTIONS, createTerminalView, portFromConnectMessage, fitSize }
+  const XTERM_MISSING =
+    'The terminal could not start: view/vendor/xterm.js did not load. ' +
+    'This copy of the plugin is its source folder. Install the folder staged by ' +
+    'scripts/stage-pwsh-terminal.mjs instead (see the plugin README).'
+
+  /**
+   * An xterm Terminal opened in the panel container, or null after telling the user why not
+   * (xterm missing or failing to open), so the panel never stays black without a word.
+   */
+  function openTerminal({ Terminal, container, showError }) {
+    if (typeof Terminal !== 'function') {
+      showError(XTERM_MISSING)
+      return null
+    }
+    try {
+      const terminal = new Terminal(TERMINAL_OPTIONS)
+      terminal.open(container)
+      return terminal
+    } catch (err) {
+      showError(`The terminal could not start: ${err && err.message ? err.message : err}`)
+      return null
+    }
+  }
+
+  return { TERMINAL_OPTIONS, createTerminalView, portFromConnectMessage, fitSize, openTerminal }
 })

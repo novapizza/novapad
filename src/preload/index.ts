@@ -94,7 +94,9 @@ const api = {
     views: () => ipcRenderer.invoke('plugin:views'),
     /** Ask main for a view channel; the port arrives as a 'novapad:view-port' window message. */
     connectView: (pluginName: string, viewId: string) =>
-      ipcRenderer.invoke('plugin:view-connect', { pluginName, viewId })
+      ipcRenderer.invoke('plugin:view-connect', { pluginName, viewId }),
+    /** Menu items plugins added, including those added during start-up loading: [{ pluginName, label }]. */
+    menuItems: () => ipcRenderer.invoke('plugin:menu-items')
   },
 
   // Search operations

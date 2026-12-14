@@ -5,7 +5,8 @@ import * as plugin from '../../examples/plugins/pwsh-terminal/index'
 import { PluginViewRegistry, type ViewPort } from '../../src/main/plugins/pluginViews'
 
 // The terminal plugin's index.js wires NovaPad's plugin API to its session (NOT-023) and its view
-// (NOT-024). Only the plugin API is faked here; the plugin and its session are the real modules.
+// (NOT-024). The plugin API is faked here, and so is the session where a test passes its own
+// through activate's options; the other tests use the real session module.
 
 const PLUGIN_DIR = path.join(__dirname, '../../examples/plugins/pwsh-terminal')
 
@@ -54,6 +55,26 @@ function fakePort() {
   }
 }
 
+// Stands in for session.js, which looks up pwsh and loads node-pty. Like the real session, it
+// reads the starting folder only once the view sends {type:'start'}.
+function fakeSessionFactory() {
+  const session = {
+    attach: vi.fn((port: ReturnType<typeof fakePort>) => {
+      port.on('message', (e: { data: unknown }) => {
+        if ((e.data as { type?: string }).type === 'start') options?.getFolder()
+      })
+      port.start()
+    }),
+    dispose: vi.fn()
+  }
+  let options: { getFolder: () => string | null } | undefined
+  const makeSession = vi.fn((opts: { getFolder: () => string | null }) => {
+    options = opts
+    return session
+  })
+  return { session, makeSession }
+}
+
 describe('pwsh-terminal plugin', () => {
   // The plugin keeps its view and session at module level, as PluginLoader loads it once.
   afterEach(() => {
@@ -79,13 +100,13 @@ describe('pwsh-terminal plugin', () => {
 
   it("starts the session from the file browser's folder read through api.workspace", () => {
     const api = fakeApi()
-    plugin.activate(api)
+    const { session, makeSession } = fakeSessionFactory()
+    plugin.activate(api, { makeSession })
     const port = fakePort()
     api.views[0].onConnect(port)
 
-    // The real session then looks up pwsh and loads node-pty; when either is missing on this
-    // machine it reports an error message to the port instead of throwing.
-    expect(() => port.send({ type: 'start', cols: 80, rows: 24 })).not.toThrow()
+    expect(session.attach).toHaveBeenCalledWith(port)
+    port.send({ type: 'start', cols: 80, rows: 24 })
 
     expect(api.workspace.getFolder).toHaveBeenCalledTimes(1)
   })
@@ -106,6 +127,15 @@ describe('pwsh-terminal plugin', () => {
     plugin.deactivate()
 
     expect(api.handle.dispose).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends the pwsh session on deactivate', () => {
+    const { session, makeSession } = fakeSessionFactory()
+    plugin.activate(fakeApi(), { makeSession })
+
+    plugin.deactivate()
+
+    expect(session.dispose).toHaveBeenCalledTimes(1)
   })
 
   it('does nothing on deactivate when it was never activated', () => {

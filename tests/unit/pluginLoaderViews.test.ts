@@ -88,6 +88,34 @@ describe('PluginLoader sidebar views', () => {
     expect(win.webContents.send).toHaveBeenCalledWith('plugin:views-changed')
   })
 
+  // The menu items arrive in the renderer as 'plugin:add-menu-item' pushes, but start-up loading
+  // runs before the renderer listens, so the renderer has to be able to ask for them.
+  it('lists the menu items plugins add while loading at start-up, for the renderer to fetch', () => {
+    writePlugin('pwsh-terminal', `api.ui.addMenuItem({ label: 'PowerShell Terminal', callback: () => {} })`)
+    writePlugin('plain', '')
+
+    loader.loadAll(win as never)
+
+    expect(loader.getMenuItems()).toEqual([{ pluginName: 'pwsh-terminal', label: 'PowerShell Terminal' }])
+  })
+
+  it('does not list the menu items of a plugin whose activate() throws after adding them', () => {
+    writePlugin('broken', `api.ui.addMenuItem({ label: 'Broken', callback: () => {} }); throw new Error('boom')`)
+
+    loader.loadAll(win as never)
+
+    expect(loader.getMenuItems()).toEqual([])
+  })
+
+  it('stops listing the menu items of a plugin once it is disabled', () => {
+    writePlugin('pwsh-terminal', `api.ui.addMenuItem({ label: 'PowerShell Terminal', callback: () => {} })`)
+    loader.loadAll(win as never)
+
+    loader.disablePlugin('pwsh-terminal')
+
+    expect(loader.getMenuItems()).toEqual([])
+  })
+
   it('does not serve a plugin that registered no view', () => {
     writePlugin('plain', '')
     loader.loadAll(win as never)

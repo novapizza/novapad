@@ -80,6 +80,18 @@ describe('parseCliArgs', () => {
   ])('names the missing argument in %j', (args, missing) => {
     expect(() => parseCliArgs(args)).toThrow(`Missing ${missing}`)
   })
+
+  // A developer on Windows or macOS has no Linux pty.node (only CI builds it), so --local stages
+  // a copy to install on this machine, with no Linux binary. CI keeps passing --linux-pty.
+  it('stages for this machine only with --local, without a Linux binary', () => {
+    expect(parseCliArgs(['--out', 'stage', '--local'])).toEqual({ outDir: path.resolve('stage'), linuxPty: null })
+  })
+
+  it('refuses --local together with --linux-pty', () => {
+    expect(() => parseCliArgs(['--out', 'stage', '--local', '--linux-pty', 'pty.node'])).toThrow(
+      '--local stages without the Linux binary: drop --linux-pty'
+    )
+  })
 })
 
 describe('stagePlugin', () => {
@@ -167,6 +179,15 @@ describe('stagePlugin', () => {
 
     const helper = path.join(staged, 'node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper')
     expect(chmod).toHaveBeenCalledWith(helper, 0o755)
+  })
+
+  it('stages node-pty and xterm without a Linux binary for a local install', () => {
+    const staged = stagePlugin({ ...fixtures(), linuxPty: null })
+    const nodePty = path.join(staged, 'node_modules', 'node-pty')
+
+    expect(fs.existsSync(path.join(nodePty, 'prebuilds/win32-x64/pty.node'))).toBe(true)
+    expect(fs.existsSync(path.join(nodePty, 'prebuilds/linux-x64'))).toBe(false)
+    expect(fs.readFileSync(path.join(staged, 'view/vendor/xterm.js'), 'utf8')).toBe('xterm bundle')
   })
 
   it('stops before staging anything when the Linux binary is missing', () => {
