@@ -102,21 +102,44 @@ function started(overrides: Record<string, unknown> = {}) {
 const ofType = (port: ReturnType<typeof fakePort>, type: string) => port.sent.filter((m) => m.type === type)
 
 describe('pwsh-terminal session: starting pwsh', () => {
-  it('spawns pwsh found on PATH with -NoProfile and the requested size', () => {
+  it('spawns pwsh found on PATH with -NoProfile, its start-up command and the requested size', () => {
     const { startShell } = started()
 
     expect(startShell).toHaveBeenCalledTimes(1)
-    expect(startShell).toHaveBeenCalledWith({ shellPath: PATH_PWSH, args: ['-NoProfile'], cwd: WORK, cols: 80, rows: 24 })
+    expect(startShell).toHaveBeenCalledWith({
+      shellPath: PATH_PWSH,
+      args: ['-NoProfile', '-NoExit', '-Command', expect.any(String)],
+      cwd: WORK,
+      cols: 80,
+      rows: 24
+    })
   })
 
-  it('adds -ExecutionPolicy Bypass on Windows only', () => {
+  it('adds -ExecutionPolicy Bypass on Windows only, before the start-up command', () => {
     const winBin = 'C:\\pwsh7'
     const winPwsh = path.join(winBin, 'pwsh.exe')
     const { startShell } = started({ platform: 'win32', envPath: winBin, existsSync: (p: string) => p === winPwsh })
 
     expect(startShell).toHaveBeenCalledWith(
-      expect.objectContaining({ shellPath: winPwsh, args: ['-NoProfile', '-ExecutionPolicy', 'Bypass'] })
+      expect.objectContaining({
+        shellPath: winPwsh,
+        args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-Command', expect.any(String)]
+      })
     )
+  })
+
+  // NOT-005 Q2 option A: UTF-8 without BOM both ways, set by the script itself. pwsh hides its
+  // banner when it runs a command, so the start-up command prints the same "PowerShell <version>".
+  it('sets UTF-8 for console input, output and pipes, and still shows the banner', () => {
+    const { startShell } = started()
+    const args = startShell.mock.calls[0][0].args as string[]
+    const command = args[args.length - 1]
+
+    expect(command).toContain('$utf8 = [System.Text.UTF8Encoding]::new($false)')
+    expect(command).toContain('[Console]::InputEncoding = $utf8')
+    expect(command).toContain('[Console]::OutputEncoding = $utf8')
+    expect(command).toContain('$OutputEncoding = $utf8')
+    expect(command).toContain('Write-Host "PowerShell $($PSVersionTable.PSVersion)"')
   })
 
   it('prefers the pwsh bundled in the plugin folder over PATH', () => {

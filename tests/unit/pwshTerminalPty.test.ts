@@ -121,4 +121,20 @@ describe('pwsh-terminal node-pty adapter', () => {
 
     expect(() => startShell(OPTS)).toThrow("Cannot find module 'node-pty'")
   })
+
+  // An unstaged copy of the plugin (its source folder) has no node_modules, and a staged one may
+  // lack the binary for this platform. The view shows this message, so it says what to do.
+  it('says which node-pty folder failed to load and how to get a working copy', () => {
+    const { startShell } = starter({
+      platform: 'win32',
+      loadNodePty: () => {
+        throw new Error("Cannot find module 'node-pty'")
+      }
+    })
+
+    expect(() => startShell(OPTS)).toThrow(
+      `The terminal's native module (node-pty) could not be loaded from ${path.join(PLUGIN_DIR, 'node_modules', 'node-pty')} for win32-x64`
+    )
+    expect(() => startShell(OPTS)).toThrow('scripts/stage-pwsh-terminal.mjs')
+  })
 })
