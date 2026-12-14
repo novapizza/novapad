@@ -11,8 +11,9 @@ const MENU_LABEL = 'PowerShell Terminal'
 let view = null
 let session = null
 
-function activate(api) {
-  const newSession = createSession({ getFolder: () => api.workspace.getFolder() })
+// PluginLoader calls activate(api) only; the options let tests pass in a fake session.
+function activate(api, { makeSession = createSession } = {}) {
+  const newSession = makeSession({ getFolder: () => api.workspace.getFolder() })
   const newView = api.ui.registerSidebarView({
     ...TERMINAL_VIEW,
     onConnect: (port) => newSession.attach(port)
