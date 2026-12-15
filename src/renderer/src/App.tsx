@@ -300,9 +300,17 @@ export default function App() {
   useEffect(() => {
     followInterfaceSize()
     const applyZoom = (cmd: string): void => {
-      if (cmd === 'zoomIn') void window.api.interfaceSize.step('in')
-      else if (cmd === 'zoomOut') void window.api.interfaceSize.step('out')
-      else if (cmd === 'zoomReset') void window.api.interfaceSize.step('reset')
+      let level: number
+      if (cmd === 'zoomIn') level = window.api.zoom.in()
+      else if (cmd === 'zoomOut') level = window.api.zoom.out()
+      else if (cmd === 'zoomReset') {
+        level = window.api.zoom.reset()
+        // Also undo Ctrl+wheel text zoom (Monaco's zoom is shared by all editors).
+        const editor = editorRegistry.getView('main') ?? editorRegistry.get()
+        editor?.trigger('zoomReset', 'editor.action.fontZoomReset', null)
+      }
+      else return
+      useConfigStore.getState().setProp('windowZoomLevel', level)
     }
     const ipcHandler = (...args: unknown[]) => applyZoom(args[0] as string)
     const customHandler = (e: Event) => applyZoom((e as CustomEvent<string>).detail)

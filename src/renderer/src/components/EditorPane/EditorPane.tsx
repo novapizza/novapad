@@ -523,9 +523,9 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
         verticalScrollbarSize: 10,
         horizontalScrollbarSize: 10
       },
-      // Match VS Code / Cursor defaults: Ctrl+wheel does NOT zoom the editor
-      // font. Whole-window zoom is via Cmd/Ctrl +/-/0 (handled in App.tsx).
-      mouseWheelZoom: false,
+      // Ctrl/Cmd+wheel zooms the editor text (shared by both views). Whole-window
+      // zoom stays on Cmd/Ctrl +/-; Cmd/Ctrl+0 resets both (App.tsx).
+      mouseWheelZoom: true,
       padding: { top: 4 }
     })
 
