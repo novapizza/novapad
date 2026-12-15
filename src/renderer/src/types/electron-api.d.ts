@@ -174,12 +174,10 @@ interface ElectronAPI {
     setOverlay: (colors: { color: string; symbolColor: string }) => void
   }
 
-  zoom: {
-    get: () => number
-    set: (level: number) => number
-    in: () => number
-    out: () => number
-    reset: () => number
+  interfaceSize: {
+    get: () => Promise<number>
+    set: (factor: number) => Promise<number>
+    step: (step: 'in' | 'out' | 'reset') => Promise<number>
   }
 
   update: {

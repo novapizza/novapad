@@ -151,8 +151,8 @@ export const EditorPane: React.FC<EditorPaneProps> = ({ activeId }) => {
         editor.focus()
         void editor.getAction('editor.action.gotoLine')?.run()
         break
-      // zoomIn/zoomOut/zoomReset are handled globally in App.tsx (whole-window
-      // zoom via webFrame) so they work even without an active editor.
+      // zoomIn/zoomOut/zoomReset are handled globally in App.tsx (they step
+      // the interface size) so they work even without an active editor.
       case 'sortLinesAsc':
         editor.getAction('editor.action.sortLinesAscending')?.run()
         break

@@ -65,9 +65,6 @@ export interface AppConfig {
    *  (Nova › Updates and release notes). Main reads it from config.json. */
   autoUpdate: boolean
 
-  /** Whole-window zoom level (Electron webFrame zoom level; 0 = 100%). Applied on launch. */
-  windowZoomLevel: number
-
   /** Keyboard-shortcut overrides keyed by command id (see shortcutCatalog).
    *  Absent entries fall back to the catalog default. */
   shortcuts: Record<string, string>
@@ -124,7 +121,6 @@ export const CONFIG_DEFAULTS: AppConfig = {
   snapshotIntervalMs: 7000,
   lastSeenVersion: null,
   autoUpdate: false,
-  windowZoomLevel: 0,
   shortcuts: {},
   aiEnabled: false,
   aiProvider: 'gemini',
@@ -158,8 +154,12 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         const migrated = migrateTheme(String(parsed.theme ?? ''))
         if (migrated) editorColours[migrated.mode] = { ...editorColours[migrated.mode], preset: migrated.preset }
         const theme = migrated ? migrated.mode : parsed.theme === 'light' ? 'light' : 'dark'
+        // windowZoomLevel (before 2026-12-11) is now main's interface size,
+        // migrated there before this window opened; saving drops the key.
+        const legacyZoom = 'windowZoomLevel' in parsed
+        delete (parsed as Record<string, unknown>).windowZoomLevel
         set({ ...CONFIG_DEFAULTS, ...parsed, theme, editorColours, loaded: true })
-        if (migrated) void get().save()
+        if (migrated || legacyZoom) void get().save()
       } else {
         set({ loaded: true })
       }

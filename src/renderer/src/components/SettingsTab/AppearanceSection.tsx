@@ -1,12 +1,11 @@
 import { useEffect, useRef } from 'react'
-import { ZoomIn, ZoomOut } from 'lucide-react'
 import { useUIStore } from '../../store/uiStore'
 import { useConfigStore, type AppConfig } from '../../store/configStore'
+import { INTERFACE_SIZES, isInterfaceSize } from '../../../../shared/interfaceSize'
+import { useInterfaceSizeStore } from '../../store/interfaceSizeStore'
 import { Group, Row, Toggle } from '../nova/SettingsRows'
 import { Segmented } from '../nova/Segmented'
 import { ColorSwatches } from '../nova/ColorSwatches'
-import { Icon } from '../nova/Icon'
-import { ICON_BUTTON } from '../nova/button-classes'
 import { ACCENT_PRESETS, DARK_BASE_PRESETS, DEFAULTS, LIGHT_BASE_PRESETS, clampAccent, clampBase, type ThemePicks } from '../../lib/theme-colors'
 import { previewPick, setPick, useThemePicks } from '../../lib/themePicks'
 import { modeOf, type ThemeMode } from '../../utils/themes'
@@ -25,8 +24,8 @@ const DARK_BASE_SWATCHES = named(DARK_BASE_PRESETS)
 const clampLight = (hex: string) => clampBase(hex, 'light')
 const clampDark = (hex: string) => clampBase(hex, 'dark')
 
-/** Electron's zoom level as a percentage (each level is 20%). */
-const zoomPercent = (level: number) => Math.round(Math.pow(1.2, level) * 100)
+/** Choose interface size: the factor as the option's key and label. */
+const SIZE_OPTIONS = INTERFACE_SIZES.map((z) => ({ key: String(z), label: `${Math.round(z * 100)}%` }))
 
 export function AppearanceSection() {
   const theme = useUIStore((s) => s.theme)
@@ -36,7 +35,7 @@ export function AppearanceSection() {
   const showToolbar = useUIStore((s) => s.showToolbar)
   const showStatusBar = useUIStore((s) => s.showStatusBar)
   const renderWhitespace = useConfigStore((s) => s.renderWhitespace)
-  const zoomLevel = useConfigStore((s) => s.windowZoomLevel)
+  const interfaceSize = useInterfaceSizeStore((s) => s.size)
   const setProp = useConfigStore((s) => s.setProp)
   const picks = useThemePicks()
 
@@ -148,18 +147,14 @@ export function AppearanceSection() {
         def
         onChange={(v) => useUIStore.getState().setShowStatusBar(v)}
       />
-      <Row label="Zoom window" description="Scales the whole window, editor included.">
+      <Row label="Choose interface size" description="Makes text, icons and controls larger.">
         <Controls>
-          {zoomLevel !== 0 && <ResetButton label="Zoom window" onClick={() => runCommand('view.zoomReset')} />}
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={() => runCommand('view.zoomOut')} className={ICON_BUTTON} data-tip="Zoom out" aria-label="Zoom out">
-              <Icon icon={ZoomOut} size={16} />
-            </button>
-            <span className="min-w-8 text-center text-[10px] font-medium text-fg-secondary tabular-nums">{zoomPercent(zoomLevel)}%</span>
-            <button type="button" onClick={() => runCommand('view.zoomIn')} className={ICON_BUTTON} data-tip="Zoom in" aria-label="Zoom in">
-              <Icon icon={ZoomIn} size={16} />
-            </button>
-          </div>
+          {interfaceSize !== 1 && <ResetButton label="Choose interface size" onClick={() => void window.api.interfaceSize.set(1)} />}
+          <Segmented<string>
+            value={String(interfaceSize)}
+            onChange={(k) => { const z = Number(k); if (isInterfaceSize(z)) void window.api.interfaceSize.set(z) }}
+            options={SIZE_OPTIONS}
+          />
         </Controls>
       </Row>
     </Group>

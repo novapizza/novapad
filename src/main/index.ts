@@ -29,6 +29,16 @@ import { SessionManager } from './sessions/SessionManager'
 import { installNavigationGuards } from './windows/navigationGuards'
 import { loadRecents } from './recentFiles'
 import { THEME_CHROME } from '../shared/themeChrome'
+import {
+  currentTitleBarOverlayHeight,
+  getInterfaceSize,
+  loadInterfaceSize,
+  registerInterfaceSizeHandlers,
+  registerScaledWindow,
+  scaledWebPreferences,
+  titleBarOverlayHeight,
+  trafficLightPosition
+} from './interfaceSize'
 
 // Mirror of the <meta> CSP in src/renderer/index.html, plus frame-ancestors
 // (which <meta> ignores). Keep the two in sync. style-src keeps 'unsafe-inline'
@@ -208,12 +218,17 @@ app.on('open-url', (event, url) => {
   handleDeeplinkUrl(url)
 })
 
+// The main window's minimum size at 100%; it grows with the interface size.
+const MIN_WIDTH = 600
+const MIN_HEIGHT = 400
+
 function createWindow(): void {
+  const z = getInterfaceSize()
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
-    minWidth: 600,
-    minHeight: 400,
+    minWidth: MIN_WIDTH,
+    minHeight: MIN_HEIGHT,
     show: false,
     // Windows/Linux: do NOT autohide — autoHideMenuBar:true causes Alt to toggle
     // the bar back into view, producing two menus stacked with the custom React
@@ -225,14 +240,15 @@ function createWindow(): void {
     // draw the window controls over the right end of the same top bar
     // (titleBarOverlay, 52px: the bar's content without its edge line). The
     // renderer recolours them with the theme (window:set-title-bar-overlay).
+    // Both follow the interface size (interfaceSize.ts).
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     ...(process.platform === 'darwin'
-      ? { trafficLightPosition: { x: 20, y: 19 } }
+      ? { trafficLightPosition: trafficLightPosition(z) }
       : {
           titleBarOverlay: {
             color: THEME_CHROME.dark.toolbar,
             symbolColor: THEME_CHROME.dark.fgSecondary,
-            height: 52
+            height: titleBarOverlayHeight(z)
           }
         }),
     // The app starts dark (Nova › Colour); no white flash before the first paint.
@@ -245,9 +261,12 @@ function createWindow(): void {
       // Electron defaults this to true, which loads a Hunspell dictionary
       // (~30-50 MB resident per BrowserWindow). We don't surface a spellcheck
       // UI anywhere, so opt out.
-      spellcheck: false
+      spellcheck: false,
+      // First paint already at the saved interface size.
+      ...scaledWebPreferences()
     }
   })
+  registerScaledWindow(mainWindow, MIN_WIDTH, MIN_HEIGHT)
 
   // Windows/Linux: also force the native menu bar fully hidden so Alt no
   // longer reveals it. The custom React <MenuBar> already covers every
@@ -330,7 +349,9 @@ app.whenReady().then(() => {
   registerToolsHandlers()
   registerPrintHandlers()
   registerAiHandlers()
+  registerInterfaceSizeHandlers()
 
+  loadInterfaceSize()
   createWindow()
 
   // Register handlers that need mainWindow reference
@@ -455,7 +476,7 @@ ipcMain.on('window:set-title-bar-overlay', (event, colors: unknown) => {
   const symbolColor = typeof c?.symbolColor === 'string' && HEX_COLOR.test(c.symbolColor) ? c.symbolColor : null
   if (!color || !symbolColor) return
   try {
-    win.setTitleBarOverlay({ color, symbolColor, height: 52 })
+    win.setTitleBarOverlay({ color, symbolColor, height: currentTitleBarOverlayHeight() })
   } catch {
     // Window managers without overlay support: nothing to recolour.
   }
