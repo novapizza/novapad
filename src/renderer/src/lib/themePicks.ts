@@ -54,14 +54,15 @@ function store(key: string, value: string) {
   try { localStorage.setItem(key, value) } catch { /* storage off: no pre-paint copy */ }
 }
 
-/** Monaco reads the roles at runtime, so it rebuilds after every change,
- *  at most once a frame. */
+/** Monaco and the terminal read the roles at runtime, so they rebuild after
+ *  every change, at most once a frame. */
 let frame: number | null = null
 function rolesChanged() {
   if (frame !== null) return
   frame = requestAnimationFrame(() => {
     frame = null
     refreshMonacoTheme()
+    window.dispatchEvent(new Event('theme:roles-changed'))
   })
 }
 

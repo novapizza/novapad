@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { TerminalRequest } from '../shared/terminal'
 
 // Expose safe IPC API to renderer via window.api
 const api = {
@@ -69,11 +70,6 @@ const api = {
     uninstall: (name: string) => ipcRenderer.invoke('plugin:uninstall', name),
     settingsSchemas: () => ipcRenderer.invoke('plugin:settings-schemas'),
     reload: () => ipcRenderer.invoke('plugin:reload'),
-    /** Plugin sidebar views: [{ pluginName, viewId, title, url }]. */
-    views: () => ipcRenderer.invoke('plugin:views'),
-    /** Ask main for a view channel; the port arrives as a 'novapad:view-port' window message. */
-    connectView: (pluginName: string, viewId: string) =>
-      ipcRenderer.invoke('plugin:view-connect', { pluginName, viewId }),
     /** Menu items plugins added, including those added during start-up loading: [{ pluginName, label }]. */
     menuItems: () => ipcRenderer.invoke('plugin:menu-items')
   },
@@ -157,6 +153,14 @@ const api = {
     cancel: (requestId: string) => ipcRenderer.invoke('ai:cancel', requestId)
   },
 
+  // Terminal panel. Main owns the shells and answers on 'terminal:event'; the
+  // messages are in src/shared/terminal.ts. The renderer can't choose what runs.
+  terminal: {
+    /** Announce every open session on 'terminal:event', opening the first if there is none. */
+    attach: () => ipcRenderer.send('terminal:attach'),
+    send: (message: TerminalRequest) => ipcRenderer.send('terminal:message', message)
+  },
+
   // App-level metadata
   app: {
     /** Reliable app version from app.getVersion() (preferred over the legacy appVersion constant). */
@@ -213,12 +217,12 @@ const api = {
       'editor:set-encoding', 'editor:set-eol', 'editor:set-eol-marker',
       'ui:toggle-toolbar', 'ui:toggle-statusbar', 'ui:toggle-sidebar',
       'ui:toggle-split-view', 'ui:toggle-theme', 'ui:show-toast',
-      'ui:toggle-notes',
+      'ui:toggle-notes', 'ui:toggle-terminal', 'terminal:event',
       'tab:next', 'tab:prev',
       'session:restore', 'app:before-close',
       'plugin:add-menu-item', 'plugin:insert-text', 'plugin:state-changed',
       'plugin:editor-get-text', 'plugin:editor-get-selection', 'plugin:editor-get-path',
-      'plugin:open-csv-viewer', 'plugin:views-changed', 'plugin:reveal-view', 'plugin:hide-view',
+      'plugin:open-csv-viewer',
       'file:externally-changed', 'file:externally-deleted',
       'search:chunk', 'search:progress', 'search:done',
       'largejson:progress', 'largejson:chunk',
@@ -250,12 +254,12 @@ const api = {
       'editor:set-encoding', 'editor:set-eol', 'editor:set-eol-marker',
       'ui:toggle-toolbar', 'ui:toggle-statusbar', 'ui:toggle-sidebar',
       'ui:toggle-split-view', 'ui:toggle-theme', 'ui:show-toast',
-      'ui:toggle-notes',
+      'ui:toggle-notes', 'ui:toggle-terminal', 'terminal:event',
       'tab:next', 'tab:prev',
       'session:restore', 'app:before-close',
       'plugin:add-menu-item', 'plugin:insert-text', 'plugin:state-changed',
       'plugin:editor-get-text', 'plugin:editor-get-selection', 'plugin:editor-get-path',
-      'plugin:open-csv-viewer', 'plugin:views-changed', 'plugin:reveal-view', 'plugin:hide-view',
+      'plugin:open-csv-viewer',
       'file:externally-changed', 'file:externally-deleted',
       'search:chunk', 'search:progress', 'search:done',
       'largejson:progress', 'largejson:chunk',
@@ -294,17 +298,5 @@ const api = {
 }
 
 contextBridge.exposeInMainWorld('api', api)
-
-// A plugin view's MessagePort cannot cross contextBridge, so it goes to the
-// page as a window message (Electron's pattern for ports under context
-// isolation). PluginViewHost trusts it only with event.source === window and
-// hands the port on into the view's iframe. (The preload's tsconfig has no DOM
-// lib; the global object here is the page's window.)
-const pageWindow = globalThis as unknown as {
-  postMessage(message: unknown, targetOrigin: string, transfer: Electron.IpcRendererEvent['ports']): void
-}
-ipcRenderer.on('plugin:view-port', (event, info: { pluginName: string; viewId: string }) => {
-  pageWindow.postMessage({ type: 'novapad:view-port', pluginName: info.pluginName, viewId: info.viewId }, '*', event.ports)
-})
 
 export type ElectronAPI = typeof api

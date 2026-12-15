@@ -4,7 +4,6 @@ import {
   BrowserWindow,
   ipcMain,
   Menu,
-  protocol,
   session,
   autoUpdater as nativeAutoUpdater
 } from 'electron'
@@ -24,11 +23,9 @@ import { registerBackupHandlers } from './ipc/backupHandlers'
 import { registerToolsHandlers } from './ipc/toolsHandlers'
 import { registerPrintHandlers } from './ipc/printHandlers'
 import { registerAiHandlers } from './ipc/aiHandlers'
+import { registerTerminalHandlers } from './ipc/terminalHandlers'
 import { UpdateManager } from './update/UpdateManager'
 import { PluginLoader } from './plugins/PluginLoader'
-import { PLUGIN_SCHEME } from './plugins/pluginViews'
-import { handlePluginRequest } from './plugins/pluginProtocol'
-import { registerPluginViewHandlers } from './ipc/pluginViewHandlers'
 import { SessionManager } from './sessions/SessionManager'
 import { installNavigationGuards } from './windows/navigationGuards'
 import { loadRecents } from './recentFiles'
@@ -48,7 +45,6 @@ import {
 // (which <meta> ignores). Keep the two in sync. style-src keeps 'unsafe-inline'
 // because Monaco/Radix inject inline styles; script-src needs neither
 // 'unsafe-inline' nor 'unsafe-eval' (verified: Monaco runs clean without them).
-// frame-src admits only plugin sidebar views (sandboxed iframes on novapad-plugin://).
 const CSP_POLICY = [
   "default-src 'self'",
   "script-src 'self'",
@@ -57,17 +53,10 @@ const CSP_POLICY = [
   "img-src 'self' data: blob:",
   "worker-src 'self' blob:",
   "connect-src 'self' https://google.github.io",
-  `frame-src ${PLUGIN_SCHEME}:`,
   "object-src 'none'",
   "base-uri 'self'",
   "frame-ancestors 'none'"
 ].join('; ')
-
-// Plugin sidebar views are served from novapad-plugin://<plugin>/<path>. A
-// scheme must be made privileged before 'ready'; its handler is set after.
-protocol.registerSchemesAsPrivileged([
-  { scheme: PLUGIN_SCHEME, privileges: { standard: true, secure: true } }
-])
 
 let mainWindow: BrowserWindow | null = null
 
@@ -345,12 +334,6 @@ app.whenReady().then(() => {
   // cannot. Note: webRequest may not fire for file:// in the packaged build, so the
   // <meta> tag remains the primary control there — this hardens dev + http subresources.
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    // A plugin view sets its own CSP, and frame-ancestors 'none' would stop
-    // the sidebar from framing it.
-    if (details.url.startsWith(`${PLUGIN_SCHEME}:`)) {
-      callback({})
-      return
-    }
     callback({
       responseHeaders: {
         ...details.responseHeaders,
@@ -369,22 +352,15 @@ app.whenReady().then(() => {
   registerAiHandlers()
   registerInterfaceSizeHandlers()
 
-  const pluginLoader = PluginLoader.getInstance()
-  protocol.handle(PLUGIN_SCHEME, (request) =>
-    handlePluginRequest(request, {
-      getViewRoot: (pluginName) => pluginLoader.getViewRoot(pluginName),
-      readFile: (filePath) => fs.promises.readFile(filePath)
-    })
-  )
+  registerTerminalHandlers({
+    ipc: ipcMain,
+    app,
+    getMainContents: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null),
+    fakeShell: process.env['E2E_TEST'] === '1'
+  })
 
   loadInterfaceSize()
   createWindow()
-
-  registerPluginViewHandlers(ipcMain, {
-    views: pluginLoader.views,
-    workspace: pluginLoader.workspace,
-    isMainWindow: (sender) => !!mainWindow && sender === mainWindow.webContents
-  })
 
   // Register handlers that need mainWindow reference
   registerSearchHandlers(mainWindow!)

@@ -1,6 +1,5 @@
 import { create } from 'zustand'
 import { useEditorStore } from './editorStore'
-import type { PluginViewInfo } from '../utils/pluginViews'
 import { mergeMenuItems, type PluginMenuItem } from '../utils/pluginMenuItems'
 
 export interface PluginInfo {
@@ -54,11 +53,8 @@ interface PluginState {
   pluginSettings: Record<string, PluginSettingsSchema>
   pluginConfigs: Record<string, Record<string, unknown>>
   dynamicMenuItems: PluginMenuItem[]
-  /** Sidebar views registered by plugins (main's `plugin:views`). */
-  views: PluginViewInfo[]
 
   fetchPlugins: () => Promise<void>
-  fetchViews: () => Promise<PluginViewInfo[]>
   fetchDetail: (pluginName: string) => Promise<PluginDetail | null>
   enablePlugin: (pluginName: string) => Promise<void>
   disablePlugin: (pluginName: string) => Promise<void>
@@ -78,17 +74,10 @@ export const usePluginStore = create<PluginState>((set, get) => ({
   pluginSettings: {},
   pluginConfigs: {},
   dynamicMenuItems: [],
-  views: [],
 
   fetchPlugins: async () => {
     const list = await window.api.plugin.list()
     set({ plugins: list as PluginInfo[] })
-  },
-
-  fetchViews: async () => {
-    const views = await window.api.plugin.views()
-    set({ views })
-    return views
   },
 
   fetchDetail: async (pluginName) => {

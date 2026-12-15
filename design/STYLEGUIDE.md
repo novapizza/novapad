@@ -14,11 +14,11 @@ One main window. With no tab open it shows **Welcome**. With a tab open:
 - **Toolbar** under it (hideable from View › Toggle Toolbar).
 - **Sidebar** at the left: File browser, Search, Function list, Document map, Plugins, with Notes stacked under the open panel.
 - **Main column:** the tab bar, then the editor (Monaco). Split view adds a second tab bar and editor at the right.
-- **Side panels** at the right, one at a time: Preview (Markdown, JSON, CSV, SQL plan) and AI assistant.
-- **Bottom panel** under the editor: Find results.
+- **Side panels** at the right, one at a time: Preview (Markdown, JSON, CSV, SQL plan) and AI assistant. The terminal can dock to the right of them.
+- **Bottom panel** under the editor: Find results and the terminal.
 - **Status bar**, then the **bottom bar** with the sign-off.
 
-Over these: Settings, the command palette (files, commands, go to line), the Find panel, the Tools dialog, the Compare and Transform pages, full-screen preview, the Large JSON viewer, context menus, toasts and tooltips.
+Over these: Settings, the command palette (files, commands, go to line), the Find panel, the floating terminal, the Tools dialog, the Compare and Transform pages, full-screen preview, the Large JSON viewer, context menus, toasts and tooltips.
 
 ### Levels
 
@@ -108,6 +108,17 @@ Preview (when docked) and AI assistant. As NovaGitX's: `bg-toolbar`, a `line` ed
 ### Bottom panel
 
 Find results. `bg-toolbar`, a 53px header with its `edge-b`: the results' name at the Section rank, a count at the Meta rank, then a bare close button. Rows per Nova › Dense lists: the file as a 28px group row at the Item rank, each match a 28px row in the editor font with the match marked in `find-match`. `hover-overlay` under the pointer, the selected match the selection ring.
+
+With the terminal docked here too, a segmented control in the header picks between them, and the close button closes the one in view.
+
+### Terminal
+
+Docked in the bottom panel, docked right of the editors, or floating over them; never in the sidebar, which stays with the file browser. The same parts everywhere:
+
+- **Header:** the 53px panel header, "Terminal" at the Section rank, then the placement as a segmented control of icons (Dock bottom, Dock right, Float) and the bare close button. Close hides the panel; its shells keep running.
+- **Session row** under it: one 28px tab per session (the current one `elevated` with a `line` edge), a bare + for a new session, and a bare trash at the right that ends the current one.
+- **Screen:** on the `editor` fill in the editor font at 13px. Text, cursor and selection follow `fg` and `editor-selection`; the shell's own ANSI colours are kept at 4.5:1. On Windows and Linux, Ctrl+C copies the selection if there is one, and otherwise goes to the shell.
+- **Floating:** `bg-toolbar`, a `line` edge, `rounded-lg`, no shadow. Dragged by its header, resized from its right and bottom edges, kept within the window. Layer `z-30`, under Compare, the Find panel and dialogs.
 
 ### Status bar and bottom bar
 
@@ -244,7 +255,7 @@ All written once in `tailwind.css` for both modes, read at runtime where code dr
 | The native menu bar keeps Title Case | Sentence case | macOS writes menu bar items in Title Case. |
 | Today's `{N}` app icon and top-bar logo stay (Jasper, 2026-12-05) | Each app's mark comes from the Nova icon kit | Jasper approved the existing `{N}`, not the kit's code-lines mark. |
 | The command palette's key caps are 20px tall (`h-5`) in its 28px rows | Key caps are 32px | A 32px cap doesn't fit a 28px menu row. |
-| The Find panel's option buttons and a few tools use two-word tooltips: "Match case", "Whole word", "Wrap around", "In selection", "Zoom in", "Copy patch" | Tooltips are one word | One word can't name these. |
+| The Find panel's option buttons and a few tools use two-word tooltips: "Match case", "Whole word", "Wrap around", "In selection", "Zoom in", "Copy patch", "Dock bottom", "Dock right", "New session", "End session" | Tooltips are one word | One word can't name these. |
 | TableLens's toolbar wraps onto more rows in a narrow side pane | A bar folds into callouts, measured | Its controls are many and grouped by task; folding is left for later. |
 | The Tools' counts (UUIDs, words, paragraphs) are number fields | Sliders for ranges | Exact counts; Nova's slider has no typed value. |
 | ⌘G opens Monaco's own go-to-line box, themed from the roles; the status bar's Ln / Col opens Nova's callout | One look for one action | Monaco's box is its built-in widget; replacing it is out of scope. |

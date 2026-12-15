@@ -5,9 +5,6 @@ import { FileBrowserPanel } from '../FileBrowser/FileBrowserPanel'
 import { FunctionListPanel } from '../FunctionList/FunctionListPanel'
 import { DocumentMapPanel } from '../DocumentMap/DocumentMapPanel'
 import { NotesPanel } from '../Notes/NotesPanel'
-import { PluginViewHost } from './PluginViewHost'
-import { usePluginStore } from '../../store/pluginStore'
-import { findPluginView, isPluginPanel } from '../../utils/pluginViews'
 
 // Must match UIState['sidebarPanel'] in store/uiStore.ts.
 // 'search' and 'plugins' are reachable from SideNav but those handlers open
@@ -29,7 +26,6 @@ type SidebarPanelId = 'files' | 'search' | 'plugins' | 'functions' | 'docmap'
  */
 export function Sidebar() {
   const { sidebarPanel, setShowSidebar, showNotes, hideNotes } = useUIStore()
-  const pluginViews = usePluginStore((s) => s.views)
   const closeSidebar = (): void => setShowSidebar(false)
 
   const panels: Record<SidebarPanelId, React.ReactNode> = {
@@ -40,17 +36,7 @@ export function Sidebar() {
     docmap:    <DocumentMapPanel onClose={closeSidebar} />,
   }
 
-  // A plugin view panel (plugin:<name>/<viewId>); keyed so switching between
-  // two plugin views mounts a fresh iframe. Its header close button hides the
-  // sidebar like every other panel; it does not end the plugin's session,
-  // which ends only on the view's own port message or on deactivate()
-  // (NOT-020's contract, kept by user decision on NOT-027).
-  const pluginView = isPluginPanel(sidebarPanel) ? findPluginView(sidebarPanel, pluginViews) : undefined
-  const content = isPluginPanel(sidebarPanel)
-    ? pluginView && <PluginViewHost key={sidebarPanel} view={pluginView} onClose={closeSidebar} />
-    : panels[sidebarPanel]
-
-  const primaryView = <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{content}</div>
+  const primaryView = <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{panels[sidebarPanel]}</div>
 
   return (
     <div className="flex flex-col h-full bg-toolbar overflow-hidden" data-testid="sidebar">

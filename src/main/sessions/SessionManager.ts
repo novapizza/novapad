@@ -2,6 +2,7 @@ import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
 import { BackupManager } from './BackupManager'
+import { parseTerminalPanel, type TerminalPanelState } from '../../shared/terminal'
 
 interface SessionFile {
   /** Absolute path on disk; null for untitled buffers (only valid when backupPath is set). */
@@ -55,6 +56,8 @@ interface Session {
   subActiveIndex?: number
   /** Split View: which view had focus. */
   focusedView?: 'main' | 'sub'
+  /** The terminal panel: open or not, and where. */
+  terminal?: TerminalPanelState
 }
 
 const KNOWN_SIDEBAR_PANELS: ReadonlySet<SidebarPanel> =
@@ -188,7 +191,8 @@ export class SessionManager {
       sidebarVisible,
       sidebarPanel,
       notesVisible,
-      expandedFolders
+      expandedFolders,
+      terminal: parseTerminalPanel(obj.terminal)
     }
   }
 

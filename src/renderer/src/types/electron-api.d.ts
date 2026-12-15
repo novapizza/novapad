@@ -86,8 +86,6 @@ interface ElectronAPI {
     uninstall: (name: string) => Promise<unknown>
     settingsSchemas: () => Promise<unknown>
     reload: () => Promise<unknown>
-    views: () => Promise<Array<{ pluginName: string; viewId: string; title: string; url: string }>>
-    connectView: (pluginName: string, viewId: string) => Promise<void>
     menuItems: () => Promise<Array<{ pluginName: string; label: string }>>
   }
 
@@ -166,6 +164,12 @@ interface ElectronAPI {
       request: object
     ) => Promise<{ requestId: string | null; error: string | null }>
     cancel: (requestId: string) => Promise<{ error: string | null }>
+  }
+
+  /** The terminal panel's shells; events arrive on 'terminal:event' as TerminalEvent. */
+  terminal: {
+    attach: () => void
+    send: (message: import('../../../shared/terminal').TerminalRequest) => void
   }
 
   app: {

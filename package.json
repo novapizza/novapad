@@ -25,7 +25,7 @@
     "test:e2e:headed": "pnpm run build && playwright test --headed",
     "test:e2e:report": "playwright show-report",
     "build:worker": "node scripts/build-worker.mjs",
-    "postinstall": "node node_modules/electron/install.js"
+    "postinstall": "node node_modules/electron/install.js && node scripts/spawn-helper.cjs"
   },
   "dependencies": {
     "@electron-toolkit/tsconfig": "^2.0.0",
@@ -37,6 +37,7 @@
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-dropdown-menu": "^2.1.16",
     "@tanstack/react-virtual": "^3.13.23",
+    "@xterm/xterm": "6.0.0",
     "adm-zip": "^0.5.17",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
@@ -53,6 +54,7 @@
     "magika": "^1.0.0",
     "merslim": "^0.2.3",
     "monaco-editor": "^0.52.2",
+    "node-pty": "1.1.0",
     "papaparse": "^5.5.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

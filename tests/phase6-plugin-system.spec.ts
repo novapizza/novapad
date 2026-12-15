@@ -123,94 +123,7 @@ test.describe('Plugin system', () => {
     })
   })
 
-  test('PLG-SidebarView — a plugin view opens in the sidebar, talks over its port, closes', async ({
-    electronApp,
-    page,
-    userDataDir,
-  }) => {
-    type ViewGlobals = { __viewHandle: { reveal(): void }; __connects: number; __closes: number; __deactivated: boolean }
-
-    await test.step('a plugin registers a sidebar view and the app loads it', async () => {
-      writePlugin(
-        userDataDir,
-        'e2e-view-plugin',
-        { version: '1.0.0' },
-        `exports.activate = function (api) {
-          globalThis.__connects = 0
-          globalThis.__closes = 0
-          globalThis.__deactivated = false
-          globalThis.__viewHandle = api.ui.registerSidebarView({
-            id: 'demo', title: 'Demo view', entry: 'view/index.html',
-            onConnect(port) {
-              globalThis.__connects++
-              port.on('message', (e) => { if (e.data === 'hello') port.postMessage('hi from plugin') })
-              port.on('close', () => { globalThis.__closes++ })
-              port.start()
-            }
-          })
-        }
-        exports.deactivate = function () { globalThis.__deactivated = true }`
-      )
-      const viewDir = path.join(userDataDir, 'plugins', 'e2e-view-plugin', 'view')
-      fs.mkdirSync(viewDir, { recursive: true })
-      fs.writeFileSync(
-        path.join(viewDir, 'index.html'),
-        `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'"></head>` +
-          `<body><script src="view.js"></script></body></html>`
-      )
-      fs.writeFileSync(
-        path.join(viewDir, 'view.js'),
-        `window.addEventListener('message', (e) => {
-          if (e.data && e.data.type === 'novapad:theme') document.body.dataset.theme = e.data.theme
-          if (e.data && e.data.type === 'novapad:connect') {
-            const port = e.ports[0]
-            port.onmessage = (m) => { document.body.dataset.reply = m.data }
-            port.postMessage('hello')
-          }
-        })`
-      )
-      await page.evaluate(() => (window as unknown as { api: { plugin: { reload: () => Promise<unknown> } } }).api.plugin.reload())
-    })
-
-    const view = page.getByTestId('plugin-view')
-    const frameBody = page.frameLocator('[data-testid="plugin-view-frame"]').locator('body')
-
-    await test.step('reveal() opens the sidebar on the view; it gets the theme and a working port', async () => {
-      await electronApp.evaluate(() => (globalThis as unknown as ViewGlobals).__viewHandle.reveal())
-      await expect(view).toBeVisible({ timeout: 3_000 })
-      await expect(view.getByText('Demo view')).toBeVisible()
-      await expect(frameBody).toHaveAttribute('data-theme', 'dark', { timeout: 3_000 })
-      await expect(frameBody).toHaveAttribute('data-reply', 'hi from plugin', { timeout: 3_000 })
-    })
-
-    await test.step('closing the panel closes the plugin port, without deactivating the plugin', async () => {
-      await view.getByRole('button', { name: 'Close' }).click()
-      await expect(view).toHaveCount(0)
-      await expect
-        .poll(() => electronApp.evaluate(() => (globalThis as unknown as ViewGlobals).__closes), { timeout: 5_000 })
-        .toBe(1)
-      expect(await electronApp.evaluate(() => (globalThis as unknown as ViewGlobals).__deactivated)).toBe(false)
-    })
-
-    await test.step('opening it again connects a fresh port', async () => {
-      await electronApp.evaluate(() => (globalThis as unknown as ViewGlobals).__viewHandle.reveal())
-      await expect(frameBody).toHaveAttribute('data-reply', 'hi from plugin', { timeout: 3_000 })
-      expect(await electronApp.evaluate(() => (globalThis as unknown as ViewGlobals).__connects)).toBe(2)
-    })
-
-    await test.step('disabling the plugin while its panel is open deactivates it and leaves the panel', async () => {
-      await page.evaluate(() =>
-        (window as unknown as { api: { plugin: { disable: (n: string) => Promise<unknown> } } }).api.plugin.disable('e2e-view-plugin')
-      )
-      await expect(view).toHaveCount(0, { timeout: 3_000 })
-      expect(await electronApp.evaluate(() => (globalThis as unknown as ViewGlobals).__deactivated)).toBe(true)
-      await expect
-        .poll(() => electronApp.evaluate(() => (globalThis as unknown as ViewGlobals).__closes), { timeout: 5_000 })
-        .toBe(2)
-    })
-  })
-
-  test('PLG-Startup — a plugin installed before launch is in the Plugins menu and opens its panel', async () => {
+  test('PLG-Startup — a plugin installed before launch is in the Plugins menu and its command runs', async () => {
     // Start-up loading runs before the renderer listens for 'plugin:add-menu-item', so a plugin
     // that is already installed has to reach the in-window menu another way (plugin:menu-items).
     const userDataDir = makeUserDataDir()
@@ -219,12 +132,9 @@ test.describe('Plugin system', () => {
       'e2e-startup-plugin',
       { version: '1.0.0' },
       `exports.activate = function (api) {
-        const view = api.ui.registerSidebarView({ id: 'panel', title: 'Startup Panel', entry: 'view/index.html', onConnect: () => {} })
-        api.ui.addMenuItem({ label: 'Open Startup Panel', callback: () => view.reveal() })
+        api.ui.addMenuItem({ label: 'Say hello', callback: () => api.ui.showMessage('Hello from start-up', 'info') })
       }`
     )
-    fs.mkdirSync(path.join(userDataDir, 'plugins', 'e2e-startup-plugin', 'view'))
-    fs.writeFileSync(path.join(userDataDir, 'plugins', 'e2e-startup-plugin', 'view', 'index.html'), '<p>startup view</p>')
     const { app, page } = await launchApp(userDataDir)
     try {
       await test.step('the Plugins menu lists the item the plugin added while NovaPad started', async () => {
@@ -232,13 +142,12 @@ test.describe('Plugin system', () => {
         const pluginSubmenu = page.getByRole('menuitem', { name: /^e2e-startup-plugin/ })
         await expect(pluginSubmenu).toBeVisible({ timeout: 2_000 })
         await pluginSubmenu.hover()
-        await expect(page.getByRole('menuitem', { name: /^Open Startup Panel/ })).toHaveCount(1)
+        await expect(page.getByRole('menuitem', { name: /^Say hello/ })).toHaveCount(1)
       })
 
-      await test.step('the item opens the plugin panel in the sidebar', async () => {
-        await page.getByRole('menuitem', { name: /^Open Startup Panel/ }).click()
-        await expect(page.getByTestId('plugin-view')).toBeVisible({ timeout: 5_000 })
-        await expect(page.getByTestId('plugin-view').getByText('Startup Panel')).toBeVisible()
+      await test.step("the item runs the plugin's command", async () => {
+        await page.getByRole('menuitem', { name: /^Say hello/ }).click()
+        await expect(page.getByText('Hello from start-up')).toBeVisible({ timeout: 5_000 })
       })
     } finally {
       await app.close()

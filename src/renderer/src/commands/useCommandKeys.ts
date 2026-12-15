@@ -49,10 +49,13 @@ function isTypingTarget(e: KeyboardEvent): boolean {
  * `data-own-shortcuts`; while focus is inside one, those combos skip the registry. Other
  * combos — Ctrl+P, Ctrl+Tab, … — still reach their commands. `*` claims every combo (the
  * Markdown preview's block editor, where line commands would silently edit the hidden source).
+ * `data-pass-commands` lists the command ids that run anyway, whatever their key (the terminal's
+ * own toggle).
  */
-function isOwnedByWidget(e: KeyboardEvent, combo: string): boolean {
+function isOwnedByWidget(e: KeyboardEvent, combo: string, commandId: string): boolean {
   const owner = (e.target as HTMLElement | null)?.closest?.('[data-own-shortcuts]')
   if (!owner) return false
+  if (owner.getAttribute('data-pass-commands')?.split(' ').includes(commandId)) return false
   const owned = (owner.getAttribute('data-own-shortcuts') ?? '').split(' ')
   return owned.includes('*') || owned.includes(combo)
 }
@@ -77,10 +80,15 @@ export function useCommandKeys(): void {
     const onKeyDown = (e: KeyboardEvent): void => {
       if (isTypingTarget(e)) return
       const combo = captureBinding(e)
-      if (!combo || NEVER_DISPATCH.has(combo) || isOwnedByWidget(e, combo)) return
+      if (!combo || NEVER_DISPATCH.has(combo)) return
       const id = bindingMap.get(combo)
       // Leave unmatched keys completely alone — no preventDefault.
       if (!id) return
+      if (isOwnedByWidget(e, combo, id)) {
+        // macOS ignores registerAccelerator: false, so the menu would still act on a terminal's ⌘ key.
+        if (e.metaKey && (e.target as HTMLElement).closest('.xterm')) e.preventDefault()
+        return
+      }
       e.preventDefault()
       e.stopPropagation()
       runCommand(id)

@@ -1,5 +1,5 @@
 /**
- * Electron Fuses + asar integrity hook — called by electron-builder afterPack.
+ * Electron Fuses + asar integrity — called by build/after-pack.cjs (electron-builder afterPack).
  *
  * Fuses are boolean flags flipped in the packaged Electron binary that disable
  * powerful-but-rarely-needed capabilities at the C++ level (cannot be re-enabled

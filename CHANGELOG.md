@@ -11,12 +11,10 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 ## [Unreleased]
 
 ### Added
-- **Plugin side panels.** A plugin can show its own view in the sidebar
-  (`api.ui.registerSidebarView`), served from its folder over `novapad-plugin://` in a sandboxed
-  frame linked to the plugin by a MessagePort, and can follow the file browser's folder
-  (`api.workspace.getFolder` / `onDidChangeFolder`). The view's handle opens it (`reveal()`) and
-  closes it (`hide()`). The example `pwsh-terminal` plugin uses it for PowerShell 7 sessions in
-  tabs.
+- **Terminal.** View › Terminal (`` Ctrl+` ``) opens PowerShell 7 in NovaPad, in up to eight tabs. It
+  docks at the bottom or to the right, or floats over the editor, next to the File Explorer and in
+  its folder. Closing the panel keeps the shells running; moving it keeps them and what they
+  printed. NovaPad remembers where it was. Needs PowerShell 7 (`pwsh`) installed.
 
 ### Changed
 - **Choose interface size** in Settings › Appearance replaces Zoom window: 100%, 110%, 125% or

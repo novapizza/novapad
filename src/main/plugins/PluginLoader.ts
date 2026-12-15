@@ -1,9 +1,7 @@
-import { app, BrowserWindow, ipcMain, MessageChannelMain, type MessagePortMain } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
 import { addPluginMenuItem, removePluginMenuItem } from '../menu'
-import { PluginViewRegistry, type SidebarViewDefinition } from './pluginViews'
-import { WorkspaceFolder } from './workspaceFolder'
 
 export interface PluginSettingField {
   key: string
@@ -63,17 +61,6 @@ export class PluginLoader {
   private menuCallbacks: Map<string, () => void> = new Map()
   private menuItems: Map<string, PluginMenuItem> = new Map()
   private win: BrowserWindow | null = null
-
-  /** Sidebar views registered by plugins (api.ui.registerSidebarView). */
-  readonly views = new PluginViewRegistry<MessagePortMain>({
-    createChannel: () => new MessageChannelMain(),
-    viewsChanged: () => this.sendIfOpen('plugin:views-changed'),
-    revealView: (pluginName, viewId) => this.sendIfOpen('plugin:reveal-view', { pluginName, viewId }),
-    hideView: (pluginName, viewId) => this.sendIfOpen('plugin:hide-view', { pluginName, viewId })
-  })
-
-  /** The file browser's folder, pushed by the renderer (api.workspace). */
-  readonly workspace = new WorkspaceFolder()
 
   static getInstance(): PluginLoader {
     if (!PluginLoader.instance) {
@@ -168,7 +155,7 @@ export class PluginLoader {
     } catch (err: any) {
       info.error = err.message
       info.enabled = false
-      this.releasePluginUi(info.name)
+      this.removeMenuItems(info.name)
       this.plugins.set(info.name, info)
       console.error(`[PluginLoader] Failed to load ${info.name}:`, err)
     }
@@ -203,13 +190,7 @@ export class PluginLoader {
             csvText,
             fileName: options?.fileName ?? ''
           })
-        },
-        registerSidebarView: (view: SidebarViewDefinition<MessagePortMain>) => this.views.register(pluginName, view)
-      },
-      workspace: {
-        getFolder: (): string | null => this.workspace.get(),
-        onDidChangeFolder: (cb: (folder: string | null) => void): (() => void) =>
-          this.workspace.onDidChange(pluginName, cb)
+        }
       },
       events: {
         on: (event: string, handler: (...args: unknown[]) => void) => {
@@ -270,12 +251,18 @@ export class PluginLoader {
     if (!info) throw new Error(`Plugin "${pluginName}" not found`)
     if (!info.enabled) return info
 
-    this.deactivateModule(pluginName)
+    // Call deactivate if available
+    const mod = this.pluginModules.get(pluginName)
+    if (mod && typeof mod.deactivate === 'function') {
+      try { mod.deactivate() } catch (err) {
+        console.warn(`[PluginLoader] deactivate() failed for ${pluginName}:`, err)
+      }
+    }
 
     // Clear require cache so a future enable gets fresh code
     try { delete require.cache[require.resolve(info.entryPath)] } catch { /* ignore */ }
 
-    this.releasePluginUi(pluginName)
+    this.removeMenuItems(pluginName)
     this.pluginModules.delete(pluginName)
     this.pluginSettingsSchemas.delete(pluginName)
     if (this.win) removePluginMenuItem(this.win, pluginName)
@@ -306,9 +293,6 @@ export class PluginLoader {
     if (!fs.existsSync(this.pluginsDir)) {
       fs.mkdirSync(this.pluginsDir, { recursive: true })
     }
-
-    // Stop a running copy first: deactivate it, drop its views and clear its require cache
-    if (this.plugins.get(pluginName)?.enabled) this.disablePlugin(pluginName)
 
     // Copy plugin folder
     fs.cpSync(sourcePath, targetPath, { recursive: true })
@@ -416,10 +400,7 @@ export class PluginLoader {
   // ── Existing bulk methods ──
 
   reloadAll(): PluginInfo[] {
-    for (const [name, info] of this.plugins) {
-      if (info.enabled) this.deactivateModule(name)
-      this.releasePluginUi(name)
-    }
+    for (const name of this.plugins.keys()) this.removeMenuItems(name)
     this.plugins.clear()
     this.pluginModules.clear()
     this.pluginSettingsSchemas.clear()
@@ -435,30 +416,6 @@ export class PluginLoader {
     console.log(`[PluginLoader] API call from ${pluginName}: ${method}`, args)
   }
 
-  /** The folder `novapad-plugin://<name>/` serves: only an enabled plugin with a registered view. */
-  getViewRoot(pluginName: string): string | null {
-    const info = this.plugins.get(pluginName)
-    if (!info?.enabled || !this.views.hasViews(pluginName)) return null
-    return info.dirPath
-  }
-
-  /** Call the plugin's deactivate() if it has one, so it can dispose its session. */
-  private deactivateModule(pluginName: string): void {
-    const mod = this.pluginModules.get(pluginName)
-    if (mod && typeof mod.deactivate === 'function') {
-      try { mod.deactivate() } catch (err) {
-        console.warn(`[PluginLoader] deactivate() failed for ${pluginName}:`, err)
-      }
-    }
-  }
-
-  /** Drop the plugin's sidebar views (closing their ports), folder listeners and menu items. */
-  private releasePluginUi(pluginName: string): void {
-    this.views.removePlugin(pluginName)
-    this.workspace.removeOwner(pluginName)
-    this.removeMenuItems(pluginName)
-  }
-
   private removeMenuItems(pluginName: string): void {
     const prefix = `${pluginName}::`
     for (const key of Array.from(this.menuItems.keys())) {
@@ -467,10 +424,6 @@ export class PluginLoader {
     for (const key of Array.from(this.menuCallbacks.keys())) {
       if (key.startsWith(prefix)) this.menuCallbacks.delete(key)
     }
-  }
-
-  private sendIfOpen(channel: string, ...args: unknown[]): void {
-    if (this.win && !this.win.isDestroyed()) this.win.webContents.send(channel, ...args)
   }
 
   private notifyRenderer(info: PluginInfo): void {

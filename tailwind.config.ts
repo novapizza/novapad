@@ -49,6 +49,7 @@ const NOVA = {
     function: role("syn-function"),
     punctuation: role("syn-punctuation"),
   },
+  editor: role("editor"),
   "editor-selection": role("editor-selection"),
   "find-match": { DEFAULT: role("find-match"), current: role("find-match-current") },
   diff: {
