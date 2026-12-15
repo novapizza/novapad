@@ -26,7 +26,8 @@ function makeHost() {
       return channel
     }),
     viewsChanged: vi.fn(),
-    revealView: vi.fn()
+    revealView: vi.fn(),
+    hideView: vi.fn()
   }
 }
 
@@ -115,6 +116,21 @@ describe('PluginViewRegistry view handle', () => {
     handle.dispose()
     handle.reveal()
     expect(host.revealView).not.toHaveBeenCalled()
+  })
+
+  it('hide() asks the renderer to close the sidebar on the view', () => {
+    const host = makeHost()
+    const handle = new PluginViewRegistry<FakePort>(host).register('p', makeView())
+    handle.hide()
+    expect(host.hideView).toHaveBeenCalledWith('p', 'terminal')
+  })
+
+  it('hide() after dispose() does nothing', () => {
+    const host = makeHost()
+    const handle = new PluginViewRegistry<FakePort>(host).register('p', makeView())
+    handle.dispose()
+    handle.hide()
+    expect(host.hideView).not.toHaveBeenCalled()
   })
 })
 

@@ -6,6 +6,8 @@
 //   view → session: {type:'start', cols, rows}, {type:'input', data}, {type:'resize', cols, rows}, {type:'kill'}
 //   session → view: {type:'state', status, exitCode, error}, {type:'replay', data}, {type:'data', data},
 //                   {type:'exit', exitCode, signal}, {type:'error', error: {code, message}}
+// createTerminalView is one tab; createTabs runs the tabs over the one port, where sessions.js
+// tags each session's messages with its sessionId and adds {type:'added'|'closed', sessionId}.
 // The page loads it with <script> (window.PwshTerminalView); the unit tests require() it.
 ;(function (root, factory) {
   const exported = factory()
@@ -18,6 +20,8 @@
     fontSize: 13
   }
   const CONNECT_MESSAGE = 'novapad:connect'
+  // sessions.js opens no more sessions than this (MAX_SESSIONS).
+  const MAX_TABS = 8
   // NOT-009 rule 4: the session clamps cols and rows to 1–1000.
   const MIN_CELLS = 1
   const MAX_CELLS = 1000
@@ -102,6 +106,90 @@
   }
 
   /**
+   * The terminal tabs over the view's port, one createTerminalView per session. The page supplies
+   * the DOM: openTab(sessionId, title) returns the tab's xterm Terminal (or null when it cannot
+   * open one), closeTab(sessionId) removes it, and showTabs({tabs, activeId, canAdd}) draws the
+   * strip and shows the active tab's terminal.
+   */
+  function createTabs({ openTab, closeTab, showTabs }) {
+    let port = null
+    const tabs = []
+    let activeId = null
+
+    const find = (sessionId) => tabs.find((tab) => tab.sessionId === sessionId)
+    const render = () =>
+      showTabs({
+        tabs: tabs.map(({ sessionId, title }) => ({ sessionId, title })),
+        activeId,
+        canAdd: tabs.length < MAX_TABS
+      })
+
+    function add(sessionId, title) {
+      if (find(sessionId)) return
+      const terminal = openTab(sessionId, title)
+      if (!terminal) return
+      // The tab's own port: what it sends is tagged with its session, and it hears only that session.
+      const tabPort = {
+        onmessage: null,
+        postMessage: (message) => {
+          if (port) port.postMessage({ ...message, sessionId })
+        }
+      }
+      const view = createTerminalView({ terminal })
+      view.connect(tabPort)
+      tabs.push({ sessionId, title, tabPort, view })
+      activeId = sessionId
+      render()
+    }
+
+    function remove(sessionId) {
+      const index = tabs.findIndex((tab) => tab.sessionId === sessionId)
+      if (index === -1) return
+      tabs.splice(index, 1)
+      closeTab(sessionId)
+      if (activeId === sessionId) {
+        const neighbour = tabs[index] || tabs[index - 1]
+        activeId = neighbour ? neighbour.sessionId : null
+      }
+      render()
+    }
+
+    function receive(message) {
+      if (!message || typeof message !== 'object' || typeof message.sessionId !== 'string') return
+      if (message.type === 'added') {
+        if (typeof message.title === 'string') add(message.sessionId, message.title)
+        return
+      }
+      if (message.type === 'closed') {
+        remove(message.sessionId)
+        return
+      }
+      const tab = find(message.sessionId)
+      if (tab && tab.tabPort.onmessage) tab.tabPort.onmessage({ data: message })
+    }
+
+    return {
+      connect(newPort) {
+        port = newPort
+        port.onmessage = (event) => receive(event.data)
+      },
+      newSession() {
+        if (port && tabs.length < MAX_TABS) port.postMessage({ type: 'new' })
+      },
+      // End session for the active tab; its tab closes once the session has ended.
+      closeSession() {
+        const tab = find(activeId)
+        if (tab) tab.view.closeSession()
+      },
+      select(sessionId) {
+        if (!find(sessionId) || sessionId === activeId) return
+        activeId = sessionId
+        render()
+      }
+    }
+  }
+
+  /**
    * The view's MessagePort from a window message, or null. Only the host page (the iframe's
    * parent) hands it over, as `novapad:connect`.
    */
@@ -146,5 +234,5 @@
     }
   }
 
-  return { TERMINAL_OPTIONS, createTerminalView, portFromConnectMessage, fitSize, openTerminal }
+  return { TERMINAL_OPTIONS, MAX_TABS, createTerminalView, createTabs, portFromConnectMessage, fitSize, openTerminal }
 })

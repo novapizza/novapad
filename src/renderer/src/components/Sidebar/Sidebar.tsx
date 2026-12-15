@@ -8,7 +8,6 @@ import { NotesPanel } from '../Notes/NotesPanel'
 import { PluginViewHost } from './PluginViewHost'
 import { usePluginStore } from '../../store/pluginStore'
 import { findPluginView, isPluginPanel } from '../../utils/pluginViews'
-import { TerminalPanel } from '../Terminal/TerminalPanel'
 
 // Must match UIState['sidebarPanel'] in store/uiStore.ts.
 // 'search' and 'plugins' are reachable from SideNav but those handlers open
@@ -19,7 +18,7 @@ import { TerminalPanel } from '../Terminal/TerminalPanel'
 // Notes is NOT one of these. It is a second, independently-toggled view stacked
 // below whichever panel is active (see uiStore.showNotes), so opening Notes
 // doesn't take the File browser away.
-type SidebarPanelId = 'files' | 'search' | 'plugins' | 'functions' | 'docmap' | 'terminal'
+type SidebarPanelId = 'files' | 'search' | 'plugins' | 'functions' | 'docmap'
 
 /**
  * The sidebar (design/STYLEGUIDE.md › Sidebar; copies NovaGitX's side panels
@@ -39,7 +38,6 @@ export function Sidebar() {
     plugins:   <FileBrowserPanel onClose={closeSidebar} />,
     functions: <FunctionListPanel onClose={closeSidebar} />,
     docmap:    <DocumentMapPanel onClose={closeSidebar} />,
-    terminal:  <TerminalPanel onClose={closeSidebar} />,
   }
 
   // A plugin view panel (plugin:<name>/<viewId>); keyed so switching between

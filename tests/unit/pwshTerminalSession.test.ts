@@ -313,6 +313,58 @@ describe('pwsh-terminal session: exit and stop', () => {
     expect(shell.kill).toHaveBeenCalledTimes(1)
   })
 
+  it('ends the session once pwsh exits after End session (kill)', () => {
+    const onEnded = vi.fn()
+    const { port, shell } = started({ onEnded })
+    port.send({ type: 'kill' })
+
+    expect(onEnded).not.toHaveBeenCalled()
+    shell.emitExit(0, 'SIGTERM')
+    expect(onEnded).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends the session at once on End session when pwsh already exited or never started', () => {
+    for (const before of ['exited', 'idle', 'error']) {
+      const onEnded = vi.fn()
+      const ctx =
+        before === 'idle' ? setup({ onEnded }) : before === 'error' ? setup({ onEnded, existsSync: () => false }) : started({ onEnded })
+      if (before === 'exited') ctx.shells[0].emitExit(0, null)
+      if (before === 'error') ctx.port.send({ type: 'start', cols: 80, rows: 24 })
+
+      ctx.port.send({ type: 'kill' })
+
+      expect(onEnded, before).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('ignores messages once the session ended', () => {
+    const { port, shell, startShell } = started()
+    port.send({ type: 'kill' })
+    shell.emitExit(0, null)
+
+    port.send({ type: 'start', cols: 80, rows: 24 })
+    port.send({ type: 'restart' })
+
+    expect(startShell).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not tell the plugin when pwsh exits by itself', () => {
+    const onEnded = vi.fn()
+    const { shell } = started({ onEnded })
+    shell.emitExit(0, null)
+
+    expect(onEnded).not.toHaveBeenCalled()
+  })
+
+  it('does not tell the plugin on dispose', () => {
+    const onEnded = vi.fn()
+    const { session, shell } = started({ onEnded })
+    session.dispose()
+    shell.emitExit(0, null)
+
+    expect(onEnded).not.toHaveBeenCalled()
+  })
+
   it('keeps pwsh running when only the view port closes', () => {
     const { port, shell } = started()
     port.emitClose()

@@ -129,6 +129,13 @@ describe('PluginLoader sidebar views', () => {
     expect(win.webContents.send).toHaveBeenCalledWith('plugin:reveal-view', { pluginName: 'pwsh-terminal', viewId: 'terminal' })
   })
 
+  it('hide() sends plugin:hide-view to the renderer', () => {
+    writePlugin('pwsh-terminal', `globalThis.__handle = ${VIEW}`)
+    loader.loadAll(win as never)
+    ;(globalThis as Record<string, { hide(): void }>).__handle.hide()
+    expect(win.webContents.send).toHaveBeenCalledWith('plugin:hide-view', { pluginName: 'pwsh-terminal', viewId: 'terminal' })
+  })
+
   it('connect hands the plugin its end of a fresh channel', () => {
     writePlugin('pwsh-terminal', VIEW)
     loader.loadAll(win as never)

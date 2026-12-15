@@ -18,7 +18,7 @@ interface ViewDefinition {
 }
 
 function fakeApi() {
-  const handle = { reveal: vi.fn(), dispose: vi.fn() }
+  const handle = { reveal: vi.fn(), hide: vi.fn(), dispose: vi.fn() }
   const views: ViewDefinition[] = []
   const items: { label: string; callback: () => void }[] = []
   return {
@@ -55,7 +55,7 @@ function fakePort() {
   }
 }
 
-// Stands in for session.js, which looks up pwsh and loads node-pty. Like the real session, it
+// Stands in for sessions.js, whose sessions look up pwsh and load node-pty. Like the real ones, it
 // reads the starting folder only once the view sends {type:'start'}.
 function fakeSessionFactory() {
   const session = {
@@ -67,12 +67,12 @@ function fakeSessionFactory() {
     }),
     dispose: vi.fn()
   }
-  let options: { getFolder: () => string | null } | undefined
-  const makeSession = vi.fn((opts: { getFolder: () => string | null }) => {
+  let options: { getFolder: () => string | null; onEnded: () => void } | undefined
+  const makeSessions = vi.fn((opts: { getFolder: () => string | null; onEnded: () => void }) => {
     options = opts
     return session
   })
-  return { session, makeSession }
+  return { session, makeSessions, endSession: () => options?.onEnded() }
 }
 
 describe('pwsh-terminal plugin', () => {
@@ -100,8 +100,8 @@ describe('pwsh-terminal plugin', () => {
 
   it("starts the session from the file browser's folder read through api.workspace", () => {
     const api = fakeApi()
-    const { session, makeSession } = fakeSessionFactory()
-    plugin.activate(api, { makeSession })
+    const { session, makeSessions } = fakeSessionFactory()
+    plugin.activate(api, { makeSessions })
     const port = fakePort()
     api.views[0].onConnect(port)
 
@@ -120,6 +120,16 @@ describe('pwsh-terminal plugin', () => {
     expect(api.handle.reveal).toHaveBeenCalledTimes(1)
   })
 
+  it('closes the terminal panel when its last session ended', () => {
+    const api = fakeApi()
+    const { makeSessions, endSession } = fakeSessionFactory()
+    plugin.activate(api, { makeSessions })
+
+    endSession()
+
+    expect(api.handle.hide).toHaveBeenCalledTimes(1)
+  })
+
   it('disposes the view on deactivate', () => {
     const api = fakeApi()
     plugin.activate(api)
@@ -130,8 +140,8 @@ describe('pwsh-terminal plugin', () => {
   })
 
   it('ends the pwsh session on deactivate', () => {
-    const { session, makeSession } = fakeSessionFactory()
-    plugin.activate(fakeApi(), { makeSession })
+    const { session, makeSessions } = fakeSessionFactory()
+    plugin.activate(fakeApi(), { makeSessions })
 
     plugin.deactivate()
 
@@ -157,7 +167,8 @@ describe('pwsh-terminal plugin', () => {
     const registry = new PluginViewRegistry<ViewPort>({
       createChannel: () => ({ port1: fakePort(), port2: fakePort() }),
       viewsChanged: vi.fn(),
-      revealView: vi.fn()
+      revealView: vi.fn(),
+      hideView: vi.fn()
     })
     const api = {
       ui: {

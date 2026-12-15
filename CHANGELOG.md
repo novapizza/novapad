@@ -14,12 +14,9 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 - **Plugin side panels.** A plugin can show its own view in the sidebar
   (`api.ui.registerSidebarView`), served from its folder over `novapad-plugin://` in a sandboxed
   frame linked to the plugin by a MessagePort, and can follow the file browser's folder
-  (`api.workspace.getFolder` / `onDidChangeFolder`).
-- **Terminal side panel.** The Terminal toolbar button opens PowerShell 7 in the sidebar, in the
-  File browser's folder. Hiding the panel keeps the shell running; Kill ends it.
-### Fixed
-- **Ctrl/Cmd + scroll zooms the editor text again.** `Ctrl/Cmd+0` resets it together with the
-  window zoom.
+  (`api.workspace.getFolder` / `onDidChangeFolder`). The view's handle opens it (`reveal()`) and
+  closes it (`hide()`). The example `pwsh-terminal` plugin uses it for PowerShell 7 sessions in
+  tabs.
 
 ### Fixed
 - **Ctrl/Cmd + scroll zooms the editor text again.** `Ctrl/Cmd+0` resets it together with the

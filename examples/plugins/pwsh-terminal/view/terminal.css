@@ -15,9 +15,29 @@ body {
 
 .bar {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
   padding: 4px 8px;
   flex: none;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.bar .tab {
+  flex: none;
+  border-color: transparent;
+  color: #999;
+}
+
+.bar .tab[aria-selected='true'] {
+  border-color: #555;
+  color: #eee;
 }
 
 .bar button {
@@ -53,4 +73,13 @@ body {
   min-height: 0;
   /* No padding: main.js fits the grid to this box's client size. */
   overflow: hidden;
+}
+
+/* One per tab; main.js hides all but the active tab's. */
+.pane {
+  height: 100%;
+}
+
+.pane[hidden] {
+  display: none;
 }

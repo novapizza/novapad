@@ -208,6 +208,114 @@ describe('pwsh-terminal view', () => {
     expect(port.postMessage).not.toHaveBeenCalled()
   })
 
+  describe('tabs', () => {
+    function tabbedView() {
+      const terminals = new Map<string, ReturnType<typeof fakeTerminal>>()
+      const closed: string[] = []
+      const shown: Array<{ tabs: { sessionId: string; title: string }[]; activeId: string | null; canAdd: boolean }> = []
+      const tabs = terminalView.createTabs({
+        openTab: (sessionId: string) => {
+          const terminal = fakeTerminal()
+          terminals.set(sessionId, terminal)
+          return terminal
+        },
+        closeTab: (sessionId: string) => closed.push(sessionId),
+        showTabs: (strip: (typeof shown)[number]) => shown.push(strip)
+      })
+      const port = fakePort()
+      tabs.connect(port)
+      return { tabs, port, terminals, closed, shown, strip: () => shown.at(-1) }
+    }
+
+    it('opens a tab for each added session and makes the newest one active', () => {
+      const { port, strip, terminals } = tabbedView()
+
+      port.receive({ type: 'added', sessionId: 's1', title: 'pwsh 1' })
+      port.receive({ type: 'added', sessionId: 's2', title: 'pwsh 2' })
+
+      expect(terminals.size).toBe(2)
+      expect(strip()).toEqual({
+        tabs: [
+          { sessionId: 's1', title: 'pwsh 1' },
+          { sessionId: 's2', title: 'pwsh 2' }
+        ],
+        activeId: 's2',
+        canAdd: true
+      })
+    })
+
+    it("hands a session's messages to its own tab, and tags the tab's messages with its sessionId", () => {
+      const { port, terminals } = tabbedView()
+      port.receive({ type: 'added', sessionId: 's1', title: 'pwsh 1' })
+      port.receive({ type: 'added', sessionId: 's2', title: 'pwsh 2' })
+
+      port.receive({ type: 'data', sessionId: 's1', data: 'one' })
+      terminals.get('s2')?.type('x')
+
+      expect(terminals.get('s1')?.write).toHaveBeenCalledWith('one')
+      expect(terminals.get('s2')?.write).not.toHaveBeenCalled()
+      expect(port.postMessage).toHaveBeenLastCalledWith({ type: 'input', data: 'x', sessionId: 's2' })
+    })
+
+    it('asks for a new session, and ends only the active one', () => {
+      const { tabs, port } = tabbedView()
+      port.receive({ type: 'added', sessionId: 's1', title: 'pwsh 1' })
+      port.receive({ type: 'added', sessionId: 's2', title: 'pwsh 2' })
+      tabs.select('s1')
+
+      tabs.newSession()
+      tabs.closeSession()
+
+      expect(port.postMessage.mock.calls).toEqual([[{ type: 'new' }], [{ type: 'kill', sessionId: 's1' }]])
+    })
+
+    it('switches the active tab on select, and ignores an unknown one', () => {
+      const { tabs, port, strip } = tabbedView()
+      port.receive({ type: 'added', sessionId: 's1', title: 'pwsh 1' })
+      port.receive({ type: 'added', sessionId: 's2', title: 'pwsh 2' })
+
+      tabs.select('s1')
+      tabs.select('s9')
+
+      expect(strip()?.activeId).toBe('s1')
+    })
+
+    it('removes the tab of a closed session and activates its neighbour', () => {
+      const { port, strip, closed } = tabbedView()
+      for (const n of [1, 2, 3]) port.receive({ type: 'added', sessionId: `s${n}`, title: `pwsh ${n}` })
+
+      port.receive({ type: 'closed', sessionId: 's3' })
+      expect(strip()?.activeId).toBe('s2')
+      port.receive({ type: 'closed', sessionId: 's1' })
+      expect(strip()?.activeId).toBe('s2')
+      port.receive({ type: 'closed', sessionId: 's2' })
+
+      expect(closed).toEqual(['s3', 's1', 's2'])
+      expect(strip()).toEqual({ tabs: [], activeId: null, canAdd: true })
+    })
+
+    it(`allows no more than ${terminalView.MAX_TABS} tabs`, () => {
+      const { tabs, port, strip } = tabbedView()
+      for (let n = 1; n <= terminalView.MAX_TABS; n += 1) port.receive({ type: 'added', sessionId: `s${n}`, title: `pwsh ${n}` })
+
+      tabs.newSession()
+
+      expect(strip()?.canAdd).toBe(false)
+      expect(port.postMessage).not.toHaveBeenCalledWith({ type: 'new' })
+    })
+
+    it('ignores session messages for unknown tabs and malformed tab messages', () => {
+      const { port, terminals, shown } = tabbedView()
+
+      for (const message of [null, { type: 'added', sessionId: 1, title: 'x' }, { type: 'added', sessionId: 's1' }, { type: 'data', sessionId: 's9', data: 'x' }, { type: 'closed', sessionId: 's9' }]) {
+        expect(() => port.receive(message)).not.toThrow()
+      }
+
+      expect(terminals.size).toBe(0)
+      expect(shown).toEqual([])
+    })
+  })
+
   describe('connect message', () => {
     const host = {}
     const port = fakePort()
@@ -248,7 +356,9 @@ describe('pwsh-terminal view', () => {
       expect(csp).toContain("style-src 'self' 'unsafe-inline'")
     })
 
-    it('has the close button that ends the session', () => {
+    it('has the tab strip, the new-session button and the close button that ends the session', () => {
+      expect(html).toMatch(/<div[^>]*id="tabs"/)
+      expect(html).toMatch(/<button[^>]*id="new-session"/)
       expect(html).toMatch(/<button[^>]*id="close-session"/)
     })
   })

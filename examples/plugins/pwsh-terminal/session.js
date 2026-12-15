@@ -1,13 +1,16 @@
 'use strict'
 
-// The shell session (NOT-023). It owns the pty running pwsh and talks to the terminal view
-// (view/, NOT-024) over the MessagePort each view mount brings, with NOT-020's messages:
+// One shell session (NOT-023), the pwsh of one terminal tab. It owns the pty running pwsh and talks
+// to that tab (view/, NOT-024) over a port per view mount, which sessions.js gives it, with
+// NOT-020's messages:
 //   view → session: {type:'start', cols, rows}, {type:'input', data}, {type:'resize', cols, rows},
 //                   {type:'kill'}, {type:'restart'}
 //   session → view: {type:'data', data}, {type:'exit', exitCode, signal}, {type:'error', error},
 //                   and {type:'state', status, exitCode, error} whenever the status changes and,
 //                   with {type:'replay', data}, on every connect.
 // A view port closing does not end the shell; only {type:'kill'} or dispose() on deactivate does.
+// {type:'kill'} is the tab's End session: once pwsh has exited (at once when none is running) the
+// session ends, calls onEnded so sessions.js can close the tab, and ignores every later message.
 // pwsh starts in the file browser's folder at start time and stays there when it changes later.
 const fs = require('fs')
 const os = require('os')
@@ -37,7 +40,8 @@ function defaultDeps() {
     existsSync: (candidate) => executableExists(candidate),
     isDirectory,
     homedir: os.homedir,
-    getFolder: () => null
+    getFolder: () => null,
+    onEnded: () => {}
   }
 }
 
@@ -60,6 +64,8 @@ function createSession(overrides) {
   let scrollback = ''
   let state = { status: 'idle', exitCode: null, error: null }
   let disposed = false
+  // The running shell was asked to end by {type:'kill'}.
+  let endRequested = false
 
   function broadcast(msg) {
     for (const port of ports) port.postMessage(msg)
@@ -99,6 +105,7 @@ function createSession(overrides) {
       return
     }
     shell = started
+    endRequested = false
     // Events of a shell that was restarted or disposed are dropped.
     started.onData((data) => {
       if (shell !== started) return
@@ -110,8 +117,15 @@ function createSession(overrides) {
       shell = null
       setState('exited', exitCode, null)
       broadcast({ type: 'exit', exitCode, signal })
+      if (endRequested) endSession()
     })
     setState('running', null, null)
+  }
+
+  function endSession() {
+    endRequested = false
+    disposed = true
+    deps.onEnded()
   }
 
   // Detaches the current shell before killing it, so none of its later events reach the view.
@@ -142,7 +156,12 @@ function createSession(overrides) {
         return
       }
       case 'kill':
-        if (shell) shell.kill()
+        if (!shell) {
+          endSession()
+          return
+        }
+        endRequested = true
+        shell.kill()
         return
       case 'restart':
         if (!size) return

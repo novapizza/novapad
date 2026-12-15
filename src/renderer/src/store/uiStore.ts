@@ -56,7 +56,7 @@ interface UIState {
    *  own view (VS Code's Explorer/Outline layout) rather than replacing it.
    *  A PluginPanelId shows a plugin's sidebar view; SessionManager does not
    *  restore one (it falls back to 'files'). */
-  sidebarPanel: 'files' | 'search' | 'plugins' | 'functions' | 'docmap' | 'terminal' | PluginPanelId
+  sidebarPanel: 'files' | 'search' | 'plugins' | 'functions' | 'docmap' | PluginPanelId
   /** Whether the Notes view is expanded at the bottom of the sidebar. Independent
    *  of sidebarPanel, so opening Notes never closes the File Explorer. */
   showNotes: boolean

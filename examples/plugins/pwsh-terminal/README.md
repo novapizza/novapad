@@ -36,13 +36,17 @@ starts later, the first time the panel is opened.
 ## Opening and closing the panel
 
 - **Open:** **Plugins › pwsh-terminal › PowerShell Terminal**, or `pwsh-terminal › PowerShell
-  Terminal` in the command palette. The side panel opens on the terminal.
+  Terminal` in the command palette. The side panel opens on the terminal, with one session
+  (`pwsh 1`) if none is open.
+- **More sessions:** **+** in the panel's bar opens another pwsh in a new tab (`pwsh 2`, …), up
+  to 8. Click a tab to switch to it; each tab keeps its own shell and output.
 - **Hide:** the panel header's **×** only hides the sidebar, like every other panel. Switching to
-  another panel also hides the terminal. pwsh keeps running, and when you open the panel again it
-  shows the same session with its earlier output.
-- **End session:** the **End session** button in the panel ends pwsh. Typing `exit` ends it as
-  well. The panel then shows that the session has ended. To start a new session, reload the
-  plugin from **Settings › Plugins**.
+  another panel also hides the terminal. Every pwsh keeps running, and when you open the panel
+  again it shows the same tabs with their earlier output.
+- **End session:** the **End session** button ends the active tab's pwsh and closes that tab.
+  Ending the last tab closes the panel; opening it again starts a new pwsh.
+- **`exit`:** typing `exit` ends that tab's pwsh too, but the tab stays and shows that the session
+  has ended. **End session** then closes it.
 - Disabling, reloading or uninstalling the plugin ends the session.
 
 ## Working directory

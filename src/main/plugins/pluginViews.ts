@@ -45,6 +45,8 @@ export interface SidebarViewDefinition<P> {
 
 export interface SidebarViewHandle {
   reveal(): void
+  /** Hide the sidebar if it is showing this view; otherwise nothing. */
+  hide(): void
   dispose(): void
 }
 
@@ -61,6 +63,8 @@ export interface PluginViewHost<P> {
   viewsChanged(): void
   /** main → renderer `plugin:reveal-view`. */
   revealView(pluginName: string, viewId: string): void
+  /** main → renderer `plugin:hide-view`. */
+  hideView(pluginName: string, viewId: string): void
 }
 
 interface RegisteredView<P> {
@@ -112,6 +116,9 @@ export class PluginViewRegistry<P extends ViewPort> {
     return {
       reveal: () => {
         if (this.views.get(key) === registered) this.host.revealView(pluginName, view.id)
+      },
+      hide: () => {
+        if (this.views.get(key) === registered) this.host.hideView(pluginName, view.id)
       },
       dispose: () => {
         if (this.views.get(key) !== registered) return

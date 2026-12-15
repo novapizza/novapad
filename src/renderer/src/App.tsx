@@ -765,7 +765,8 @@ export default function App() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Plugin sidebar views: keep the list current, leave a view whose plugin
-  // went away, open a view when its plugin calls reveal(). Main also learns
+  // went away, open a view when its plugin calls reveal() and close the
+  // sidebar when the view it shows calls hide(). Main also learns
   // the file browser's folder from here (api.workspace for plugins).
   useEffect(() => {
     const refreshViews = async (): Promise<void> => {
@@ -782,10 +783,16 @@ export default function App() {
       ui.setSidebarPanel(pluginPanelId(pluginName, viewId))
       ui.setShowSidebar(true)
     })
+    const offHideView = window.api.on('plugin:hide-view', (...args) => {
+      const { pluginName, viewId } = args[0] as { pluginName: string; viewId: string }
+      const ui = useUIStore.getState()
+      if (ui.showSidebar && ui.sidebarPanel === pluginPanelId(pluginName, viewId)) ui.setShowSidebar(false)
+    })
     const stopFolderPush = startFolderPush(useUIStore, (channel, folder) => window.api.send(channel, folder))
     return () => {
       offViewsChanged()
       offRevealView()
+      offHideView()
       stopFolderPush()
     }
   }, [])

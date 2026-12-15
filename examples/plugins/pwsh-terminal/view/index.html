@@ -19,7 +19,9 @@
   </head>
   <body>
     <div class="bar">
-      <button type="button" id="close-session" title="End the PowerShell session">End session</button>
+      <div id="tabs" class="tabs" role="tablist" aria-label="PowerShell sessions"></div>
+      <button type="button" id="new-session" title="New PowerShell session" aria-label="New PowerShell session">+</button>
+      <button type="button" id="close-session" title="End this PowerShell session" disabled>End session</button>
     </div>
     <div id="terminal"></div>
     <script src="vendor/xterm.js"></script>

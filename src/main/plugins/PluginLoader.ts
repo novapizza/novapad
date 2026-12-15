@@ -68,7 +68,8 @@ export class PluginLoader {
   readonly views = new PluginViewRegistry<MessagePortMain>({
     createChannel: () => new MessageChannelMain(),
     viewsChanged: () => this.sendIfOpen('plugin:views-changed'),
-    revealView: (pluginName, viewId) => this.sendIfOpen('plugin:reveal-view', { pluginName, viewId })
+    revealView: (pluginName, viewId) => this.sendIfOpen('plugin:reveal-view', { pluginName, viewId }),
+    hideView: (pluginName, viewId) => this.sendIfOpen('plugin:hide-view', { pluginName, viewId })
   })
 
   /** The file browser's folder, pushed by the renderer (api.workspace). */
