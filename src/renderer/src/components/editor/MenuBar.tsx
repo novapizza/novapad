@@ -27,6 +27,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
+import { zoomItemsEnabled } from '../../../../shared/interfaceSize'
+import { useInterfaceSizeStore } from '../../store/interfaceSizeStore'
 
 export interface MenuBarProps {
   onNew: () => void
@@ -137,6 +139,7 @@ export function MenuBar({
 
   const [recentFiles, setRecentFiles] = useState<string[]>([])
   const workspaceFolder = useUIStore((s) => s.workspaceFolder)
+  const zoomEnabled = zoomItemsEnabled(useInterfaceSizeStore((s) => s.size))
   const {
     showToolbar, showStatusBar, showSidebar,
     wordWrap, renderWhitespace, showEOL, showNonPrinting, showControlChars,
@@ -339,9 +342,9 @@ export function MenuBar({
         },
       },
       SEPARATOR,
-      { label: 'Zoom &in', keyId: 'view.zoomIn', action: cmd('view.zoomIn') },
-      { label: 'Zoom &out', keyId: 'view.zoomOut', action: cmd('view.zoomOut') },
-      { label: '&Reset zoom', keyId: 'view.zoomReset', action: cmd('view.zoomReset') },
+      { label: 'Zoom &in', keyId: 'view.zoomIn', disabled: !zoomEnabled.zoomIn, action: cmd('view.zoomIn') },
+      { label: 'Zoom &out', keyId: 'view.zoomOut', disabled: !zoomEnabled.zoomOut, action: cmd('view.zoomOut') },
+      { label: '&Reset zoom', keyId: 'view.zoomReset', disabled: !zoomEnabled.zoomReset, action: cmd('view.zoomReset') },
       SEPARATOR,
       {
         label: '&Folding', submenu: [

@@ -1,15 +1,4 @@
-import { contextBridge, ipcRenderer, webUtils, webFrame } from 'electron'
-
-// Whole-window zoom (Electron webFrame). Level 0 = 100%; each step ≈ 20%.
-const ZOOM_STEP = 0.5
-const ZOOM_MIN = -3
-const ZOOM_MAX = 4
-const clampZoom = (l: number): number => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, l))
-const applyZoom = (l: number): number => {
-  const clamped = clampZoom(l)
-  webFrame.setZoomLevel(clamped)
-  return clamped
-}
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 /** Subscribe to one terminal event channel; returns its unsubscribe, as `api.on` does. */
 const onTerminalEvent = (
@@ -204,14 +193,14 @@ const api = {
       ipcRenderer.send('window:set-title-bar-overlay', colors)
   },
 
-  // Whole-window zoom (UI + editor). Each method returns the resulting zoom level
-  // so the renderer can persist it. Level 0 = 100%.
-  zoom: {
-    get: (): number => webFrame.getZoomLevel(),
-    set: (level: number): number => applyZoom(level),
-    in: (): number => applyZoom(webFrame.getZoomLevel() + ZOOM_STEP),
-    out: (): number => applyZoom(webFrame.getZoomLevel() - ZOOM_STEP),
-    reset: (): number => applyZoom(0)
+  // Settings › Appearance › Choose interface size: the whole-window zoom
+  // factor (1, 1.1, 1.25, 1.5). Main owns, saves and applies it; each call
+  // resolves to the factor now in force. Changes arrive on
+  // 'interface-size:changed'.
+  interfaceSize: {
+    get: (): Promise<number> => ipcRenderer.invoke('interface-size:get'),
+    set: (factor: number): Promise<number> => ipcRenderer.invoke('interface-size:set', factor),
+    step: (step: 'in' | 'out' | 'reset'): Promise<number> => ipcRenderer.invoke('interface-size:step', step)
   },
 
   // Auto-update operations
@@ -260,7 +249,8 @@ const api = {
       'menu:check-for-updates',
       'update:checking', 'update:available', 'update:not-available',
       'update:downloading', 'update:downloaded', 'update:error', 'update:disabled',
-      'deeplink:open', 'deeplink:new'
+      'deeplink:open', 'deeplink:new',
+      'interface-size:changed'
     ]
     if (!allowedChannels.includes(channel)) return () => {}
     const listener = (_event: Electron.IpcRendererEvent, ...args: unknown[]) => callback(...args)
@@ -297,7 +287,8 @@ const api = {
       'menu:check-for-updates',
       'update:checking', 'update:available', 'update:not-available',
       'update:downloading', 'update:downloaded', 'update:error', 'update:disabled',
-      'deeplink:open', 'deeplink:new'
+      'deeplink:open', 'deeplink:new',
+      'interface-size:changed'
     ]
     if (allowedChannels.includes(channel)) {
       ipcRenderer.removeAllListeners(channel)

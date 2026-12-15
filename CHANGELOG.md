@@ -17,6 +17,10 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
   (`api.workspace.getFolder` / `onDidChangeFolder`).
 - **Terminal side panel.** The Terminal toolbar button opens PowerShell 7 in the sidebar, in the
   File browser's folder. Hiding the panel keeps the shell running; Kill ends it.
+### Changed
+- **Choose interface size** in Settings › Appearance replaces Zoom window: 100%, 110%, 125% or
+  150% for text, icons and controls. View › Zoom In, Zoom Out and Reset Zoom move one size at a
+  time and stop at the ends. An earlier zoom level carries over to the nearest size.
 ### Fixed
 - **Ctrl/Cmd + scroll zooms the editor text again.** `Ctrl/Cmd+0` resets it together with the
   window zoom.
