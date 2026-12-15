@@ -17,6 +17,8 @@ import { bindingDisplay } from '../../utils/shortcutCatalog'
 import { Icon, type IconComponent } from '../nova/Icon'
 import { OnStrip } from '../nova/OnStrip'
 import { TOOL_BUTTON, TOOL_TEXT_BUTTON } from '../nova/button-classes'
+import { zoomItemsEnabled } from '../../../../shared/interfaceSize'
+import { useInterfaceSizeStore } from '../../store/interfaceSizeStore'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
   DropdownMenuShortcut, DropdownMenuTrigger,
@@ -42,6 +44,8 @@ interface ToolbarItem {
   command?: string
   action: () => void
   on?: boolean
+  /** Greyed out: clicking would change nothing (zoom at the ends). */
+  disabled?: boolean
 }
 
 /** Open the sidebar to a specific panel, or close it if that panel is already showing. */
@@ -92,6 +96,7 @@ export function Toolbar({ onNew, onOpen, onSave, onSaveAll, onFind, onReplace, o
   const showSidebar = useUIStore((s) => s.showSidebar)
   const sidebarPanel = useUIStore((s) => s.sidebarPanel)
   const showNotes = useUIStore((s) => s.showNotes)
+  const zoomEnabled = zoomItemsEnabled(useInterfaceSizeStore((s) => s.size))
   const panelOn = (p: string) => showSidebar && sidebarPanel === p
   const ev = (detail: string) => () => window.dispatchEvent(new CustomEvent('editor:command', { detail }))
 
@@ -121,9 +126,9 @@ export function Toolbar({ onNew, onOpen, onSave, onSaveAll, onFind, onReplace, o
       { icon: Replace, tip: 'Replace', label: 'Replace…', command: 'search.replace', action: onReplace },
     ],
     [
-      { icon: ZoomIn, tip: 'Zoom in', label: 'Zoom in', command: 'view.zoomIn', action: () => editorCommand('zoomIn') },
-      { icon: ZoomOut, tip: 'Zoom out', label: 'Zoom out', command: 'view.zoomOut', action: () => editorCommand('zoomOut') },
-      { icon: RotateCcw, tip: 'Reset zoom', label: 'Reset zoom', command: 'view.zoomReset', action: () => editorCommand('zoomReset') },
+      { icon: ZoomIn, tip: 'Zoom in', label: 'Zoom in', command: 'view.zoomIn', action: () => editorCommand('zoomIn'), disabled: !zoomEnabled.zoomIn },
+      { icon: ZoomOut, tip: 'Zoom out', label: 'Zoom out', command: 'view.zoomOut', action: () => editorCommand('zoomOut'), disabled: !zoomEnabled.zoomOut },
+      { icon: RotateCcw, tip: 'Reset zoom', label: 'Reset zoom', command: 'view.zoomReset', action: () => editorCommand('zoomReset'), disabled: !zoomEnabled.zoomReset },
     ],
     [
       { icon: IndentIncrease, tip: 'Indent', label: 'Indent', action: () => editorCommand('indentLines') },
@@ -190,6 +195,7 @@ export function Toolbar({ onNew, onOpen, onSave, onSaveAll, onFind, onReplace, o
               type="button"
               className={TOOL_BUTTON}
               onClick={item.action}
+              disabled={item.disabled}
               data-tip={tipOf(item)}
               aria-label={item.label}
               aria-pressed={item.on}
@@ -213,7 +219,7 @@ export function Toolbar({ onNew, onOpen, onSave, onSaveAll, onFind, onReplace, o
               <div key={gi}>
                 {gi > 0 && <DropdownMenuSeparator />}
                 {group.map((item) => (
-                  <DropdownMenuItem key={item.tip} icon={item.icon} onSelect={item.action}>
+                  <DropdownMenuItem key={item.tip} icon={item.icon} onSelect={item.action} disabled={item.disabled}>
                     {item.label}
                     {keyOf(item) && <DropdownMenuShortcut>{keyOf(item)}</DropdownMenuShortcut>}
                   </DropdownMenuItem>
