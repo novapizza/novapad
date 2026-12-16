@@ -10,6 +10,7 @@ import { routeFileOpen, tooLargeMessage } from '../utils/largeFileRouting'
 import { openLargeJsonBuffer, saveLargeJson, closeLargeJsonDoc, reloadLargeJson } from '../utils/largeJsonOps'
 import { isWindows } from '../utils/platform'
 import { flushTableEdits } from '../components/CsvViewer/tableLensBridge'
+import type { TerminalPanelState } from '../../../shared/terminal'
 
 function basename(p: string): string {
   return p.replace(/\\/g, '/').split('/').pop() ?? p
@@ -60,6 +61,7 @@ export interface SessionData {
   /** Whether the stacked Notes view was expanded at save time. */
   notesVisible?: boolean
   expandedFolders?: string[]
+  terminal?: TerminalPanelState
 }
 
 

@@ -21,8 +21,9 @@ const allAzureVarsSet = [
   AZURE_PUBLISHER_NAME,
 ].every(Boolean)
 
-// magika/@tensorflow are excluded from the bundle so no included package needs
-// a native rebuild. npmRebuild:false skips @electron/rebuild entirely, avoiding
+// magika/@tensorflow are excluded from the bundle, and node-pty's binaries are
+// Node-API ones that run in Electron as they are (prebuilt, or compiled by
+// `pnpm install` on Linux), so nothing needs a native rebuild. npmRebuild:false skips @electron/rebuild entirely, avoiding
 // the VS Build Tools requirement on Windows.
 const noRebuild = {
   nodeGypRebuild: false,

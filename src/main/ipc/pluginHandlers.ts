@@ -35,6 +35,10 @@ export function registerPluginHandlers(): void {
     return loader.uninstallPlugin(name)
   })
 
+  ipcMain.handle('plugin:menu-items', async () => {
+    return loader.getMenuItems()
+  })
+
   ipcMain.handle('plugin:settings-schemas', async () => {
     return loader.getSettingsSchemas()
   })

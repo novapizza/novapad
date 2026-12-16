@@ -87,6 +87,19 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         )
       },
       {
+        title: 'Use a terminal in the app',
+        body: (
+          <>
+            <strong>View › Terminal</strong> (<span className="font-mono">Ctrl+`</span>) opens a
+            shell in up to eight tabs, in the File Explorer&apos;s folder: PowerShell 7 on Windows
+            (<span className="font-mono">pwsh</span>, which must be installed), your default shell
+            on macOS and Linux. Dock it at the bottom or to the right, or let it float over the
+            editor, with the buttons in its header. Closing the panel keeps your sessions running;
+            the bin button ends one.
+          </>
+        )
+      },
+      {
         title: 'Install updates when you choose',
         body: (
           <>
@@ -114,6 +127,16 @@ export const RELEASE_NOTES: ReleaseNote[] = [
             Hold <span className="font-mono">Ctrl</span> (<span className="font-mono">Cmd</span> on
             macOS) and scroll in the editor to make the text bigger or smaller.{' '}
             <span className="font-mono">Ctrl+0</span> sets it back to normal.
+          </>
+        )
+      },
+      {
+        title: 'Plugin commands show up when NovaPad starts',
+        body: (
+          <>
+            The command palette, and the <strong>Plugins</strong> menu on Windows and Linux, now
+            list the commands of plugins that were already installed when NovaPad started. Before,
+            they appeared only after a plugin was installed or reloaded.
           </>
         )
       }

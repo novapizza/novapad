@@ -2,7 +2,7 @@
 import fs from 'fs'
 import path from 'path'
 import type { ElectronApplication } from 'playwright'
-import { test, expect, sendIPC, setEditorText } from './fixtures'
+import { test, expect, sendIPC, setEditorText, makeUserDataDir, launchApp } from './fixtures'
 
 /**
  * Plugin system: Settings › Plugins, plugin loading from <userData>/plugins, and the
@@ -121,6 +121,38 @@ test.describe('Plugin system', () => {
       await expect(reloadBtn).toBeEnabled({ timeout: 3_000 })
       await expect(page.getByTestId('plugin-detail-tab')).toBeVisible()
     })
+  })
+
+  test('PLG-Startup — a plugin installed before launch is in the Plugins menu and its command runs', async () => {
+    // Start-up loading runs before the renderer listens for 'plugin:add-menu-item', so a plugin
+    // that is already installed has to reach the in-window menu another way (plugin:menu-items).
+    const userDataDir = makeUserDataDir()
+    writePlugin(
+      userDataDir,
+      'e2e-startup-plugin',
+      { version: '1.0.0' },
+      `exports.activate = function (api) {
+        api.ui.addMenuItem({ label: 'Say hello', callback: () => api.ui.showMessage('Hello from start-up', 'info') })
+      }`
+    )
+    const { app, page } = await launchApp(userDataDir)
+    try {
+      await test.step('the Plugins menu lists the item the plugin added while NovaPad started', async () => {
+        await page.getByTestId('menubar').getByText('Plugins', { exact: true }).click()
+        const pluginSubmenu = page.getByRole('menuitem', { name: /^e2e-startup-plugin/ })
+        await expect(pluginSubmenu).toBeVisible({ timeout: 2_000 })
+        await pluginSubmenu.hover()
+        await expect(page.getByRole('menuitem', { name: /^Say hello/ })).toHaveCount(1)
+      })
+
+      await test.step("the item runs the plugin's command", async () => {
+        await page.getByRole('menuitem', { name: /^Say hello/ }).click()
+        await expect(page.getByText('Hello from start-up')).toBeVisible({ timeout: 5_000 })
+      })
+    } finally {
+      await app.close()
+      fs.rmSync(userDataDir, { recursive: true, force: true })
+    }
   })
 
   test('PLG-IPC — toast, menu item, insert/get text, get path', async ({ electronApp, page }) => {

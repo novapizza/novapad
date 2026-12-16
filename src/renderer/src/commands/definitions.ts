@@ -1,9 +1,10 @@
-import { useUIStore } from '../store/uiStore'
+import { isPageOpen, useUIStore } from '../store/uiStore'
 import { useEditorStore } from '../store/editorStore'
 import { useConfigStore } from '../store/configStore'
 import { useAiStore } from '../store/aiStore'
 import { useUpdateStore } from '../store/updateStore'
 import { ENCODINGS, EOLS } from '../constants/registries'
+import { isMacOS } from '../utils/platform'
 import type { CommandContext, CommandDef } from './types'
 
 /**
@@ -511,6 +512,16 @@ export const COMMANDS: CommandDef[] = [
     defaultKey: 'Mod+Shift+N',
     keywords: 'sticky notes scratchpad',
     run: () => ui().toggleNotesPanel()
+  },
+  {
+    id: 'view.terminal',
+    label: 'Terminal',
+    section: 'View',
+    // Ctrl on macOS too: the system keeps Cmd+` for switching windows.
+    defaultKey: isMacOS() ? 'Ctrl+`' : 'Mod+`',
+    keywords: 'powershell pwsh shell bash zsh console command line',
+    when: () => !isPageOpen(ui()),
+    run: () => ui().toggleTerminal()
   },
   {
     id: 'view.toggleToolbar',

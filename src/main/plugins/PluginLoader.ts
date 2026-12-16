@@ -47,12 +47,19 @@ export interface PluginDetail {
   iconDataUrl: string | null
 }
 
+/** A plugin's menu entry as the renderer's menu bar and command palette show it. */
+export interface PluginMenuItem {
+  pluginName: string
+  label: string
+}
+
 export class PluginLoader {
   private static instance: PluginLoader
   private plugins: Map<string, PluginInfo> = new Map()
   private pluginModules: Map<string, { activate?: Function; deactivate?: Function }> = new Map()
   private pluginSettingsSchemas: Map<string, PluginSettingsSchema> = new Map()
   private menuCallbacks: Map<string, () => void> = new Map()
+  private menuItems: Map<string, PluginMenuItem> = new Map()
   private win: BrowserWindow | null = null
 
   static getInstance(): PluginLoader {
@@ -148,6 +155,7 @@ export class PluginLoader {
     } catch (err: any) {
       info.error = err.message
       info.enabled = false
+      this.removeMenuItems(info.name)
       this.plugins.set(info.name, info)
       console.error(`[PluginLoader] Failed to load ${info.name}:`, err)
     }
@@ -170,7 +178,9 @@ export class PluginLoader {
           if (win) addPluginMenuItem(win, pluginName, [item])
           win?.webContents.send('plugin:add-menu-item', pluginName, item.label, item.accelerator)
           // Register the callback in a lookup so the renderer-side custom menu can invoke it
-          this.menuCallbacks.set(`${pluginName}::${item.label}`, item.callback)
+          const key = `${pluginName}::${item.label}`
+          this.menuCallbacks.set(key, item.callback)
+          this.menuItems.set(key, { pluginName, label: item.label })
         },
         showMessage: (msg: string, level = 'info') => {
           win?.webContents.send('ui:show-toast', msg, level)
@@ -204,6 +214,14 @@ export class PluginLoader {
         }
       }
     }
+  }
+
+  /**
+   * `plugin:menu-items`: every item plugins added. Start-up loading runs before the renderer
+   * listens for 'plugin:add-menu-item', so the renderer fetches this list once it is ready.
+   */
+  getMenuItems(): PluginMenuItem[] {
+    return Array.from(this.menuItems.values(), (item) => ({ ...item }))
   }
 
   private sendToRenderer(channel: string): Promise<unknown> {
@@ -244,6 +262,7 @@ export class PluginLoader {
     // Clear require cache so a future enable gets fresh code
     try { delete require.cache[require.resolve(info.entryPath)] } catch { /* ignore */ }
 
+    this.removeMenuItems(pluginName)
     this.pluginModules.delete(pluginName)
     this.pluginSettingsSchemas.delete(pluginName)
     if (this.win) removePluginMenuItem(this.win, pluginName)
@@ -381,6 +400,7 @@ export class PluginLoader {
   // ── Existing bulk methods ──
 
   reloadAll(): PluginInfo[] {
+    for (const name of this.plugins.keys()) this.removeMenuItems(name)
     this.plugins.clear()
     this.pluginModules.clear()
     this.pluginSettingsSchemas.clear()
@@ -394,6 +414,16 @@ export class PluginLoader {
 
   dispatchAPICall(pluginName: string, method: string, args: unknown[]): void {
     console.log(`[PluginLoader] API call from ${pluginName}: ${method}`, args)
+  }
+
+  private removeMenuItems(pluginName: string): void {
+    const prefix = `${pluginName}::`
+    for (const key of Array.from(this.menuItems.keys())) {
+      if (key.startsWith(prefix)) this.menuItems.delete(key)
+    }
+    for (const key of Array.from(this.menuCallbacks.keys())) {
+      if (key.startsWith(prefix)) this.menuCallbacks.delete(key)
+    }
   }
 
   private notifyRenderer(info: PluginInfo): void {

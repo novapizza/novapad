@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { useEditorStore } from './editorStore'
+import { mergeMenuItems, type PluginMenuItem } from '../utils/pluginMenuItems'
 
 export interface PluginInfo {
   name: string
@@ -51,7 +52,7 @@ interface PluginState {
   plugins: PluginInfo[]
   pluginSettings: Record<string, PluginSettingsSchema>
   pluginConfigs: Record<string, Record<string, unknown>>
-  dynamicMenuItems: Array<{ pluginName: string; label: string }>
+  dynamicMenuItems: PluginMenuItem[]
 
   fetchPlugins: () => Promise<void>
   fetchDetail: (pluginName: string) => Promise<PluginDetail | null>
@@ -63,7 +64,9 @@ interface PluginState {
   fetchPluginSettings: () => Promise<void>
   setPluginConfig: (pluginName: string, key: string, value: unknown) => void
   loadPluginConfig: (pluginName: string) => Promise<void>
-  addDynamicMenuItem: (item: { pluginName: string; label: string }) => void
+  addDynamicMenuItem: (item: PluginMenuItem) => void
+  /** Items plugins added before the renderer listened for 'plugin:add-menu-item' (start-up). */
+  fetchMenuItems: () => Promise<void>
 }
 
 export const usePluginStore = create<PluginState>((set, get) => ({
@@ -171,5 +174,10 @@ export const usePluginStore = create<PluginState>((set, get) => ({
   },
 
   addDynamicMenuItem: (item) =>
-    set((s) => ({ dynamicMenuItems: [...s.dynamicMenuItems, item] }))
+    set((s) => ({ dynamicMenuItems: mergeMenuItems(s.dynamicMenuItems, [item]) })),
+
+  fetchMenuItems: async () => {
+    const items = await window.api.plugin.menuItems()
+    set((s) => ({ dynamicMenuItems: mergeMenuItems(s.dynamicMenuItems, items) }))
+  }
 }))

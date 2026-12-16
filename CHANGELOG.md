@@ -10,13 +10,24 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 
 ## [Unreleased]
 
+### Added
+- **Terminal.** View › Terminal (`` Ctrl+` ``) opens a shell in NovaPad, in up to eight tabs:
+  PowerShell 7 on Windows (`pwsh`, which must be installed), your default shell on macOS and Linux.
+  It docks at the bottom or to the right, or floats over the editor, next to the File Explorer and
+  in its folder. Closing the panel keeps the shells running; moving it keeps them and what they
+  printed. NovaPad remembers where it was.
+
 ### Changed
 - **Choose interface size** in Settings › Appearance replaces Zoom window: 100%, 110%, 125% or
   150% for text, icons and controls. View › Zoom In, Zoom Out and Reset Zoom move one size at a
   time and stop at the ends. An earlier zoom level carries over to the nearest size.
+
 ### Fixed
 - **Ctrl/Cmd + scroll zooms the editor text again.** `Ctrl/Cmd+0` resets it together with the
   window zoom.
+- **Plugin commands show up when NovaPad starts.** The command palette, and the in-window Plugins
+  menu on Windows and Linux, now list the commands of plugins loaded at start-up; before, they
+  appeared only after a plugin was installed or reloaded.
 
 ## [1.7.0]
 

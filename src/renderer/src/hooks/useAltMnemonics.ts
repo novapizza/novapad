@@ -58,6 +58,8 @@ export function useAltMnemonics(
     const onKeyDown = (e: Event) => {
       const ke = e as KeyboardEvent
       if (!priority && priorityCount > 0) return
+      // Alt+letter in the terminal is the shell's (readline's Alt+F, Alt+B).
+      if ((ke.target as HTMLElement | null)?.closest?.('.xterm')) return
       if (requireAlt) {
         if (!ke.altKey || ke.ctrlKey || ke.metaKey) return
       } else {

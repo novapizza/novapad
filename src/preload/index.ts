@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { TerminalRequest } from '../shared/terminal'
 
 // Expose safe IPC API to renderer via window.api
 const api = {
@@ -68,7 +69,9 @@ const api = {
     install: () => ipcRenderer.invoke('plugin:install'),
     uninstall: (name: string) => ipcRenderer.invoke('plugin:uninstall', name),
     settingsSchemas: () => ipcRenderer.invoke('plugin:settings-schemas'),
-    reload: () => ipcRenderer.invoke('plugin:reload')
+    reload: () => ipcRenderer.invoke('plugin:reload'),
+    /** Menu items plugins added, including those added during start-up loading: [{ pluginName, label }]. */
+    menuItems: () => ipcRenderer.invoke('plugin:menu-items')
   },
 
   // Search operations
@@ -150,6 +153,14 @@ const api = {
     cancel: (requestId: string) => ipcRenderer.invoke('ai:cancel', requestId)
   },
 
+  // Terminal panel. Main owns the shells and answers on 'terminal:event'; the
+  // messages are in src/shared/terminal.ts. The renderer can't choose what runs.
+  terminal: {
+    /** Announce every open session on 'terminal:event', opening the first if there is none. */
+    attach: () => ipcRenderer.send('terminal:attach'),
+    send: (message: TerminalRequest) => ipcRenderer.send('terminal:message', message)
+  },
+
   // App-level metadata
   app: {
     /** Reliable app version from app.getVersion() (preferred over the legacy appVersion constant). */
@@ -206,7 +217,7 @@ const api = {
       'editor:set-encoding', 'editor:set-eol', 'editor:set-eol-marker',
       'ui:toggle-toolbar', 'ui:toggle-statusbar', 'ui:toggle-sidebar',
       'ui:toggle-split-view', 'ui:toggle-theme', 'ui:show-toast',
-      'ui:toggle-notes',
+      'ui:toggle-notes', 'ui:toggle-terminal', 'terminal:event',
       'tab:next', 'tab:prev',
       'session:restore', 'app:before-close',
       'plugin:add-menu-item', 'plugin:insert-text', 'plugin:state-changed',
@@ -243,7 +254,7 @@ const api = {
       'editor:set-encoding', 'editor:set-eol', 'editor:set-eol-marker',
       'ui:toggle-toolbar', 'ui:toggle-statusbar', 'ui:toggle-sidebar',
       'ui:toggle-split-view', 'ui:toggle-theme', 'ui:show-toast',
-      'ui:toggle-notes',
+      'ui:toggle-notes', 'ui:toggle-terminal', 'terminal:event',
       'tab:next', 'tab:prev',
       'session:restore', 'app:before-close',
       'plugin:add-menu-item', 'plugin:insert-text', 'plugin:state-changed',
@@ -277,7 +288,8 @@ const api = {
       'session:save',
       'ui:state-changed',
       'window:minimize',
-      'window:toggle-maximize'
+      'window:toggle-maximize',
+      'workspace:folder-changed'
     ]
     if (allowedChannels.includes(channel)) {
       ipcRenderer.send(channel, ...args)

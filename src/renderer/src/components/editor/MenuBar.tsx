@@ -143,7 +143,7 @@ export function MenuBar({
   const {
     showToolbar, showStatusBar, showSidebar,
     wordWrap, renderWhitespace, showEOL, showNonPrinting, showControlChars,
-    indentationGuides, columnSelectMode, splitView,
+    indentationGuides, columnSelectMode, splitView, terminalOpen,
     setRenderWhitespace, setShowEOL, setShowNonPrinting, setShowControlChars,
     setIndentationGuides, setColumnSelectMode,
   } = useUIStore()
@@ -285,6 +285,7 @@ export function MenuBar({
       { label: showStatusBar ? 'Hide &status bar' : 'Show &status bar', keyId: 'view.toggleStatusBar', action: cmd('view.toggleStatusBar') },
       { label: showSidebar ? 'Hide side&bar' : 'Show side&bar', keyId: 'view.toggleSidebar', action: cmd('view.toggleSidebar') },
       { label: 'Pre&view', keyId: 'view.preview', action: cmd('view.preview') },
+      { label: 'Ter&minal', keyId: 'view.terminal', checked: terminalOpen, action: cmd('view.terminal') },
       SEPARATOR,
       { label: '&Word wrap', keyId: 'view.wordWrap', checked: wordWrap, action: cmd('view.wordWrap') },
       (() => {

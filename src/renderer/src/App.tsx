@@ -45,6 +45,9 @@ const TransformOverlay = lazy(() =>
 // Chat panel is lazy for the same reason as the previews: users who never turn
 // the assistant on shouldn't pay for react-markdown + the diff editor wiring.
 const AiChatPanel = lazy(() => import('./components/AiAssistant/AiChatPanel'))
+const TerminalPanel = lazy(() =>
+  import('./components/Terminal/TerminalPanel').then((m) => ({ default: m.TerminalPanel }))
+)
 
 import { detectPreviewKind } from './utils/previewKind'
 import { applyTheme } from './utils/themes'
@@ -87,6 +90,9 @@ export default function App() {
   const mainKind = mainBuffer?.kind ?? 'file'
   const { theme, showToolbar, showStatusBar, showBottomPanel, showSidebar, openFind, csvViewerOpen, csvViewerText, csvViewerFileName, showPreview, previewFullscreen, previewLayout, compareOpen, transformOpen, splitView } = useUIStore()
   const settingsOpen = useUIStore((s) => s.settingsOpen)
+  // The terminal's own place: in the bottom panel (BottomPanelContainer), right of the editors, or
+  // floating in the window.
+  const terminalAt = useUIStore((s) => (s.terminalOpen ? s.terminalPlacement : null))
   // Auto-close the preview pane when the user switches tabs. Without this,
   // toggling preview on (say) a .md tab would leave it open across every
   // tab whose buffer type also happens to be previewable, which surprises
@@ -300,17 +306,14 @@ export default function App() {
   useEffect(() => {
     followInterfaceSize()
     const applyZoom = (cmd: string): void => {
-      let level: number
-      if (cmd === 'zoomIn') level = window.api.zoom.in()
-      else if (cmd === 'zoomOut') level = window.api.zoom.out()
+      if (cmd === 'zoomIn') void window.api.interfaceSize.step('in')
+      else if (cmd === 'zoomOut') void window.api.interfaceSize.step('out')
       else if (cmd === 'zoomReset') {
-        level = window.api.zoom.reset()
+        void window.api.interfaceSize.step('reset')
         // Also undo Ctrl+wheel text zoom (Monaco's zoom is shared by all editors).
         const editor = editorRegistry.getView('main') ?? editorRegistry.get()
         editor?.trigger('zoomReset', 'editor.action.fontZoomReset', null)
       }
-      else return
-      useConfigStore.getState().setProp('windowZoomLevel', level)
     }
     const ipcHandler = (...args: unknown[]) => applyZoom(args[0] as string)
     const customHandler = (e: Event) => applyZoom((e as CustomEvent<string>).detail)
@@ -414,6 +417,7 @@ export default function App() {
     window.api.on('ui:toggle-sidebar', (...args) => useUIStore.getState().setShowSidebar(args[0] as boolean, true))
     window.api.on('ui:toggle-split-view', (...args) => useUIStore.getState().setSplitView(args[0] as boolean, true))
     window.api.on('ui:toggle-notes', () => useUIStore.getState().toggleNotesPanel())
+    window.api.on('ui:toggle-terminal', () => useUIStore.getState().toggleTerminal())
     window.api.on('ui:show-toast', (...args) => {
       useUIStore.getState().addToast(args[0] as string, (args[1] as 'info' | 'warn' | 'error') ?? 'info', { detail: args[2] })
     })
@@ -560,6 +564,8 @@ export default function App() {
       if (typeof session?.notesVisible === 'boolean') {
         useUIStore.getState().setShowNotes(session.notesVisible)
       }
+      // After the folder, so a restored terminal starts in it.
+      if (session?.terminal) useUIStore.getState().restoreTerminal(session.terminal)
       // Mark the auto-open trigger ready once the restored buffers are in
       // place, so the auto-open appends AFTER them (BR-002 + Test 6).
       // restoreSession is async — flagging ready synchronously let What's New
@@ -690,7 +696,12 @@ export default function App() {
         sidebarVisible: uiState.showSidebar,
         sidebarPanel: uiState.sidebarPanel,
         notesVisible: uiState.showNotes,
-        expandedFolders: uiState.expandedFolders
+        expandedFolders: uiState.expandedFolders,
+        terminal: {
+          open: uiState.terminalOpen,
+          placement: uiState.terminalPlacement,
+          bounds: uiState.terminalBounds
+        }
       })
       window.api.send('app:close-confirmed')
     })
@@ -723,6 +734,7 @@ export default function App() {
       window.api.off('ui:toggle-sidebar')
       window.api.off('ui:toggle-split-view')
       window.api.off('ui:toggle-notes')
+      window.api.off('ui:toggle-terminal')
       window.api.off('ui:show-toast')
       window.api.off('tab:next')
       window.api.off('tab:prev')
@@ -751,10 +763,22 @@ export default function App() {
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // On startup: fetch plugin list (welcome screen shown when no buffers)
+  // On startup: fetch plugin list (welcome screen shown when no buffers) and the menu items
+  // plugins added while loading, which main sent before this window listened for them.
   useEffect(() => {
     usePluginStore.getState().fetchPlugins()
+    void usePluginStore.getState().fetchMenuItems()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Main learns the File Explorer's folder from here: where a new terminal starts. On the store,
+  // not in a render, so a restored folder is there before the restored terminal asks for a shell.
+  useEffect(() => {
+    const push = (folder: string | null): void => window.api.send('workspace:folder-changed', folder)
+    push(useUIStore.getState().workspaceFolder)
+    return useUIStore.subscribe((s, prev) => {
+      if (s.workspaceFolder !== prev.workspaceFolder) push(s.workspaceFolder)
+    })
+  }, [])
 
   // AutoSave: save dirty buffers on interval when enabled
   const { autoSaveEnabled, autoSaveIntervalMs } = useConfigStore()
@@ -817,127 +841,145 @@ export default function App() {
         <PanelGroup direction="vertical" id="main-vertical" className="flex-1 overflow-hidden">
           {/* Editor area */}
           <Panel id="editor-stack" order={1} minSize={15}>
-            <PanelGroup direction="horizontal" id="sidebar-editor-split">
-              {showSidebar && (
-                <>
-                  <Panel
-                    id="sidebar"
-                    order={1}
-                    defaultSize={18}
-                    minSize={12}
-                    maxSize={40}
-                    className="overflow-hidden"
-                  >
-                    <Sidebar />
-                  </Panel>
-                  <PanelResizeHandle
-                    id="sidebar-resize"
-                    className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
-                  />
-                </>
-              )}
-              <Panel id="editor-main" order={2} defaultSize={showSidebar ? 82 : 100} minSize={20}>
-                <PanelGroup direction="horizontal" id="editor-preview-split" className="h-full">
-                  <Panel id="editor-content" order={1} defaultSize={editorContentSize} minSize={20}>
-                    <div className="flex flex-col h-full overflow-hidden">
-                      <TabBar onClose={closeBuffer} onNewFile={newFile} onReload={(id) => void reloadBuffer(id)} />
-                      <div className="flex flex-1 overflow-hidden relative">
-                        {!mainActiveId ? (
-                          // No active tab: show WelcomeScreen even if inactive virtual
-                          // tabs exist (e.g., a background-opened "What's New" tab on
-                          // fresh install). Otherwise we'd render an empty EditorPane.
-                          <WelcomeScreen
-                            onNewFile={newFile}
-                            onOpenFile={handleOpenFile}
-                            onOpenRecent={openFiles}
+            {/* The terminal has a group of its own, so docking it keeps the sidebar's and previews' sizes. */}
+            <PanelGroup direction="horizontal" id="terminal-split">
+              <Panel id="workspace" order={1} minSize={40}>
+                <PanelGroup direction="horizontal" id="sidebar-editor-split">
+                  {showSidebar && (
+                    <>
+                      <Panel
+                        id="sidebar"
+                        order={1}
+                        defaultSize={18}
+                        minSize={12}
+                        maxSize={40}
+                        className="overflow-hidden"
+                      >
+                        <Sidebar />
+                      </Panel>
+                      <PanelResizeHandle
+                        id="sidebar-resize"
+                        className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
+                      />
+                    </>
+                  )}
+                  <Panel id="editor-main" order={2} defaultSize={showSidebar ? 82 : 100} minSize={20}>
+                    <PanelGroup direction="horizontal" id="editor-preview-split" className="h-full">
+                      <Panel id="editor-content" order={1} defaultSize={editorContentSize} minSize={20}>
+                        <div className="flex flex-col h-full overflow-hidden">
+                          <TabBar onClose={closeBuffer} onNewFile={newFile} onReload={(id) => void reloadBuffer(id)} />
+                          <div className="flex flex-1 overflow-hidden relative">
+                            {!mainActiveId ? (
+                              // No active tab: show WelcomeScreen even if inactive virtual
+                              // tabs exist (e.g., a background-opened "What's New" tab on
+                              // fresh install). Otherwise we'd render an empty EditorPane.
+                              <WelcomeScreen
+                                onNewFile={newFile}
+                                onOpenFile={handleOpenFile}
+                                onOpenRecent={openFiles}
+                              />
+                            ) : (
+                              <>
+                                {/* Monaco stays mounted so switching to a virtual tab preserves file view state */}
+                                <EditorPane activeId={mainActiveId} />
+                                {mainKind === 'pluginDetail' && mainBuffer?.pluginId && (
+                                  <div className="absolute inset-0 bg-background z-10">
+                                    <PluginDetailTab pluginId={mainBuffer.pluginId} />
+                                  </div>
+                                )}
+                                {mainKind === 'largeJson' && (
+                                  <div className="absolute inset-0 bg-background z-10">
+                                    <Suspense fallback={<Wait label="Loading record viewer…" className="h-full bg-content" />}>
+                                      <LargeJsonTab bufferId={mainActiveId} />
+                                    </Suspense>
+                                  </div>
+                                )}
+                                {previewInlineVisible && (
+                                  <div className="absolute inset-0 bg-background z-10" data-testid="preview-inline">
+                                    <Suspense fallback={<Wait label="Loading preview…" className="h-full bg-content" />}>
+                                      {previewKind === 'markdown' && <MarkdownPreviewPane />}
+                                      {previewKind === 'sqlplan' && <SqlPlanPreviewPane />}
+                                      {previewKind === 'csv' && <TableLensPreviewPane />}
+                                      {previewKind === 'json' && <JsonPreviewPane />}
+                                    </Suspense>
+                                  </div>
+                                )}
+                                {/* Floating provider badge — inside the editor's
+                                    relative wrapper so it tracks the pane as the
+                                    sidebar/preview/split resize it. */}
+                                {aiBadgeVisible && <AiBadge />}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </Panel>
+                      {splitVisible && (
+                        <>
+                          <PanelResizeHandle
+                            id="split-editor-resize"
+                            className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
                           />
-                        ) : (
-                          <>
-                            {/* Monaco stays mounted so switching to a virtual tab preserves file view state */}
-                            <EditorPane activeId={mainActiveId} />
-                            {mainKind === 'pluginDetail' && mainBuffer?.pluginId && (
-                              <div className="absolute inset-0 bg-background z-10">
-                                <PluginDetailTab pluginId={mainBuffer.pluginId} />
-                              </div>
-                            )}
-                            {mainKind === 'largeJson' && (
-                              <div className="absolute inset-0 bg-background z-10">
-                                <Suspense fallback={<Wait label="Loading record viewer…" className="h-full bg-content" />}>
-                                  <LargeJsonTab bufferId={mainActiveId} />
-                                </Suspense>
-                              </div>
-                            )}
-                            {previewInlineVisible && (
-                              <div className="absolute inset-0 bg-background z-10" data-testid="preview-inline">
-                                <Suspense fallback={<Wait label="Loading preview…" className="h-full bg-content" />}>
-                                  {previewKind === 'markdown' && <MarkdownPreviewPane />}
-                                  {previewKind === 'sqlplan' && <SqlPlanPreviewPane />}
-                                  {previewKind === 'csv' && <TableLensPreviewPane />}
-                                  {previewKind === 'json' && <JsonPreviewPane />}
-                                </Suspense>
-                              </div>
-                            )}
-                            {/* Floating provider badge — inside the editor's
-                                relative wrapper so it tracks the pane as the
-                                sidebar/preview/split resize it. */}
-                            {aiBadgeVisible && <AiBadge />}
-                          </>
-                        )}
-                      </div>
-                    </div>
+                          <Panel id="split-editor-pane" order={2} defaultSize={sidePaneSize} minSize={15}>
+                            <SplitEditorPane
+                              onClose={closeBuffer}
+                              onNewFile={newFile}
+                              onReload={(id) => void reloadBuffer(id)}
+                              loadBuffer={loadBuffer}
+                            />
+                          </Panel>
+                        </>
+                      )}
+                      {previewVisible && (
+                        <>
+                          <PanelResizeHandle
+                            id="md-preview-resize"
+                            className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
+                          />
+                          <Panel id="preview-pane" order={3} defaultSize={sidePaneSize} minSize={20}>
+                            <Suspense fallback={<Wait label="Loading preview…" className="h-full bg-content" />}>
+                              {previewKind === 'markdown' && <MarkdownPreviewPane />}
+                              {previewKind === 'sqlplan' && <SqlPlanPreviewPane />}
+                              {previewKind === 'csv' && <TableLensPreviewPane />}
+                              {previewKind === 'json' && <JsonPreviewPane />}
+                            </Suspense>
+                          </Panel>
+                        </>
+                      )}
+                      {aiPanelVisible && (
+                        <>
+                          <PanelResizeHandle
+                            id="ai-chat-resize"
+                            className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
+                          />
+                          <Panel id="ai-chat-pane" order={4} defaultSize={sidePaneSize} minSize={18}>
+                            <Suspense fallback={<Wait label="Loading assistant…" className="h-full bg-toolbar" />}>
+                              <AiChatPanel />
+                            </Suspense>
+                          </Panel>
+                        </>
+                      )}
+                    </PanelGroup>
                   </Panel>
-                  {splitVisible && (
-                    <>
-                      <PanelResizeHandle
-                        id="split-editor-resize"
-                        className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
-                      />
-                      <Panel id="split-editor-pane" order={2} defaultSize={sidePaneSize} minSize={15}>
-                        <SplitEditorPane
-                          onClose={closeBuffer}
-                          onNewFile={newFile}
-                          onReload={(id) => void reloadBuffer(id)}
-                          loadBuffer={loadBuffer}
-                        />
-                      </Panel>
-                    </>
-                  )}
-                  {previewVisible && (
-                    <>
-                      <PanelResizeHandle
-                        id="md-preview-resize"
-                        className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
-                      />
-                      <Panel id="preview-pane" order={3} defaultSize={sidePaneSize} minSize={20}>
-                        <Suspense fallback={<Wait label="Loading preview…" className="h-full bg-content" />}>
-                          {previewKind === 'markdown' && <MarkdownPreviewPane />}
-                          {previewKind === 'sqlplan' && <SqlPlanPreviewPane />}
-                          {previewKind === 'csv' && <TableLensPreviewPane />}
-                          {previewKind === 'json' && <JsonPreviewPane />}
-                        </Suspense>
-                      </Panel>
-                    </>
-                  )}
-                  {aiPanelVisible && (
-                    <>
-                      <PanelResizeHandle
-                        id="ai-chat-resize"
-                        className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
-                      />
-                      <Panel id="ai-chat-pane" order={4} defaultSize={sidePaneSize} minSize={18}>
-                        <Suspense fallback={<Wait label="Loading assistant…" className="h-full bg-toolbar" />}>
-                          <AiChatPanel />
-                        </Suspense>
-                      </Panel>
-                    </>
-                  )}
                 </PanelGroup>
               </Panel>
+              {terminalAt === 'right' && (
+                <>
+                  <PanelResizeHandle
+                    id="terminal-resize"
+                    className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
+                  />
+                  <Panel id="terminal-pane" order={2} defaultSize={30} minSize={15} maxSize={60}>
+                    <Suspense fallback={<Wait label="Loading terminal…" className="h-full bg-toolbar" />}>
+                      <TerminalPanel />
+                    </Suspense>
+                  </Panel>
+                </>
+              )}
             </PanelGroup>
           </Panel>
 
-          {/* Bottom panel (resizable) */}
-          {showBottomPanel && (
+          {/* Bottom panel (resizable): Find results, the docked terminal, or both */}
+          {(showBottomPanel || terminalAt === 'bottom') && (
             <>
               <PanelResizeHandle
                 id="bottom-panel-resize"
@@ -952,6 +994,11 @@ export default function App() {
       </div>
 
       {showStatusBar && !!activeId && activeKind === 'file' && <StatusBar />}
+      {terminalAt === 'floating' && (
+        <Suspense fallback={null}>
+          <TerminalPanel floating />
+        </Suspense>
+      )}
       </div>
       <BottomBar />
 

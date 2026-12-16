@@ -23,6 +23,7 @@ import { registerBackupHandlers } from './ipc/backupHandlers'
 import { registerToolsHandlers } from './ipc/toolsHandlers'
 import { registerPrintHandlers } from './ipc/printHandlers'
 import { registerAiHandlers } from './ipc/aiHandlers'
+import { registerTerminalHandlers } from './ipc/terminalHandlers'
 import { UpdateManager } from './update/UpdateManager'
 import { PluginLoader } from './plugins/PluginLoader'
 import { SessionManager } from './sessions/SessionManager'
@@ -350,6 +351,13 @@ app.whenReady().then(() => {
   registerPrintHandlers()
   registerAiHandlers()
   registerInterfaceSizeHandlers()
+
+  registerTerminalHandlers({
+    ipc: ipcMain,
+    app,
+    getMainContents: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null),
+    fakeShell: process.env['E2E_TEST'] === '1'
+  })
 
   loadInterfaceSize()
   createWindow()

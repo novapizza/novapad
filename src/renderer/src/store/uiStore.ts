@@ -2,11 +2,12 @@ import { create } from 'zustand'
 import type { SchemaModel } from '../utils/schemaParse/types'
 import type { ReactNode } from 'react'
 import { toast } from '../lib/toast'
+import type { PanelBounds, TerminalPanelState, TerminalPlacement } from '../../../shared/terminal'
 
 export type ToastLevel = 'success' | 'info' | 'warn' | 'error' | 'progress'
 
 type Theme = string
-export type BottomPanelId = 'findResults' | 'console'
+export type BottomPanelId = 'findResults' | 'terminal'
 
 export type UIToggleKey =
   | 'showToolbar'
@@ -20,6 +21,11 @@ export type UIToggleKey =
   | 'indentationGuides'
   | 'columnSelectMode'
   | 'splitView'
+
+/** Whether a page covers the editor area: Settings, full-screen preview, Transform, Compare or the
+ *  CSV table. The terminal stays as it is under one, or keys would go to a shell nobody sees. */
+export const isPageOpen = (s: UIState): boolean =>
+  s.settingsOpen || (s.previewFullscreen && s.showPreview) || s.transformOpen || s.compareOpen || s.csvViewerOpen
 
 interface UIState {
   theme: Theme
@@ -96,8 +102,18 @@ interface UIState {
   /** Command palette. null = closed; otherwise the mode it opened in —
    *  'commands' (Mod+Shift+P) or 'files' (Mod+E, the old Quick Open). */
   commandPaletteMode: 'commands' | 'files' | null
+  /** Find results are open in the bottom panel. */
   showBottomPanel: boolean
+  /** Which one shows when Find results and the terminal share the bottom panel. */
   activeBottomPanel: BottomPanelId
+  /** The terminal panel. Closing it only hides it; its shells keep running. */
+  terminalOpen: boolean
+  terminalPlacement: TerminalPlacement
+  /** The floating panel's box; null until it was first moved or resized. */
+  terminalBounds: PanelBounds | null
+  /** Bumped when the user opens or moves the terminal, so it takes the keyboard (session
+   *  restore doesn't). */
+  terminalFocusNonce: number
   csvViewerOpen: boolean
   csvViewerText: string
   csvViewerFileName: string
@@ -179,6 +195,14 @@ interface UIState {
   setCommandPalette: (mode: 'commands' | 'files' | null) => void
   setShowBottomPanel: (v: boolean) => void
   setActiveBottomPanel: (p: BottomPanelId) => void
+  /** Open the terminal, or bring it forward from behind Find results; close it if it shows. Does
+   *  nothing under a page (isPageOpen). */
+  toggleTerminal: () => void
+  closeTerminal: () => void
+  setTerminalPlacement: (p: TerminalPlacement) => void
+  setTerminalBounds: (b: PanelBounds) => void
+  /** Session restore only. */
+  restoreTerminal: (s: TerminalPanelState) => void
   /** Show a toast (Nova › Toasts, one at a time; lib/toast.ts draws it).
    *  Kinds: 'success' a result, 'error' a failure ("Couldn't …", the raw
    *  reason in `detail`), 'warn' not as asked, 'info' news, 'progress' a
@@ -263,6 +287,10 @@ export const useUIStore = create<UIState>((set, get) => ({
   commandPaletteMode: null,
   showBottomPanel: false,
   activeBottomPanel: 'findResults',
+  terminalOpen: false,
+  terminalPlacement: 'bottom',
+  terminalBounds: null,
+  terminalFocusNonce: 0,
   csvViewerOpen: false,
   csvViewerText: '',
   csvViewerFileName: '',
@@ -392,6 +420,19 @@ export const useUIStore = create<UIState>((set, get) => ({
     set(mode ? { ...CLOSE_TOP_OVERLAYS, commandPaletteMode: mode } : { commandPaletteMode: null }),
   setShowBottomPanel: (v) => set({ showBottomPanel: v }),
   setActiveBottomPanel: (p) => set({ activeBottomPanel: p }),
+  toggleTerminal: () =>
+    set((s) => {
+      if (isPageOpen(s)) return s
+      const behindFind = s.terminalPlacement === 'bottom' && s.showBottomPanel && s.activeBottomPanel !== 'terminal'
+      if (s.terminalOpen && !behindFind) return { terminalOpen: false }
+      return { terminalOpen: true, activeBottomPanel: 'terminal', terminalFocusNonce: s.terminalFocusNonce + 1 }
+    }),
+  closeTerminal: () => set({ terminalOpen: false }),
+  setTerminalPlacement: (p) =>
+    set((s) => ({ terminalPlacement: p, activeBottomPanel: 'terminal', terminalFocusNonce: s.terminalFocusNonce + 1 })),
+  setTerminalBounds: (b) => set({ terminalBounds: b }),
+  restoreTerminal: ({ open, placement, bounds }) =>
+    set({ terminalOpen: open, terminalPlacement: placement, terminalBounds: bounds, activeBottomPanel: 'terminal' }),
 
   addToast: (message, level = 'success', opts) => {
     const kind = level === 'warn' ? 'warning' : level

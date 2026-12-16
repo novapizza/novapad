@@ -14,6 +14,7 @@ A lightweight, fast, and modern text editor for Windows, macOS, and Linux. Built
 - **Schema → ER diagram** — `Ctrl+Alt+Shift+K` transforms a Prisma / DBML / DDL schema in the active buffer into a fullscreen ER diagram with pan/zoom and foreign-key edges.
 - **Compare with…** — right-click a tab → *Compare with* → pick another open buffer. Fullscreen diff overlay with side-by-side / unified views, inline word-level highlights, ignore-whitespace / ignore-case toggles, and patch copy-out.
 - **Live preview panes** for Markdown (GFM + highlight.js), SQL execution plans (EF Core–aware analyzer), and CSV (virtualized TableLens for huge files). All open with `Ctrl+P`, follow the active buffer, and support fullscreen toggle.
+- **Built-in terminal** — `` Ctrl+` `` opens a shell in tabs, in the File Explorer's folder: PowerShell 7 on Windows (`pwsh`, which must be installed), your default shell on macOS and Linux. Dock it at the bottom or right, or float it over the editor.
 - **Find / Replace / Find in Files** — regex, case, whole-word, and "Match X of Y" counter with vivid highlight.
 - **Tab UX**
   - Double-click the tab bar to open a new untitled document.
@@ -32,7 +33,7 @@ A lightweight, fast, and modern text editor for Windows, macOS, and Linux. Built
 
 ## Build from source
 
-Requires Node.js 20+ and [pnpm](https://pnpm.io) 9 (the version is pinned in `package.json`; `corepack enable` picks it up automatically).
+Requires Node.js 20+ and [pnpm](https://pnpm.io) 9 (the version is pinned in `package.json`; `corepack enable` picks it up automatically). On Linux, `pnpm install` also compiles the terminal's native module (`node-pty`), which needs Python 3, `make` and a C++ compiler.
 
 > **Use pnpm, not npm.** `.npmrc` sets `omit=optional` to skip an unused ~300 MB TensorFlow binary; under npm that also drops the platform binaries rollup and esbuild need, and the build fails with `Cannot find module '@rollup/rollup-<platform>'`.
 
@@ -87,6 +88,7 @@ pnpm run test:e2e:report   # open the HTML report from the last run
 | `Ctrl/Cmd + D` | Duplicate line |
 | `Alt + Up/Down` | Move line up/down |
 | `Ctrl/Cmd + B` | Toggle sidebar |
+| `` Ctrl + ` `` | Toggle terminal |
 | `Ctrl/Cmd + Tab` / `Ctrl/Cmd + Shift + Tab` | Next / Previous tab |
 | `Alt + Left/Right` | Navigation history back/forward |
 

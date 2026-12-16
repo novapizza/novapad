@@ -370,6 +370,12 @@ export function buildMenu(win: BrowserWindow, recentFiles: string[] = []): void 
           ...displayKey('CmdOrCtrl+P'),
           click: () => win.webContents.send('editor:command', 'togglePreview')
         },
+        {
+          // Ctrl on macOS too: the system keeps Cmd+` for switching windows.
+          label: 'Terminal',
+          ...displayKey('Ctrl+`'),
+          click: () => win.webContents.send('ui:toggle-terminal')
+        },
         { type: 'separator' },
         {
           id: 'toggle-word-wrap',
