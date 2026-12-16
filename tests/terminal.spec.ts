@@ -1,6 +1,6 @@
 // E2E for the built-in terminal panel: where it docks, that moving or closing it keeps its shells,
 // and that its placement survives a restart. E2E runs get a fake shell (src/main/terminal/
-// fakeShell.ts) that numbers itself and echoes, so these pass on a machine without PowerShell.
+// fakeShell.ts) that numbers itself and echoes, so these are the same on every machine.
 import fs from 'fs'
 import type { ElectronApplication, Page } from 'playwright'
 import { test, expect, launchApp, makeUserDataDir, MOD, sendIPC, setEditorText } from './fixtures'
@@ -33,7 +33,7 @@ test('terminal docks, floats and closes next to the File Explorer, keeping its s
   await test.step('Ctrl+` opens it in the bottom panel with one session that has the keyboard', async () => {
     await page.keyboard.press('Control+`')
     await expect(bottom.getByRole('heading', { name: 'Terminal' })).toBeVisible()
-    await expect(sessions).toHaveText(['pwsh 1'])
+    await expect(sessions).toHaveText(['fake 1'])
     await expect(screen).toContainText('fake shell 1 in')
     await page.keyboard.type('typed-one')
     await expect(screen).toContainText('typed-one')
@@ -143,13 +143,13 @@ test('terminal docks, floats and closes next to the File Explorer, keeping its s
 
   await test.step('a window reload finds the running sessions again, each once', async () => {
     await button('New session').click()
-    await expect(sessions).toHaveText(['pwsh 1', 'pwsh 2'])
+    await expect(sessions).toHaveText(['fake 1', 'fake 2'])
     await expect(screen).toContainText('fake shell 2 in')
     await page.reload()
     await page.waitForSelector('[data-testid="app"]')
     await expect(terminal).toHaveCount(0)
     await sendIPC(electronApp, 'ui:toggle-terminal')
-    await expect(sessions).toHaveText(['pwsh 1', 'pwsh 2'])
+    await expect(sessions).toHaveText(['fake 1', 'fake 2'])
     await sessions.first().click()
     await expect(screen).toContainText('typed-two')
     await page.keyboard.type('once')
@@ -158,7 +158,7 @@ test('terminal docks, floats and closes next to the File Explorer, keeping its s
 
   await test.step('End session closes its tab; the last one closes the panel', async () => {
     await button('End session').click()
-    await expect(sessions).toHaveText(['pwsh 2'])
+    await expect(sessions).toHaveText(['fake 2'])
     await button('End session').click()
     await expect(terminal).toHaveCount(0)
     await sendIPC(electronApp, 'ui:toggle-terminal')
@@ -167,7 +167,7 @@ test('terminal docks, floats and closes next to the File Explorer, keeping its s
 })
 
 // Session restore runs only without E2E_TEST, so this one has the real shell, or the message that
-// PowerShell is missing. It looks at the panel alone.
+// there is none. It looks at the panel alone.
 test('terminal placement and floating box come back after a restart', async () => {
   test.slow() // Two launches, and Electron can take many seconds to exit after 'quit'.
   const dir = makeUserDataDir()

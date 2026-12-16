@@ -13,6 +13,7 @@ function setup() {
   const sessions = createTerminalSessions({
     send: (event) => sent.push(event),
     getFolder,
+    shellName: () => 'zsh',
     makeSession: (deps) => {
       const entry = { deps, received: [] as unknown[], dispose: vi.fn() }
       made.push(entry)
@@ -36,7 +37,7 @@ describe('terminal sessions', () => {
     expect(made).toHaveLength(1)
     expect(made[0].deps.getFolder).toBe(getFolder)
     expect(sent).toEqual([
-      { type: 'added', sessionId: 's1', title: 'pwsh 1' },
+      { type: 'added', sessionId: 's1', title: 'zsh 1' },
       { type: 'replay', data: '', sessionId: 's1' }
     ])
   })
@@ -47,7 +48,7 @@ describe('terminal sessions', () => {
     sessions.handle({ type: 'new' })
 
     expect(made).toHaveLength(2)
-    expect(ofType(sent, 'added').at(-1)).toEqual({ type: 'added', sessionId: 's2', title: 'pwsh 2' })
+    expect(ofType(sent, 'added').at(-1)).toEqual({ type: 'added', sessionId: 's2', title: 'zsh 2' })
   })
 
   it('routes a message only to the session it names', () => {
@@ -98,7 +99,7 @@ describe('terminal sessions', () => {
     sessions.attach()
 
     expect(made).toHaveLength(2)
-    expect(ofType(sent, 'added').at(-1)).toEqual({ type: 'added', sessionId: 's2', title: 'pwsh 2' })
+    expect(ofType(sent, 'added').at(-1)).toEqual({ type: 'added', sessionId: 's2', title: 'zsh 2' })
   })
 
   it('lists the open sessions to a reloaded window instead of opening more', () => {

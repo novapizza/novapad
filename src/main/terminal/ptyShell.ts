@@ -1,4 +1,5 @@
 import type * as NodePty from 'node-pty'
+import type { ShellProgram } from './defaultShell'
 
 /** One running shell, as session.ts drives it. */
 export interface Shell {
@@ -7,11 +8,11 @@ export interface Shell {
   write(data: string): void
   resize(cols: number, rows: number): void
   kill(): void
+  /** Ends a shell that outlives kill(). Not on Windows, where kill() already ends it for certain. */
+  forceKill?(): void
 }
 
-export interface ShellOptions {
-  shellPath: string
-  args: string[]
+export interface ShellOptions extends ShellProgram {
   cwd: string
   cols: number
   rows: number
@@ -49,7 +50,7 @@ function endShellFirst(proc: NodePty.IPty): void {
 }
 
 /** node-pty is loaded here, on the first shell, so the app starts without it. */
-export const startPty: StartShell = ({ shellPath, args, cwd, cols, rows }) => {
+export const startPty: StartShell = ({ shellPath, args, env, cwd, cols, rows }) => {
   let nodePty: typeof NodePty
   try {
     nodePty = require('node-pty')
@@ -58,10 +59,10 @@ export const startPty: StartShell = ({ shellPath, args, cwd, cols, rows }) => {
       `the terminal's native module (node-pty) could not be loaded for ${process.platform}-${process.arch}: ${(err as Error).message}`
     )
   }
-  return wrapPty(nodePty.spawn(shellPath, args, { name: 'xterm-256color', cols, rows, cwd, env: process.env }))
+  return wrapPty(nodePty.spawn(shellPath, args, { name: 'xterm-256color', cols, rows, cwd, env }))
 }
 
-export function wrapPty(proc: NodePty.IPty): Shell {
+export function wrapPty(proc: NodePty.IPty, platform: NodeJS.Platform = process.platform): Shell {
   endShellFirst(proc)
   return {
     onData: (cb) => void proc.onData(cb),
@@ -74,6 +75,8 @@ export function wrapPty(proc: NodePty.IPty): Shell {
         // The shell has exited and node-pty has yet to report it.
       }
     },
-    kill: () => proc.kill()
+    kill: () => proc.kill(),
+    // node-pty ignores a failure here, such as a shell that now runs as root.
+    ...(platform === 'win32' ? {} : { forceKill: () => proc.kill('SIGKILL') })
   }
 }

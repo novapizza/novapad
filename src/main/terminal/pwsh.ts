@@ -1,26 +1,23 @@
 import * as fs from 'fs'
 import * as path from 'path'
 
+// PowerShell 7, the terminal's shell on Windows.
+
 export interface PwshLookup {
-  platform: NodeJS.Platform
   envPath: string | undefined
   exists: (candidate: string) => boolean
 }
 
-/** Where macOS installs pwsh (Homebrew on Apple silicon and Intel, the .pkg). An app opened from
- *  Finder or the Dock gets a PATH without them. */
-const MAC_FOLDERS = ['/opt/homebrew/bin', '/usr/local/bin']
-
-/** pwsh in the first folder on PATH that has it, or in one of macOS's usual folders. */
-export function resolvePwsh({ platform, envPath, exists }: PwshLookup): string {
-  const fileName = platform === 'win32' ? 'pwsh.exe' : 'pwsh'
-  const folders = (envPath ?? '').split(path.delimiter).filter(Boolean)
-  const found = [...folders, ...(platform === 'darwin' ? MAC_FOLDERS : [])]
-    .map((dir) => path.join(dir, fileName))
+/** pwsh.exe in the first folder on PATH that has it. */
+export function resolvePwsh({ envPath, exists }: PwshLookup): string {
+  const found = (envPath ?? '')
+    .split(path.delimiter)
+    .filter(Boolean)
+    .map((dir) => path.join(dir, 'pwsh.exe'))
     .find(exists)
   if (!found) {
     throw new Error(
-      `PowerShell 7 (pwsh) not found: no ${fileName} on PATH.\n` +
+      'PowerShell 7 (pwsh) not found: no pwsh.exe on PATH.\n' +
         'Install it from https://github.com/PowerShell/PowerShell, then restart NovaPad.'
     )
   }
@@ -39,12 +36,9 @@ const STARTUP_COMMAND = [
 ].join('; ')
 
 // An interactive shell: no -NonInteractive and no -File; -NoExit keeps it open after the
-// start-up command. Execution policy exists only on Windows; "Bypass" applies to this one
-// process. -Command goes last: pwsh reads everything after it as the command.
-export function pwshArgs(platform: NodeJS.Platform): string[] {
-  const policy = platform === 'win32' ? ['-ExecutionPolicy', 'Bypass'] : []
-  return ['-NoProfile', ...policy, '-NoExit', '-Command', STARTUP_COMMAND]
-}
+// start-up command. Execution policy "Bypass" applies to this one process. -Command goes last: pwsh
+// reads everything after it as the command.
+export const PWSH_ARGS = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-Command', STARTUP_COMMAND]
 
 // A Microsoft Store install puts pwsh.exe on PATH as an app execution alias (a link into
 // C:\Program Files\WindowsApps). fs.existsSync reports it as missing because stat fails with

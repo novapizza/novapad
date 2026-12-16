@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import path from 'path'
-import { executableExists, resolvePwsh } from '../../src/main/terminal/pwsh'
+import { executableExists, PWSH_ARGS, resolvePwsh } from '../../src/main/terminal/pwsh'
 
-// Finding pwsh on disk. The filesystem is the faked boundary. A Microsoft Store install puts
-// pwsh.exe on PATH as an app execution alias in %LOCALAPPDATA%\Microsoft\WindowsApps: Node's
-// fs.existsSync reports it as missing (stat fails with EACCES), while lstat sees a link.
+// Finding pwsh on disk, and its start-up command. The filesystem is the faked boundary. A Microsoft
+// Store install puts pwsh.exe on PATH as an app execution alias in
+// %LOCALAPPDATA%\Microsoft\WindowsApps: Node's fs.existsSync reports it as missing (stat fails with
+// EACCES), while lstat sees a link.
 
 const STORE_ALIAS = 'C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe'
 
@@ -32,26 +33,30 @@ describe('terminal pwsh lookup', () => {
   })
 
   it('takes the first folder on PATH that has pwsh', () => {
-    const [first, second] = [path.join('/a', 'pwsh'), path.join('/b', 'pwsh')]
+    const [first, second] = [path.join('/a', 'pwsh.exe'), path.join('/b', 'pwsh.exe')]
     const envPath = ['/empty', '', '/a', '/b'].join(path.delimiter)
     const exists = (p: string) => p === first || p === second
 
-    expect(resolvePwsh({ platform: 'linux', envPath, exists })).toBe(first)
-  })
-
-  it("looks in Homebrew's folder on macOS, which an app opened from Finder has not on its PATH", () => {
-    const brew = path.join('/opt/homebrew/bin', 'pwsh')
-    const exists = (p: string) => p === brew
-
-    expect(resolvePwsh({ platform: 'darwin', envPath: '/usr/bin', exists })).toBe(brew)
-    expect(() => resolvePwsh({ platform: 'linux', envPath: '/usr/bin', exists })).toThrow()
+    expect(resolvePwsh({ envPath, exists })).toBe(first)
   })
 
   it('says how to get pwsh when PATH has none, or is not set', () => {
     for (const envPath of ['/a', undefined]) {
-      expect(() => resolvePwsh({ platform: 'linux', envPath, exists: () => false })).toThrow(
-        /PowerShell 7 \(pwsh\) not found[\s\S]*Install it from https:/
+      expect(() => resolvePwsh({ envPath, exists: () => false })).toThrow(
+        /PowerShell 7 \(pwsh\) not found: no pwsh\.exe on PATH[\s\S]*Install it from https:/
       )
     }
+  })
+
+  // NOT-005 Q2 option A: UTF-8 without BOM both ways, set by the script itself. pwsh hides its
+  // banner when it runs a command, so the start-up command prints the same "PowerShell <version>".
+  it('sets UTF-8 for console input, output and pipes, and still shows the banner', () => {
+    const command = PWSH_ARGS.at(-1)
+
+    expect(command).toContain('$utf8 = [System.Text.UTF8Encoding]::new($false)')
+    expect(command).toContain('[Console]::InputEncoding = $utf8')
+    expect(command).toContain('[Console]::OutputEncoding = $utf8')
+    expect(command).toContain('$OutputEncoding = $utf8')
+    expect(command).toContain('Write-Host "PowerShell $($PSVersionTable.PSVersion)"')
   })
 })

@@ -23,7 +23,7 @@ export type TerminalRequest =
   | { type: 'kill'; sessionId: string }
 
 export interface TerminalError {
-  code: 'PWSH_NOT_FOUND' | 'SPAWN_FAILED'
+  code: 'SHELL_NOT_FOUND' | 'SPAWN_FAILED'
   message: string
 }
 

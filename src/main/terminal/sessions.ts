@@ -1,8 +1,9 @@
 import { MAX_TERMINALS, type TerminalEvent } from '../../shared/terminal'
+import { defaultShellName } from './defaultShell'
 import { createSession, type Session, type SessionDeps } from './session'
 
 /**
- * The terminal's tabs: several sessions (session.ts, one pwsh each) talking to the one panel. Every
+ * The terminal's tabs: several sessions (session.ts, one shell each) talking to the one panel. Every
  * message carries the sessionId of its tab; {type:'added'} comes before any message of its session
  * and {type:'closed'} once it ended.
  */
@@ -20,6 +21,8 @@ export interface TerminalSessionsDeps {
   getFolder: SessionDeps['getFolder']
   startShell?: SessionDeps['startShell']
   findShell?: SessionDeps['findShell']
+  /** Names the tabs: "zsh 1". */
+  shellName?: () => string
   makeSession?: (deps: SessionDeps) => Session
 }
 
@@ -28,6 +31,7 @@ export function createTerminalSessions({
   getFolder,
   startShell,
   findShell,
+  shellName = defaultShellName,
   makeSession = createSession
 }: TerminalSessionsDeps): TerminalSessions {
   const sessions = new Map<string, { title: string; session: Session }>()
@@ -44,7 +48,7 @@ export function createTerminalSessions({
     opened += 1
     const sessionId = `s${opened}`
     const entry = {
-      title: `pwsh ${opened}`,
+      title: `${shellName()} ${opened}`,
       session: makeSession({
         send: (event) => send({ ...event, sessionId }),
         onEnded: () => {

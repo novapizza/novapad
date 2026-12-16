@@ -14,7 +14,7 @@ A lightweight, fast, and modern text editor for Windows, macOS, and Linux. Built
 - **Schema → ER diagram** — `Ctrl+Alt+Shift+K` transforms a Prisma / DBML / DDL schema in the active buffer into a fullscreen ER diagram with pan/zoom and foreign-key edges.
 - **Compare with…** — right-click a tab → *Compare with* → pick another open buffer. Fullscreen diff overlay with side-by-side / unified views, inline word-level highlights, ignore-whitespace / ignore-case toggles, and patch copy-out.
 - **Live preview panes** for Markdown (GFM + highlight.js), SQL execution plans (EF Core–aware analyzer), and CSV (virtualized TableLens for huge files). All open with `Ctrl+P`, follow the active buffer, and support fullscreen toggle.
-- **Built-in terminal** — `` Ctrl+` `` opens PowerShell 7 (`pwsh`, installed separately) in tabs, in the File Explorer's folder. Dock it at the bottom or right, or float it over the editor.
+- **Built-in terminal** — `` Ctrl+` `` opens a shell in tabs, in the File Explorer's folder: PowerShell 7 on Windows (`pwsh`, which must be installed), your default shell on macOS and Linux. Dock it at the bottom or right, or float it over the editor.
 - **Find / Replace / Find in Files** — regex, case, whole-word, and "Match X of Y" counter with vivid highlight.
 - **Tab UX**
   - Double-click the tab bar to open a new untitled document.

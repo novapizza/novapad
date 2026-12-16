@@ -87,14 +87,15 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         )
       },
       {
-        title: 'Use PowerShell in the app',
+        title: 'Use a terminal in the app',
         body: (
           <>
-            <strong>View › Terminal</strong> (<span className="font-mono">Ctrl+`</span>) opens
-            PowerShell 7 in up to eight tabs, in the File Explorer&apos;s folder. Dock it at the
-            bottom or to the right, or let it float over the editor, with the buttons in its header.
-            Closing the panel keeps your sessions running; the bin button ends one. It needs
-            PowerShell 7 (<span className="font-mono">pwsh</span>) on your computer.
+            <strong>View › Terminal</strong> (<span className="font-mono">Ctrl+`</span>) opens a
+            shell in up to eight tabs, in the File Explorer&apos;s folder: PowerShell 7 on Windows
+            (<span className="font-mono">pwsh</span>, which must be installed), your default shell
+            on macOS and Linux. Dock it at the bottom or to the right, or let it float over the
+            editor, with the buttons in its header. Closing the panel keeps your sessions running;
+            the bin button ends one.
           </>
         )
       },

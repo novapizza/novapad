@@ -43,6 +43,15 @@ describe('terminal node-pty adapter', () => {
     expect(proc.kill).toHaveBeenCalledTimes(1)
   })
 
+  it('forces a shell to end with SIGKILL, except on Windows, where node-pty takes no signal', () => {
+    const { proc } = fakePty()
+
+    wrapPty(proc as never, 'linux').forceKill!()
+
+    expect(proc.kill).toHaveBeenCalledWith('SIGKILL')
+    expect(wrapPty(proc as never, 'win32').forceKill).toBeUndefined()
+  })
+
   it('ignores a resize that node-pty refuses because the shell has just exited', () => {
     const { shell, proc } = fakePty()
     proc.resize.mockImplementation(() => {

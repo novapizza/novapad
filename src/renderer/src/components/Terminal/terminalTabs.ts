@@ -44,7 +44,7 @@ const GREY = '\x1b[90m'
 const RESET = '\x1b[0m'
 
 const exitNotice = (exitCode: number | null, signal: string | null): string =>
-  signal ? `PowerShell was ended by ${signal}.` : `PowerShell exited with code ${exitCode}.`
+  signal ? `Shell was ended by signal ${signal}.` : `Shell exited with code ${exitCode}.`
 
 /** Feeds one session's events to its terminal, and the user's keys and the grid's size back. */
 function connectTerminal(

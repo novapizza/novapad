@@ -1,5 +1,5 @@
 import type { App, IpcMain, WebContents } from 'electron'
-import { createFakeShellStarter } from '../terminal/fakeShell'
+import { createFakeShellStarter, FAKE_SHELL } from '../terminal/fakeShell'
 import { createTerminalSessions } from '../terminal/sessions'
 
 export interface TerminalIpcDeps {
@@ -26,7 +26,9 @@ export function registerTerminalHandlers({ ipc, app, getMainContents, fakeShell 
       if (contents && !contents.isDestroyed()) contents.send('terminal:event', event)
     },
     getFolder: () => folder,
-    ...(fakeShell ? { startShell: createFakeShellStarter(), findShell: () => 'fake' } : {})
+    ...(fakeShell
+      ? { startShell: createFakeShellStarter(), findShell: () => FAKE_SHELL, shellName: () => 'fake' }
+      : {})
   })
 
   const onMain = (channel: string, handle: (payload: unknown) => void): void => {

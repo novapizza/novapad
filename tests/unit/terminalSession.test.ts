@@ -1,13 +1,13 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import path from 'path'
-import { createSession, type SessionDeps, MAX_SCROLLBACK_CHARS } from '../../src/main/terminal/session'
+import { createSession, KILL_GRACE_MS, type SessionDeps, MAX_SCROLLBACK_CHARS } from '../../src/main/terminal/session'
 import type { ShellOptions } from '../../src/main/terminal/ptyShell'
 import type { SessionEvent } from '../../src/shared/terminal'
 
-// One terminal tab's shell. Only the boundaries are faked: the pty (startShell), the pwsh lookup
+// One terminal tab's shell. Only the boundaries are faked: the pty (startShell), the shell lookup
 // (findShell), the filesystem (isDirectory), the home folder and the File Explorer's folder.
 
-const PWSH = path.join(path.sep, 'usr', 'bin', 'pwsh')
+const PROGRAM = { shellPath: path.join(path.sep, 'bin', 'zsh'), args: ['-l'], env: { LANG: 'C' } }
 const WORK = path.join(path.sep, 'work')
 const HOME = path.join(path.sep, 'home', 'me')
 
@@ -51,8 +51,7 @@ function setup(overrides: Partial<SessionDeps> = {}) {
   const session = createSession({
     send: (event) => sent.push(event),
     onEnded: () => {},
-    platform: 'linux',
-    findShell: () => PWSH,
+    findShell: () => PROGRAM,
     isDirectory: (p) => p === WORK || p === HOME,
     homedir: () => HOME,
     getFolder,
@@ -72,45 +71,20 @@ const ofType = <T extends SessionEvent['type']>(sent: SessionEvent[], type: T) =
   sent.filter((m): m is Extract<SessionEvent, { type: T }> => m.type === type)
 
 const notFound = () => {
-  throw new Error('PowerShell 7 (pwsh) not found')
+  throw new Error('No shell found')
 }
 
-describe('terminal session: starting pwsh', () => {
-  it('spawns pwsh with -NoProfile, its start-up command and the requested size', () => {
+describe('terminal session: starting the shell', () => {
+  it('spawns the shell that was found, with its arguments and environment, in the requested size', () => {
     const { startShell } = started()
 
     expect(startShell).toHaveBeenCalledTimes(1)
     expect(startShell).toHaveBeenCalledWith({
-      shellPath: PWSH,
-      args: ['-NoProfile', '-NoExit', '-Command', expect.any(String)],
+      ...PROGRAM,
       cwd: WORK,
       cols: 80,
       rows: 24
     })
-  })
-
-  it('adds -ExecutionPolicy Bypass on Windows only, before the start-up command', () => {
-    const { startShell } = started({ platform: 'win32' })
-
-    expect(startShell).toHaveBeenCalledWith(
-      expect.objectContaining({
-        args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-Command', expect.any(String)]
-      })
-    )
-  })
-
-  // NOT-005 Q2 option A: UTF-8 without BOM both ways, set by the script itself. pwsh hides its
-  // banner when it runs a command, so the start-up command prints the same "PowerShell <version>".
-  it('sets UTF-8 for console input, output and pipes, and still shows the banner', () => {
-    const { startShell } = started()
-    const args = startShell.mock.calls[0][0].args as string[]
-    const command = args[args.length - 1]
-
-    expect(command).toContain('$utf8 = [System.Text.UTF8Encoding]::new($false)')
-    expect(command).toContain('[Console]::InputEncoding = $utf8')
-    expect(command).toContain('[Console]::OutputEncoding = $utf8')
-    expect(command).toContain('$OutputEncoding = $utf8')
-    expect(command).toContain('Write-Host "PowerShell $($PSVersionTable.PSVersion)"')
   })
 
   it('clamps the start size to 1..1000 whole cells', () => {
@@ -208,16 +182,16 @@ describe('terminal session: input, output and resize', () => {
 })
 
 describe('terminal session: errors', () => {
-  it('tells the view when pwsh is not found, without spawning or throwing', () => {
+  it('tells the view when no shell is found, without spawning or throwing', () => {
     const ctx = setup({ findShell: notFound })
 
     expect(() => ctx.session.handle({ type: 'start', cols: 80, rows: 24 })).not.toThrow()
 
     expect(ctx.startShell).not.toHaveBeenCalled()
     const [msg] = ofType(ctx.sent, 'error')
-    expect(msg.error).toMatchObject({ code: 'PWSH_NOT_FOUND' })
-    expect((msg.error as { message: string }).message).toMatch(/PowerShell 7 \(pwsh\) not found/)
-    expect(ofType(ctx.sent, 'state').at(-1)).toMatchObject({ status: 'error', error: { code: 'PWSH_NOT_FOUND' } })
+    expect(msg.error).toMatchObject({ code: 'SHELL_NOT_FOUND' })
+    expect((msg.error as { message: string }).message).toMatch(/No shell found/)
+    expect(ofType(ctx.sent, 'state').at(-1)).toMatchObject({ status: 'error', error: { code: 'SHELL_NOT_FOUND' } })
   })
 
   it('tells the view when the pty cannot be spawned, without throwing', () => {
@@ -230,7 +204,7 @@ describe('terminal session: errors', () => {
     expect(() => ctx.session.handle({ type: 'start', cols: 80, rows: 24 })).not.toThrow()
 
     expect(ofType(ctx.sent, 'error')).toEqual([
-      { type: 'error', error: { code: 'SPAWN_FAILED', message: 'Could not start pwsh: posix_spawnp failed' } }
+      { type: 'error', error: { code: 'SPAWN_FAILED', message: `Could not start ${PROGRAM.shellPath}: posix_spawnp failed` } }
     ])
   })
 })
@@ -264,14 +238,14 @@ describe('terminal session: exit and stop', () => {
     expect(startShell).toHaveBeenCalledTimes(2)
   })
 
-  it('kills pwsh on End session (kill)', () => {
+  it('kills the shell on End session (kill)', () => {
     const { session, shell } = started()
     session.handle({ type: 'kill' })
 
     expect(shell.kill).toHaveBeenCalledTimes(1)
   })
 
-  it('kills pwsh once, however often it is ended and even when the app quits meanwhile', () => {
+  it('kills the shell once, however often it is ended and even when the app quits meanwhile', () => {
     const { session, shell } = started()
     session.handle({ type: 'kill' })
     session.handle({ type: 'kill' })
@@ -280,7 +254,7 @@ describe('terminal session: exit and stop', () => {
     expect(shell.kill).toHaveBeenCalledTimes(1)
   })
 
-  it('ends the session once pwsh exits after End session (kill)', () => {
+  it('ends the session once the shell exits after End session (kill)', () => {
     const onEnded = vi.fn()
     const { session, shell } = started({ onEnded })
     session.handle({ type: 'kill' })
@@ -290,7 +264,7 @@ describe('terminal session: exit and stop', () => {
     expect(onEnded).toHaveBeenCalledTimes(1)
   })
 
-  it('ends the session at once on End session when pwsh already exited or never started', () => {
+  it('ends the session at once on End session when the shell already exited or never started', () => {
     for (const before of ['exited', 'idle', 'error']) {
       const onEnded = vi.fn()
       const ctx =
@@ -314,7 +288,7 @@ describe('terminal session: exit and stop', () => {
     expect(startShell).toHaveBeenCalledTimes(1)
   })
 
-  it('does not end the session when pwsh exits by itself', () => {
+  it('does not end the session when the shell exits by itself', () => {
     const onEnded = vi.fn()
     const { shell } = started({ onEnded })
     shell.emitExit(0, null)
@@ -331,7 +305,7 @@ describe('terminal session: exit and stop', () => {
     expect(onEnded).not.toHaveBeenCalled()
   })
 
-  it('kills pwsh on dispose and sends nothing afterwards', () => {
+  it('kills the shell on dispose and sends nothing afterwards', () => {
     const { session, sent, shell } = started()
     const sentBefore = sent.length
 
@@ -343,7 +317,7 @@ describe('terminal session: exit and stop', () => {
     expect(sent.length).toBe(sentBefore)
   })
 
-  it('starts no pwsh after dispose', () => {
+  it('starts no shell after dispose', () => {
     const { session, startShell } = setup()
 
     session.dispose()
@@ -358,6 +332,56 @@ describe('terminal session: exit and stop', () => {
     expect(() => session.dispose()).not.toThrow()
   })
 
+})
+
+// macOS and Linux: kill() hangs up, which a shell can ignore, so it can also be forced to end.
+describe('terminal session: a shell that does not exit on End session', () => {
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+
+  function ending() {
+    const shell = { ...fakeShell(), forceKill: vi.fn() }
+    const onEnded = vi.fn()
+    const { session, sent } = started({ onEnded, startShell: () => shell as never })
+    session.handle({ type: 'kill' })
+    return { session, sent, shell, onEnded }
+  }
+
+  it('is forced to end after the grace period, and its tab closes whatever it does next', () => {
+    const { sent, shell, onEnded } = ending()
+    vi.advanceTimersByTime(KILL_GRACE_MS - 1)
+    expect(shell.forceKill).not.toHaveBeenCalled()
+    expect(onEnded).not.toHaveBeenCalled()
+
+    vi.advanceTimersByTime(1)
+    const sentBefore = sent.length
+    shell.emitData('late')
+    shell.emitExit(0, '9')
+
+    expect(shell.kill).toHaveBeenCalledTimes(1)
+    expect(shell.forceKill).toHaveBeenCalledTimes(1)
+    expect(onEnded).toHaveBeenCalledTimes(1)
+    expect(sent).toHaveLength(sentBefore)
+  })
+
+  it('is not forced when it exits in time', () => {
+    const { shell, onEnded } = ending()
+    shell.emitExit(0, '1')
+    vi.runAllTimers()
+
+    expect(shell.forceKill).not.toHaveBeenCalled()
+    expect(onEnded).toHaveBeenCalledTimes(1)
+  })
+
+  it('is forced at once when the app quits meanwhile', () => {
+    const { session, shell, onEnded } = ending()
+    session.dispose()
+    expect(shell.forceKill).toHaveBeenCalledTimes(1)
+
+    vi.runAllTimers()
+    expect(shell.forceKill).toHaveBeenCalledTimes(1)
+    expect(onEnded).not.toHaveBeenCalled()
+  })
 })
 
 describe('terminal session: replay after a window reload', () => {

@@ -106,7 +106,7 @@ describe('terminal tab', () => {
     receive({ type: 'replay', data: 'old output' })
     receive({ type: 'state', status: 'exited', exitCode: 1, error: null })
 
-    expect(written()).toMatch(/old output[^]*PowerShell exited with code 1\./)
+    expect(written()).toMatch(/old output[^]*Shell exited with code 1\./)
   })
 
   it.each([
@@ -138,7 +138,7 @@ describe('terminal tab', () => {
 
   it('shows why a shell did not start, once, though state and event both carry the error', () => {
     const { receive, written } = oneTab()
-    const error = { code: 'PWSH_NOT_FOUND', message: 'PowerShell 7 (pwsh) not found.\nInstall PowerShell 7.' }
+    const error = { code: 'SHELL_NOT_FOUND', message: 'PowerShell 7 (pwsh) not found.\nInstall PowerShell 7.' }
     receive({ type: 'state', status: 'idle', exitCode: null, error: null })
 
     receive({ type: 'state', status: 'error', exitCode: null, error })
@@ -150,8 +150,8 @@ describe('terminal tab', () => {
 
   it('shows one notice when the running shell exits, with its code or signal', () => {
     for (const [exit, notice] of [
-      [{ exitCode: 3, signal: null }, 'PowerShell exited with code 3.'],
-      [{ exitCode: 0, signal: '9' }, 'PowerShell was ended by 9.']
+      [{ exitCode: 3, signal: null }, 'Shell exited with code 3.'],
+      [{ exitCode: 0, signal: '9' }, 'Shell was ended by signal 9.']
     ] as const) {
       const { receive, written } = oneTab()
       receive({ type: 'state', status: 'running', exitCode: null, error: null })
@@ -159,13 +159,13 @@ describe('terminal tab', () => {
       receive({ type: 'state', status: 'exited', exitCode: exit.exitCode, error: null })
       receive({ type: 'exit', ...exit })
 
-      expect(occurrences(written(), 'PowerShell ')).toBe(1)
+      expect(occurrences(written(), 'Shell ')).toBe(1)
       expect(written()).toContain(notice)
     }
   })
 
   it('shows the error or exit of a session that ended before the window reloaded, without starting it', () => {
-    const error = { code: 'PWSH_NOT_FOUND', message: 'PowerShell 7 (pwsh) not found.' }
+    const error = { code: 'SHELL_NOT_FOUND', message: 'PowerShell 7 (pwsh) not found.' }
     const failed = oneTab()
     const exited = oneTab()
 
@@ -173,7 +173,7 @@ describe('terminal tab', () => {
     exited.receive({ type: 'state', status: 'exited', exitCode: 1, error: null })
 
     expect(failed.written()).toContain('PowerShell 7 (pwsh) not found.')
-    expect(exited.written()).toContain('PowerShell exited with code 1.')
+    expect(exited.written()).toContain('Shell exited with code 1.')
     expect([...failed.sent, ...exited.sent]).toEqual([])
   })
 })

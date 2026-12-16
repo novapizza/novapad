@@ -1,7 +1,10 @@
+import type { ShellProgram } from './defaultShell'
 import type { StartShell } from './ptyShell'
 
+export const FAKE_SHELL: ShellProgram = { shellPath: 'fake', args: [], env: {} }
+
 /**
- * The shell of E2E runs (E2E_TEST=1), so the terminal's tests pass on a machine without pwsh. It
+ * The shell of E2E runs (E2E_TEST=1), so the terminal's tests are the same on every machine. It
  * prints its folder and a number that tells one shell from the next, then echoes what is typed.
  */
 export function createFakeShellStarter(): StartShell {

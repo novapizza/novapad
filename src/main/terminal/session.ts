@@ -9,25 +9,27 @@ import {
   type TerminalError,
   type TerminalRequest
 } from '../../shared/terminal'
-import { executableExists, pwshArgs, resolvePwsh } from './pwsh'
+import { findDefaultShell, type ShellProgram } from './defaultShell'
 import { startPty, type Shell, type StartShell } from './ptyShell'
 
 /**
- * One shell session: the pwsh of one terminal tab. It outlives its view: only {type:'kill'} (the
- * tab's End session) or dispose() ends the shell. Once a killed shell has exited (at once when none
- * is running) the session ends, calls onEnded, and ignores every later message. pwsh starts in the
- * File Explorer's folder at start time and stays there when that changes later.
+ * One shell session: the shell of one terminal tab. It outlives its view: only {type:'kill'} (the
+ * tab's End session) or dispose() ends the shell. Once a killed shell has exited or was given up on
+ * (at once when none is running) the session ends, calls onEnded, and ignores every later message.
+ * A shell starts in the File Explorer's folder at start time and stays there when that changes later.
  */
 
 export const MAX_SCROLLBACK_CHARS = 200_000
+
+/** How long a shell has to exit after End session before it is forced to (macOS and Linux). */
+export const KILL_GRACE_MS = 2000
 
 export interface SessionDeps {
   send: (event: SessionEvent) => void
   onEnded: () => void
   getFolder: () => string | null
   startShell?: StartShell
-  findShell?: () => string
-  platform?: NodeJS.Platform
+  findShell?: () => ShellProgram
   isDirectory?: (folder: string) => boolean
   homedir?: () => string
 }
@@ -42,7 +44,8 @@ export interface Session {
   dispose(): void
 }
 
-// A folder that cannot be read (deleted, drive unplugged) counts as missing: pwsh starts at home.
+// A folder that cannot be read (deleted, drive unplugged) counts as missing: the shell starts at
+// home.
 function isDirectoryOnDisk(folder: string): boolean {
   try {
     return fs.statSync(folder).isDirectory()
@@ -50,9 +53,6 @@ function isDirectoryOnDisk(folder: string): boolean {
     return false
   }
 }
-
-const findPwsh = (): string =>
-  resolvePwsh({ platform: process.platform, envPath: process.env.PATH, exists: (p) => executableExists(p) })
 
 const clampCells = (value: number): number => Math.min(MAX_CELLS, Math.max(MIN_CELLS, Math.round(value)))
 
@@ -68,8 +68,7 @@ export function createSession({
   onEnded,
   getFolder,
   startShell = startPty,
-  findShell = findPwsh,
-  platform = process.platform,
+  findShell = findDefaultShell,
   isDirectory = isDirectoryOnDisk,
   homedir = os.homedir
 }: SessionDeps): Session {
@@ -83,6 +82,7 @@ export function createSession({
   let disposed = false
   // The running shell was asked to end by {type:'kill'}.
   let endRequested = false
+  let graceTimer: NodeJS.Timeout | undefined
 
   function setState(status: SessionStatus, exitCode: number | null, error: TerminalError | null): void {
     state = { status, exitCode, error }
@@ -101,18 +101,18 @@ export function createSession({
   }
 
   function start(size: { cols: number; rows: number }): void {
-    let shellPath: string
+    let program: ShellProgram
     try {
-      shellPath = findShell()
+      program = findShell()
     } catch (err) {
-      fail('PWSH_NOT_FOUND', (err as Error).message)
+      fail('SHELL_NOT_FOUND', (err as Error).message)
       return
     }
     let started: Shell
     try {
-      started = startShell({ shellPath, args: pwshArgs(platform), cwd: startingFolder(), ...size })
+      started = startShell({ ...program, cwd: startingFolder(), ...size })
     } catch (err) {
-      fail('SPAWN_FAILED', `Could not start pwsh: ${(err as Error).message}`)
+      fail('SPAWN_FAILED', `Could not start ${program.shellPath}: ${(err as Error).message}`)
       return
     }
     shell = started
@@ -125,11 +125,21 @@ export function createSession({
     started.onExit((exitCode, signal) => {
       if (shell !== started) return
       shell = null
+      clearTimeout(graceTimer)
       setState('exited', exitCode, null)
       send({ type: 'exit', exitCode, signal })
       if (endRequested) end()
     })
     setState('running', null, null)
+  }
+
+  // On macOS and Linux kill() only hangs up, which a shell can ignore (trap '' HUP) or be out of
+  // reach of (exec sudo -i). Its tab closes all the same, and nothing it still prints is shown.
+  function forceEnd(): void {
+    const old = shell
+    shell = null
+    old?.forceKill?.()
+    end()
   }
 
   function end(): void {
@@ -167,6 +177,7 @@ export function createSession({
           // Windows reports the exit about a second later; node-pty must not be told twice.
           if (endRequested) return
           endRequested = true
+          if (shell.forceKill) graceTimer = setTimeout(forceEnd, KILL_GRACE_MS)
           shell.kill()
           return
       }
@@ -176,7 +187,10 @@ export function createSession({
       disposed = true
       const old = shell
       shell = null
-      if (!endRequested) old?.kill()
+      clearTimeout(graceTimer)
+      // The app quits: a shell that was already asked to end gets no more time.
+      if (endRequested) old?.forceKill?.()
+      else old?.kill()
     }
   }
 }

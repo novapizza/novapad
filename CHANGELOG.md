@@ -11,10 +11,11 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 ## [Unreleased]
 
 ### Added
-- **Terminal.** View › Terminal (`` Ctrl+` ``) opens PowerShell 7 in NovaPad, in up to eight tabs. It
-  docks at the bottom or to the right, or floats over the editor, next to the File Explorer and in
-  its folder. Closing the panel keeps the shells running; moving it keeps them and what they
-  printed. NovaPad remembers where it was. Needs PowerShell 7 (`pwsh`) installed.
+- **Terminal.** View › Terminal (`` Ctrl+` ``) opens a shell in NovaPad, in up to eight tabs:
+  PowerShell 7 on Windows (`pwsh`, which must be installed), your default shell on macOS and Linux.
+  It docks at the bottom or to the right, or floats over the editor, next to the File Explorer and
+  in its folder. Closing the panel keeps the shells running; moving it keeps them and what they
+  printed. NovaPad remembers where it was.
 
 ### Changed
 - **Choose interface size** in Settings › Appearance replaces Zoom window: 100%, 110%, 125% or

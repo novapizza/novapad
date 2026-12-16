@@ -519,7 +519,7 @@ export const COMMANDS: CommandDef[] = [
     section: 'View',
     // Ctrl on macOS too: the system keeps Cmd+` for switching windows.
     defaultKey: isMacOS() ? 'Ctrl+`' : 'Mod+`',
-    keywords: 'powershell pwsh shell console command line',
+    keywords: 'powershell pwsh shell bash zsh console command line',
     when: () => !isPageOpen(ui()),
     run: () => ui().toggleTerminal()
   },
