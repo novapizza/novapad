@@ -100,6 +100,17 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         )
       },
       {
+        title: 'Watch a skirmish while the AI answers',
+        body: (
+          <>
+            While an answer streams, two small pixel squads trade shots across the chat box and a
+            robot strolls between them. It fades back when you start typing and stays off when your
+            system asks for reduced motion. Turn it off in{' '}
+            <strong>Settings › AI assistant › Animate while answering</strong>.
+          </>
+        )
+      },
+      {
         title: 'Install updates when you choose',
         body: (
           <>

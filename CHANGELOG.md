@@ -16,6 +16,10 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
   It docks at the bottom or to the right, or floats over the editor, next to the File Explorer and
   in its folder. Closing the panel keeps the shells running; moving it keeps them and what they
   printed. NovaPad remembers where it was.
+- **A pixel skirmish while the AI answers.** Two small squads trade shots across the chat box, and
+  a robot strolls between them, until the answer finishes. It fades back when you start typing and
+  stays off when your system asks for reduced motion. Turn it off in Settings › AI assistant ›
+  Animate while answering.
 
 ### Changed
 - **Choose interface size** in Settings › Appearance replaces Zoom window: 100%, 110%, 125% or

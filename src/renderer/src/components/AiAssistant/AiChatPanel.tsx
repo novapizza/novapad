@@ -13,6 +13,7 @@ import { Select } from '../nova/SettingsRows'
 import { EmptyState } from '../nova/Feedback'
 import { ACCENT_ICON_BUTTON, BARE_ICON_BUTTON, BUTTON, ICON_BUTTON, TEXT_AREA } from '../nova/button-classes'
 import { QUICK_ACTIONS } from './quickActions'
+import { ComposerBattle } from './ComposerBattle'
 import type { ChatMessage } from '../../store/aiStore'
 
 /**
@@ -54,6 +55,7 @@ export default function AiChatPanel(): React.ReactElement {
   const availableModels = useAiStore((s) => s.availableModels)
   const loadModels = useAiStore((s) => s.loadModels)
   const aiDefaultContext = useConfigStore((s) => s.aiDefaultContext)
+  const aiComposerAnimation = useConfigStore((s) => s.aiComposerAnimation)
 
   const [draft, setDraft] = useState('')
   const [keyReady, setKeyReady] = useState<boolean | null>(null)
@@ -235,6 +237,7 @@ export default function AiChatPanel(): React.ReactElement {
         </div>
 
         <div className="flex items-end gap-3">
+          <div className="relative flex-1 min-w-0 rounded-lg">
           <textarea
             ref={inputRef}
             value={draft}
@@ -250,9 +253,12 @@ export default function AiChatPanel(): React.ReactElement {
             }}
             rows={2}
             placeholder="Ask about this file…"
-            className={`${TEXT_AREA} max-h-[160px] min-h-[52px] flex-1 min-w-0`}
+            className={`${TEXT_AREA} block w-full max-h-[160px] min-h-[52px]`}
             data-testid="ai-input"
           />
+            {/* The "answer is streaming" signal; fades back while you type the next question. */}
+            {aiComposerAnimation && <ComposerBattle active={busy} dimmed={draft.length > 0} />}
+          </div>
           {busy ? (
             <button
               type="button"

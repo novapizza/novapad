@@ -289,6 +289,13 @@ export function AiSection() {
           def={CONFIG_DEFAULTS.aiShowBadge}
           onChange={(v) => set('aiShowBadge', v)}
         />
+        <ToggleRow
+          label="Animate while answering"
+          description="Plays a small pixel skirmish in the chat box while an answer streams."
+          checked={config.aiComposerAnimation}
+          def={CONFIG_DEFAULTS.aiComposerAnimation}
+          onChange={(v) => set('aiComposerAnimation', v)}
+        />
         <Row label="Send by default" description="What goes with a question unless you pick otherwise in the chat.">
           <Controls>
             {config.aiDefaultContext !== CONFIG_DEFAULTS.aiDefaultContext && (
