@@ -81,6 +81,8 @@ export interface AppConfig {
   aiModel: string
   /** Show the floating provider badge at the bottom-right of the editor. */
   aiShowBadge: boolean
+  /** Play the pixel skirmish in the chat box while an answer streams. */
+  aiComposerAnimation: boolean
   /** What document context accompanies a prompt by default.
    *  'auto' = selection when one exists, otherwise the whole document. */
   aiDefaultContext: 'auto' | 'selection' | 'document' | 'none'
@@ -126,6 +128,7 @@ export const CONFIG_DEFAULTS: AppConfig = {
   aiProvider: 'gemini',
   aiModel: 'gemini-3.5-flash',
   aiShowBadge: true,
+  aiComposerAnimation: true,
   aiDefaultContext: 'auto',
   aiMaxContextChars: 200000
 }
