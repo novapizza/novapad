@@ -125,6 +125,16 @@ const api = {
     hashFiles: (algo: string) => ipcRenderer.invoke('tools:hash-files', algo)
   },
 
+  // Settings › Editor colours › Import VS Code theme
+  theme: {
+    /** Pick a VS Code theme file. Returns { canceled, theme, error }. */
+    importVscode: () => ipcRenderer.invoke('theme:import-vscode'),
+    /** Browse Open VSX: theme extensions matching a query, most downloaded first. */
+    searchOpenVsx: (query: string, offset: number) => ipcRenderer.invoke('theme:openvsx-search', query, offset),
+    /** One Open VSX extension's colour themes (downloaded, checksum-checked). */
+    openVsxThemes: (namespace: string, name: string) => ipcRenderer.invoke('theme:openvsx-themes', namespace, name)
+  },
+
   // Printing / PDF — render trusted HTML in an offscreen window in main.
   print: {
     /** Build a PDF from `html` and save it via a Save dialog. */

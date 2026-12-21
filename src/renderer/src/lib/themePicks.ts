@@ -1,8 +1,8 @@
 // NovaPad: copied from NovaGitX's lib/themePicks.ts on 2026-12-05, plus
 // NovaPad's editor colours (design/STYLEGUIDE.md › Settings › Editor colours).
 import { useSyncExternalStore } from 'react'
-import { themeCss, validPick, type ThemePicks } from './theme-colors'
-import { cleanEditorColours, editorColoursCss, type EditorColours } from '../utils/themes'
+import { themeCssByMode, validPick, type ThemePicks } from './theme-colors'
+import { cleanEditorColours, editorColoursCss, windowPicks, type EditorColours, type ThemeSource, type WindowPicks } from '../utils/themes'
 import { refreshMonacoTheme } from '../utils/monacoThemes'
 
 /* The user's custom theme (Nova › Custom themes; Settings › Appearance):
@@ -33,8 +33,13 @@ function load(): ThemePicks {
   }
 }
 
+/** The user's own picks (Settings › Appearance), saved. */
 let picks: ThemePicks = load()
 let editorColours: EditorColours = cleanEditorColours(null)
+let source: ThemeSource = 'novapad'
+/** The picks each mode's window is drawn with: the user's, or a VS Code
+ *  theme's bases and accents (windowPicks). */
+let shown: WindowPicks = { dark: picks, light: picks }
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
@@ -66,14 +71,19 @@ function rolesChanged() {
   })
 }
 
-function apply(p: ThemePicks, save: boolean) {
-  const css = themeCss(p, { neutrals: true })
+/** Draw the window and the editor colours from the user's picks `user`
+ *  under the current source and colours. `save` keeps them (and caches
+ *  the CSS for the pre-paint script); without it, a live preview. */
+function apply(user: ThemePicks, save: boolean) {
+  const eff = windowPicks(source, user, editorColours)
+  const css = themeCssByMode(eff, { neutrals: true })
   writeStyle(STYLE_ID, css)
-  const editorCss = editorColoursCss(editorColours, p)
+  const editorCss = editorColoursCss(editorColours, eff)
   writeStyle(EDITOR_STYLE_ID, editorCss)
   if (save) {
-    picks = p
-    store(PICKS_KEY, JSON.stringify(p))
+    picks = user
+    shown = eff
+    store(PICKS_KEY, JSON.stringify(user))
     store(CSS_KEY, css)
     store(EDITOR_CSS_KEY, editorCss)
     emit()
@@ -90,21 +100,28 @@ export function previewPick(key: keyof ThemePicks, value: string) {
   apply({ ...picks, [key]: value.toLowerCase() }, false)
 }
 
+/** The user's own picks, for Settings › Appearance. */
 export function useThemePicks(): ThemePicks {
   return useSyncExternalStore(subscribe, () => picks)
+}
+
+/** The picks each mode's window is drawn with (a VS Code theme's when one
+ *  is chosen), for anything that must match the screen. */
+export function useWindowPicks(): WindowPicks {
+  return useSyncExternalStore(subscribe, () => shown)
 }
 
 export function getThemePicks(): ThemePicks {
   return picks
 }
 
-/** Apply the editor colours (config.json): set once config loads and on
- *  every change in Settings › Editor colours. `save: false` restyles
- *  without caching (the picker being dragged). */
-export function applyEditorColours(next: EditorColours, save = true) {
+/** Apply the active editor colours (config.json's editorColours, or
+ *  vscodeColours under a VS Code theme) and the theme source: set once
+ *  config loads and on every change. Under a VS Code theme the window's
+ *  bases follow the theme, so the window is redrawn too. `save: false`
+ *  restyles without caching (the picker being dragged). */
+export function applyEditorColours(next: EditorColours, save = true, nextSource: ThemeSource = source) {
   editorColours = next
-  const css = editorColoursCss(next, picks)
-  writeStyle(EDITOR_STYLE_ID, css)
-  if (save) store(EDITOR_CSS_KEY, css)
-  rolesChanged()
+  source = nextSource
+  apply(picks, save)
 }

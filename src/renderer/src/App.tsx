@@ -51,7 +51,7 @@ const TerminalPanel = lazy(() =>
 
 import { detectPreviewKind } from './utils/previewKind'
 import { applyTheme } from './utils/themes'
-import { applyEditorColours } from './lib/themePicks'
+import { applyScheme } from './lib/colourScheme'
 import { ToastHost, TOAST_ACTION } from './components/nova/Toast'
 import { dismissToast } from './lib/toast'
 import { useEditorStore } from './store/editorStore'
@@ -258,8 +258,8 @@ export default function App() {
       await useConfigStore.getState().load()
       const t = useConfigStore.getState().theme
       useUIStore.getState().setTheme(t)
-      // Settings › Editor colours (the syn-* and mark roles).
-      applyEditorColours(useConfigStore.getState().editorColours)
+      // Settings › Appearance › Theme kind and Editor colours.
+      applyScheme()
     })()
     // Sticky notes load independently — nothing renders them until the user
     // opens the panel, so this must not gate first paint.

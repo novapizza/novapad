@@ -1,6 +1,6 @@
 import { TOOLS } from '../components/Tools/tools'
-import { EDITOR_PRESETS } from '../utils/themes'
-import { applyEditorColours } from '../lib/themePicks'
+import { presetsFor } from '../utils/themes'
+import { choosePreset } from '../lib/colourScheme'
 import { useUIStore } from '../store/uiStore'
 import { useConfigStore } from '../store/configStore'
 import { usePluginStore } from '../store/pluginStore'
@@ -45,25 +45,31 @@ function toolCommands(): CommandDef[] {
   }))
 }
 
-/** One command per editor-colour preset: switches to its mode and picks
- *  it (Settings › Editor colours). Light and dark alone are View › Toggle
- *  Theme. The ids keep the old theme ids where they existed. */
+/** One command per preset of either theme kind: makes that kind current,
+ *  switches to the preset's mode and picks it (lib/colourScheme.ts). Light
+ *  and dark alone are View › Toggle Theme. The ids keep the old theme ids
+ *  where they existed. */
 function themeCommands(): CommandDef[] {
-  return (['dark', 'light'] as const).flatMap((mode) =>
-    EDITOR_PRESETS[mode].map((p) => ({
-      id: p.id === 'novapad' ? `theme.set.${mode}` : `theme.set.${p.id}`,
-      label: p.id === 'novapad' ? `Editor colours › NovaPad (${mode === 'dark' ? 'dark' : 'light'})` : `Editor colours › ${p.name}`,
-      section: 'Preferences' as const,
-      keywords: `theme appearance colors colours syntax ${mode} ${p.name}`,
-      run: () => {
-        const cfg = useConfigStore.getState()
-        const next = { ...cfg.editorColours, [mode]: { ...cfg.editorColours[mode], preset: p.id } }
-        cfg.setProp('editorColours', next)
-        applyEditorColours(next)
-        cfg.setProp('theme', mode)
-        useUIStore.getState().setTheme(mode)
-      }
-    }))
+  return (['novapad', 'vscode'] as const).flatMap((source) =>
+    (['dark', 'light'] as const).flatMap((mode) =>
+      presetsFor(source, mode).map((p) => ({
+        id: p.id === 'novapad' ? `theme.set.${mode}` : `theme.set.${p.id}`,
+        label:
+          source === 'vscode' ? `VS Code theme › ${p.name}`
+          : p.id === 'novapad' ? `Editor colours › NovaPad (${mode === 'dark' ? 'dark' : 'light'})`
+          : `Editor colours › ${p.name}`,
+        section: 'Preferences' as const,
+        keywords: `theme appearance colors colours syntax ${source === 'vscode' ? 'vscode visual studio code' : 'novapad'} ${mode} ${p.name}`,
+        run: () => {
+          if (source === 'novapad') {
+            useConfigStore.getState().setProp('themeSource', 'novapad')
+            useConfigStore.getState().setProp('theme', mode)
+            useUIStore.getState().setTheme(mode)
+          }
+          choosePreset(source, mode, p.id)
+        }
+      }))
+    )
   )
 }
 

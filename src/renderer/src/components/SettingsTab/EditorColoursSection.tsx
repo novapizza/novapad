@@ -4,14 +4,16 @@ import { useConfigStore } from '../../store/configStore'
 import { Group, Row } from '../nova/SettingsRows'
 import { ColorPicker } from '../nova/ColorPicker'
 import { swatchClass, swatchFill } from '../../lib/swatch'
-import { applyEditorColours, useThemePicks } from '../../lib/themePicks'
+import { applyEditorColours, useWindowPicks } from '../../lib/themePicks'
 import {
-  EDITOR_PRESETS, MARK_CSS, contentFor, ensureContrast, modeOf, synFor,
+  MARK_CSS, contentFor, presetsFor, editorBackground, ensureContrast, modeOf, synFor,
   type EditorColours, type EditorRole, type MarkRole, type PresetId, type SynRole, type ThemeMode,
 } from '../../utils/themes'
 import { readRole } from '../../utils/monacoThemes'
-import { EditorMock } from './ThemeMock'
+import { PresetCard } from './ThemeMock'
 import { Controls, ResetButton } from './parts'
+import { choosePreset } from '../../lib/colourScheme'
+import { VscodeThemeSection } from './VscodeThemeSection'
 
 /* Settings › Editor colours (design/STYLEGUIDE.md › Settings; Jasper,
    2026-12-05): for the mode on screen, a preset (a grid of framed option
@@ -32,6 +34,7 @@ const TEXT_STYLES: { role: SynRole; label: string; sample: string }[] = [
 ]
 
 const MARKS: { role: MarkRole; label: string }[] = [
+  { role: 'background', label: 'Background' },
   { role: 'selection', label: 'Selection' },
   { role: 'find-match', label: 'Find matches' },
   { role: 'find-match-current', label: 'Current match' },
@@ -39,11 +42,18 @@ const MARKS: { role: MarkRole; label: string }[] = [
   { role: 'bookmark', label: 'Bookmarks' },
 ]
 
+/** Settings › Editor colours for the theme kind chosen in Appearance. */
 export function EditorColoursSection() {
+  const source = useConfigStore((s) => s.themeSource)
+  return source === 'vscode' ? <VscodeThemeSection /> : <NovapadColours />
+}
+
+/** NovaPad's own colours: a preset per mode and every role. */
+function NovapadColours() {
   const mode: ThemeMode = modeOf(useUIStore((s) => s.theme))
   const colours = useConfigStore((s) => s.editorColours)
   const setProp = useConfigStore((s) => s.setProp)
-  const picks = useThemePicks()
+  const picks = useWindowPicks()[mode]
   const m = colours[mode]
 
   const save = (next: EditorColours) => {
@@ -51,7 +61,7 @@ export function EditorColoursSection() {
     applyEditorColours(next)
   }
   const withMode = (patch: Partial<EditorColours[ThemeMode]>): EditorColours => ({ ...colours, [mode]: { ...m, ...patch } })
-  const setPreset = (preset: PresetId) => save(withMode({ preset }))
+  const setPreset = (preset: PresetId) => choosePreset('novapad', mode, preset)
   const setRole = (role: EditorRole, hex: string | null) => {
     const overrides = { ...m.overrides }
     if (hex) overrides[role] = hex
@@ -75,10 +85,12 @@ export function EditorColoursSection() {
 
   // Text colours keep 4.5:1 on the editor's fill (Nova › Colour ›
   // Contrast minimums): the picker offers only those.
-  const content = contentFor(mode, picks)
+  const content = contentFor(mode, picks, m)
   const clampText = useCallback((hex: string) => ensureContrast(hex, content), [content])
+  // The background keeps plain text readable on it.
+  const clampBackground = useCallback((hex: string) => editorBackground(hex, mode), [mode])
 
-  const presets = EDITOR_PRESETS[mode]
+  const presets = presetsFor('novapad', mode)
   const label = mode === 'dark' ? 'Choose dark editor colours' : 'Choose light editor colours'
 
   return (
@@ -101,6 +113,7 @@ export function EditorColoursSection() {
                 name={p.name}
                 selected={m.preset === p.id}
                 syn={synFor(mode, { preset: p.id, overrides: {} }, picks)}
+                background={p.marks?.background}
                 onPick={() => setPreset(p.id)}
               />
             ))}
@@ -139,6 +152,7 @@ export function EditorColoursSection() {
                 label={title}
                 css={MARK_CSS[role]}
                 current={() => readRole(markVar(role), markFallback(role))}
+                clamp={role === 'background' ? clampBackground : undefined}
                 onPreview={(hex) => preview(role, hex)}
                 onPick={pick(role)}
               />
@@ -153,7 +167,7 @@ export function EditorColoursSection() {
 /** The role name readRole takes, and the fallback for marks tailwind.css
  *  doesn't define. */
 const markVar = (role: MarkRole) =>
-  role === 'selection' ? 'editor-selection' : role === 'line' ? 'editor-line' : role === 'bookmark' ? 'editor-bookmark' : role
+  role === 'background' ? 'editor' : role === 'selection' ? 'editor-selection' : role === 'line' ? 'editor-line' : role === 'bookmark' ? 'editor-bookmark' : role
 const markFallback = (role: MarkRole) =>
   role === 'line' ? 'var(--color-hover-overlay)' : role === 'bookmark' ? 'var(--color-accent)' : undefined
 
@@ -169,6 +183,7 @@ function MarkSample({ role }: { role: MarkRole }) {
     )
   }
   const text: Record<Exclude<MarkRole, 'bookmark'>, string> = {
+    'background': 'text on the editor',
     'selection': 'selected text',
     'find-match': 'match',
     'find-match-current': 'match',
@@ -177,30 +192,6 @@ function MarkSample({ role }: { role: MarkRole }) {
   return <span className="font-mono text-fg rounded-sm px-0.5" style={{ background: MARK_CSS[role] }}>{text[role]}</span>
 }
 
-/** A preset as a framed option card (Nova › Cards): the picture on the
- *  editor's fill, the name under a line edge at the Item rank; the pick
- *  wears the selection ring. */
-function PresetCard({ name, selected, syn, onPick }: { name: string; selected: boolean; syn: Record<SynRole, string>; onPick: () => void }) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onPick}
-      className="group/card relative rounded-lg bg-toolbar overflow-hidden text-left"
-    >
-      <div className="h-[76px]"><EditorMock syn={syn} /></div>
-      <div className="border-t border-line px-2.5 py-2 text-[11px] font-semibold text-fg truncate">{name}</div>
-      {/* The edge over the picture, inside the card (Nova › Lines and depth). */}
-      <span
-        aria-hidden
-        className={`absolute inset-0 rounded-lg pointer-events-none ${
-          selected ? 'selection-ring' : 'ring-1 ring-inset ring-line group-hover/card:ring-line-strong'
-        }`}
-      />
-    </button>
-  )
-}
 
 /** One 24px swatch (Nova's swatch look) that opens Lumia's picker as a
  *  callout under it. */
