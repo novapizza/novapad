@@ -33,6 +33,73 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.8.0',
+    date: '2026-12-21',
+    summary: (
+      <>
+        A <strong>terminal</strong> inside NovaPad, a choice of <strong>interface size</strong>, and
+        a small show in the AI chat box while an answer streams.
+      </>
+    ),
+    highlights: [
+      {
+        title: 'Use a terminal in the app',
+        body: (
+          <>
+            <strong>View › Terminal</strong> (<span className="font-mono">Ctrl+`</span>) opens a
+            shell in up to eight tabs, in the File Explorer&apos;s folder: PowerShell 7 on Windows
+            (<span className="font-mono">pwsh</span>, which must be installed), your default shell
+            on macOS and Linux. Dock it at the bottom or to the right, or let it float over the
+            editor, with the buttons in its header. Closing the panel keeps your sessions running;
+            the bin button ends one.
+          </>
+        )
+      },
+      {
+        title: 'Make everything larger',
+        body: (
+          <>
+            <strong>Settings › Appearance › Choose interface size</strong> makes text, icons and
+            controls larger: 100%, 110%, 125% or 150%. <strong>View › Zoom In</strong>,{' '}
+            <strong>Zoom Out</strong> and <strong>Reset Zoom</strong> move one size at a time. A
+            zoom level you set before carries over to the nearest size.
+          </>
+        )
+      },
+      {
+        title: 'Watch a skirmish while the AI answers',
+        body: (
+          <>
+            While an answer streams, two small pixel squads trade shots across the chat box and a
+            robot strolls between them. It fades back when you start typing and stays off when your
+            system asks for reduced motion. Turn it off in{' '}
+            <strong>Settings › AI assistant › Animate while answering</strong>.
+          </>
+        )
+      },
+      {
+        title: 'Zoom the text with Ctrl + scroll',
+        body: (
+          <>
+            Hold <span className="font-mono">Ctrl</span> (<span className="font-mono">Cmd</span> on
+            macOS) and scroll in the editor to make the text bigger or smaller.{' '}
+            <span className="font-mono">Ctrl+0</span> sets it back to normal.
+          </>
+        )
+      },
+      {
+        title: 'Plugin commands show up when NovaPad starts',
+        body: (
+          <>
+            The command palette, and the <strong>Plugins</strong> menu on Windows and Linux, now
+            list the commands of plugins that were already installed when NovaPad started. Before,
+            they appeared only after a plugin was installed or reloaded.
+          </>
+        )
+      }
+    ]
+  },
+  {
     version: '1.7.0',
     date: '2026-12-08',
     summary: (
@@ -76,41 +143,6 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         )
       },
       {
-        title: 'Make everything larger',
-        body: (
-          <>
-            <strong>Settings › Appearance › Choose interface size</strong> makes text, icons and
-            controls larger: 100%, 110%, 125% or 150%. <strong>View › Zoom In</strong>,{' '}
-            <strong>Zoom Out</strong> and <strong>Reset Zoom</strong> move one size at a time. A
-            zoom level you set before carries over to the nearest size.
-          </>
-        )
-      },
-      {
-        title: 'Use a terminal in the app',
-        body: (
-          <>
-            <strong>View › Terminal</strong> (<span className="font-mono">Ctrl+`</span>) opens a
-            shell in up to eight tabs, in the File Explorer&apos;s folder: PowerShell 7 on Windows
-            (<span className="font-mono">pwsh</span>, which must be installed), your default shell
-            on macOS and Linux. Dock it at the bottom or to the right, or let it float over the
-            editor, with the buttons in its header. Closing the panel keeps your sessions running;
-            the bin button ends one.
-          </>
-        )
-      },
-      {
-        title: 'Watch a skirmish while the AI answers',
-        body: (
-          <>
-            While an answer streams, two small pixel squads trade shots across the chat box and a
-            robot strolls between them. It fades back when you start typing and stays off when your
-            system asks for reduced motion. Turn it off in{' '}
-            <strong>Settings › AI assistant › Animate while answering</strong>.
-          </>
-        )
-      },
-      {
         title: 'Install updates when you choose',
         body: (
           <>
@@ -128,26 +160,6 @@ export const RELEASE_NOTES: ReleaseNote[] = [
             <strong>Go to line…</strong> in the editor&apos;s right-click menu opens the line box
             again. <strong>Help › Check for Updates</strong> now opens Settings › About and checks
             there; on a copy that can&apos;t update itself, it tells you why.
-          </>
-        )
-      },
-      {
-        title: 'Zoom the text with Ctrl + scroll',
-        body: (
-          <>
-            Hold <span className="font-mono">Ctrl</span> (<span className="font-mono">Cmd</span> on
-            macOS) and scroll in the editor to make the text bigger or smaller.{' '}
-            <span className="font-mono">Ctrl+0</span> sets it back to normal.
-          </>
-        )
-      },
-      {
-        title: 'Plugin commands show up when NovaPad starts',
-        body: (
-          <>
-            The command palette, and the <strong>Plugins</strong> menu on Windows and Linux, now
-            list the commands of plugins that were already installed when NovaPad started. Before,
-            they appeared only after a plugin was installed or reloaded.
           </>
         )
       }

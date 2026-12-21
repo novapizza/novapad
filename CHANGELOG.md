@@ -10,6 +10,8 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 
 ## [Unreleased]
 
+## [1.8.0]
+
 ### Added
 - **Terminal.** View › Terminal (`` Ctrl+` ``) opens a shell in NovaPad, in up to eight tabs:
   PowerShell 7 on Windows (`pwsh`, which must be installed), your default shell on macOS and Linux.
@@ -409,7 +411,8 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 - **Settings page reset its selected category** when you switched to another tab and back — the
   active category is now preserved.
 
-[Unreleased]: https://github.com/novapizza/novapad/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/novapizza/novapad/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/novapizza/novapad/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/novapizza/novapad/compare/v1.6.18...v1.7.0
 [1.6.18]: https://github.com/novapizza/novapad/compare/v1.6.17...v1.6.18
 [1.6.17]: https://github.com/novapizza/novapad/compare/v1.6.16...v1.6.17
