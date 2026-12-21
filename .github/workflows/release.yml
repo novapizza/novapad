@@ -130,10 +130,12 @@ jobs:
 
       - uses: pnpm/action-setup@v4
 
+      # No pnpm cache here. The cache key is only OS + lockfile, so it is shared with jobs on
+      # ubuntu-latest (audit.yml), and pnpm reuses the pty.node built there instead of compiling
+      # it on this runner. v1.8.0's Linux build failed the glibc check below that way (2.42).
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'pnpm'
 
       # electron-builder's bundled fpm shells out to rpmbuild for the rpm target.
       - name: Install rpm tooling
