@@ -33,12 +33,12 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
-    version: '1.8.0',
-    date: '2026-12-21',
+    version: '1.9.0',
+    date: '2026-12-22',
     summary: (
       <>
-        A <strong>terminal</strong> inside NovaPad, a choice of <strong>interface size</strong>, and
-        a small show in the AI chat box while an answer streams.
+        <strong>Claude Code</strong> works in your open folder from the AI panel, and{' '}
+        <strong>VS Code themes</strong> colour the whole window.
       </>
     ),
     highlights: [
@@ -122,6 +122,27 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         )
       },
       {
+        title: 'Save and Open dialogs always appear',
+        body: (
+          <>
+            If the NovaPad window had lost focus when you chose <strong>Save</strong>,{' '}
+            <strong>Open</strong> or plugin install, nothing happened. The dialog now opens anyway.
+          </>
+        )
+      }
+    ]
+  },
+  {
+    version: '1.8.0',
+    date: '2026-12-21',
+    summary: (
+      <>
+        A <strong>terminal</strong> inside NovaPad, a choice of <strong>interface size</strong>, and
+        a small show in the AI chat box while an answer streams.
+      </>
+    ),
+    highlights: [
+      {
         title: 'Use a terminal in the app',
         body: (
           <>
@@ -163,15 +184,6 @@ export const RELEASE_NOTES: ReleaseNote[] = [
             Hold <span className="font-mono">Ctrl</span> (<span className="font-mono">Cmd</span> on
             macOS) and scroll in the editor to make the text bigger or smaller.{' '}
             <span className="font-mono">Ctrl+0</span> sets it back to normal.
-          </>
-        )
-      },
-      {
-        title: 'Save and Open dialogs always appear',
-        body: (
-          <>
-            If the NovaPad window had lost focus when you chose <strong>Save</strong>,{' '}
-            <strong>Open</strong> or plugin install, nothing happened. The dialog now opens anyway.
           </>
         )
       },

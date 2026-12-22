@@ -10,6 +10,8 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 
 ## [Unreleased]
 
+## [1.9.0]
+
 ### Added
 - **Claude works in your project.** With Claude Agent chosen and a folder open, the panel is
   Claude Code at work there, even with no file open: Claude edits files, runs commands and uses your own skills,
@@ -472,7 +474,8 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 - **Settings page reset its selected category** when you switched to another tab and back — the
   active category is now preserved.
 
-[Unreleased]: https://github.com/novapizza/novapad/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/novapizza/novapad/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/novapizza/novapad/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/novapizza/novapad/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/novapizza/novapad/compare/v1.6.18...v1.7.0
 [1.6.18]: https://github.com/novapizza/novapad/compare/v1.6.17...v1.6.18
