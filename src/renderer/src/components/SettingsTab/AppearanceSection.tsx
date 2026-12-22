@@ -8,7 +8,8 @@ import { Segmented } from '../nova/Segmented'
 import { ColorSwatches } from '../nova/ColorSwatches'
 import { ACCENT_PRESETS, DARK_BASE_PRESETS, DEFAULTS, LIGHT_BASE_PRESETS, clampAccent, clampBase, type ThemePicks } from '../../lib/theme-colors'
 import { previewPick, setPick, useThemePicks } from '../../lib/themePicks'
-import { modeOf, type ThemeMode } from '../../utils/themes'
+import { modeOf, type ThemeMode, type ThemeSource } from '../../utils/themes'
+import { setThemeSource } from '../../lib/colourScheme'
 import { runCommand } from '../../commands/registry'
 import { Controls, ResetButton, ToggleRow } from './parts'
 
@@ -38,6 +39,7 @@ export function AppearanceSection() {
   const interfaceSize = useInterfaceSizeStore((s) => s.size)
   const setProp = useConfigStore((s) => s.setProp)
   const picks = useThemePicks()
+  const themeSource = useConfigStore((s) => s.themeSource)
 
   // The Custom picker's drag restyles live at most once a frame; the
   // release saves (NovaFinder's AppearancePage).
@@ -57,6 +59,20 @@ export function AppearanceSection() {
 
   return (
     <Group>
+      <Row
+        label="Theme kind"
+        description={themeSource === 'vscode'
+          ? 'A VS Code theme sets every colour. Choose it in Editor colours.'
+          : "NovaPad's colours: the accent and base below, and Editor colours."}
+      >
+        <Controls>
+          <Segmented<ThemeSource>
+            value={themeSource}
+            onChange={setThemeSource}
+            options={[{ key: 'novapad', label: 'NovaPad' }, { key: 'vscode', label: 'VS Code theme' }]}
+          />
+        </Controls>
+      </Row>
       <Row label="Show theme button" description="Switches light and dark in the top bar.">
         <Controls>
           {!showThemeButton && <ResetButton label="Show theme button" onClick={() => setShowThemeButton(true)} />}
@@ -72,6 +88,7 @@ export function AppearanceSection() {
           />
         </Row>
       )}
+      {themeSource === 'novapad' && (<>
       <Row label="Choose accent" description="Selected items, on states and main buttons.">
         <Controls>
           {picks.accent !== null && <ResetButton label="Choose accent" onClick={() => setPick('accent', null)} />}
@@ -120,6 +137,7 @@ export function AppearanceSection() {
           </Controls>
         </Row>
       )}
+      </>)}
       <Row label="Show whitespace" description="Which spaces and tabs the editor marks.">
         <Controls>
           {renderWhitespace !== 'none' && <ResetButton label="Show whitespace" onClick={() => setProp('renderWhitespace', 'none')} />}

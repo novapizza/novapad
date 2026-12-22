@@ -130,6 +130,12 @@ interface ElectronAPI {
     }>
   }
 
+  theme: {
+    importVscode: () => Promise<{ canceled: boolean; theme: Record<string, unknown> | null; error: string | null }>
+    searchOpenVsx: (query: string, offset: number) => Promise<OpenVsxResult<OpenVsxPage>>
+    openVsxThemes: (namespace: string, name: string) => Promise<OpenVsxResult<OpenVsxThemes>>
+  }
+
   print: {
     toPdf: (
       html: string,
@@ -207,3 +213,19 @@ declare global {
 }
 
 export {}
+
+export type OpenVsxResult<T> = { ok: true; value: T } | { ok: false; error: string }
+export interface OpenVsxExtension {
+  namespace: string
+  name: string
+  displayName: string
+  description: string
+  version: string
+  downloads: number
+}
+export interface OpenVsxPage { total: number; offset: number; items: OpenVsxExtension[] }
+export interface OpenVsxThemes {
+  displayName: string
+  version: string
+  themes: { label: string; uiTheme: string; theme: Record<string, unknown> }[]
+}

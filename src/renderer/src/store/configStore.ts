@@ -1,5 +1,8 @@
 import { create } from 'zustand'
-import { EDITOR_COLOURS_DEFAULT, cleanEditorColours, migrateTheme, type EditorColours } from '../utils/themes'
+import {
+  EDITOR_COLOURS_DEFAULT, VSCODE_COLOURS_DEFAULT, cleanEditorColours, cleanVscodeColours, migrateTheme,
+  type EditorColours, type ThemeSource
+} from '../utils/themes'
 
 export interface AppConfig {
   // General
@@ -12,6 +15,12 @@ export interface AppConfig {
   /** Settings › Editor colours, per mode: a preset and the roles the user
    *  changed (utils/themes.ts). */
   editorColours: EditorColours
+  /** Settings › Appearance › Theme kind: NovaPad's own colours, or one VS
+   *  Code theme for everything (lib/colourScheme.ts). */
+  themeSource: ThemeSource
+  /** The VS Code theme per mode: a bundled preset, or an import (the
+   *  NovaPad preset with the theme as overrides, plus its name). */
+  vscodeColours: EditorColours
 
   // Editor
   fontSize: number
@@ -94,6 +103,8 @@ export const CONFIG_DEFAULTS: AppConfig = {
   maxRecentFiles: 10,
   theme: 'dark',
   editorColours: EDITOR_COLOURS_DEFAULT,
+  themeSource: 'novapad',
+  vscodeColours: VSCODE_COLOURS_DEFAULT,
   fontSize: 14,
   fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace",
   tabSize: 4,
@@ -161,7 +172,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         // migrated there before this window opened; saving drops the key.
         const legacyZoom = 'windowZoomLevel' in parsed
         delete (parsed as Record<string, unknown>).windowZoomLevel
-        set({ ...CONFIG_DEFAULTS, ...parsed, theme, editorColours, loaded: true })
+        const vscodeColours = cleanVscodeColours(parsed.vscodeColours)
+        const themeSource: ThemeSource = parsed.themeSource === 'vscode' ? 'vscode' : 'novapad'
+        set({ ...CONFIG_DEFAULTS, ...parsed, theme, editorColours, vscodeColours, themeSource, loaded: true })
         if (migrated || legacyZoom) void get().save()
       } else {
         set({ loaded: true })

@@ -25,6 +25,10 @@ export interface ToastData {
   onClose?: () => void
 }
 
+/** How long a toast offering Undo stays: long enough to reach the button,
+ *  then it goes on its own (an action toast without a duration stays). */
+export const UNDO_TOAST_MS = 6000
+
 let current: ToastData | null = null
 let nextId = 1
 let timer: ReturnType<typeof setTimeout> | null = null
