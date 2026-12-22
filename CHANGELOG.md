@@ -11,18 +11,35 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 ## [Unreleased]
 
 ### Added
+- **Claude works in your project.** With Claude Agent chosen and a folder open, Ask AI opens a new
+  Agent view, even with no file open: Claude edits files, runs commands and uses your own skills,
+  MCP servers and `CLAUDE.md`. Edits wait for you with a diff and commands are shown in full; you
+  can allow, always allow, or decline and say what to do instead. Rules already in your Claude Code
+  settings still apply. Type `/` for commands and `@` for files, paste images, switch to Plan only,
+  Edit automatically or Auto-approve (Claude works without asking, and Claude Code's safety check
+  blocks risky steps), reopen, rename or archive past conversations, and undo Claude's file edits
+  back to any message. Choose how hard Claude thinks, see how full the conversation is, and get a
+  notification when Claude is done or needs you while you're in another app. NovaPad asks once
+  whether you trust a folder. Needs Claude Code 2.1.327 or later.
 - **Ask Claude through your own Claude Code.** Settings › AI assistant › Choose provider ›
   Claude Agent runs the Claude Code installed on your computer, signed in with
   `claude auth login` (2.1.248 or later); NovaPad stores no key. Test reads the account and its models without
-  sending a message. Claude sees only what the chat sends, and nothing is saved to Claude Code's
+  sending a message. In Chat, Claude sees only what the chat sends, and nothing is saved to Claude Code's
   session history.
 - **Ask Claude about a whole project.** With a folder open in the File Explorer, choose Project
-  under the prompt. Claude can read and search that folder, never change it; `.env` files, keys and
+  under the prompt in Chat. Claude can read and search that folder, never change it; `.env` files, keys and
   `.git` are blocked. Each answer lists what it looked at.
 
 ### Changed
+- **One Ask AI button.** The floating button over the editor and its setting, Show provider badge,
+  are gone. Ask AI on the toolbar opens and closes the panel, and is marked while it's open;
+  `Ctrl+Shift+A` works as before.
 - **Links in AI answers show their full address** next to the label, and images in answers are not
   loaded.
+
+### Fixed
+- **Save and Open dialogs always appear.** If NovaPad's window had lost focus when you chose Save,
+  Open or Install plugin, nothing happened. The dialog now opens anyway.
 
 ## [1.8.0]
 

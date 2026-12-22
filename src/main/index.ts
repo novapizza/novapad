@@ -5,7 +5,8 @@ import {
   ipcMain,
   Menu,
   session,
-  autoUpdater as nativeAutoUpdater
+  autoUpdater as nativeAutoUpdater,
+  screen
 } from 'electron'
 import { join, resolve } from 'path'
 import * as fs from 'fs'
@@ -23,6 +24,7 @@ import { registerBackupHandlers } from './ipc/backupHandlers'
 import { registerToolsHandlers } from './ipc/toolsHandlers'
 import { registerPrintHandlers } from './ipc/printHandlers'
 import { registerAiHandlers } from './ipc/aiHandlers'
+import { registerAgentHandlers, stopAllAgents } from './ipc/agentHandlers'
 import { registerTerminalHandlers } from './ipc/terminalHandlers'
 import { UpdateManager } from './update/UpdateManager'
 import { PluginLoader } from './plugins/PluginLoader'
@@ -223,6 +225,11 @@ app.on('open-url', (event, url) => {
 const MIN_WIDTH = 600
 const MIN_HEIGHT = 400
 
+// E2E runs open a window per test: keep them out of the developer's way.
+// Transparent rather than hidden, so pages still paint at full speed.
+const QUIET_TEST_RUN = process.env['NOVAPAD_TEST_QUIET'] === '1'
+if (QUIET_TEST_RUN && process.platform === 'darwin') app.setActivationPolicy('accessory')
+
 function createWindow(): void {
   const z = getInterfaceSize()
   mainWindow = new BrowserWindow({
@@ -252,6 +259,7 @@ function createWindow(): void {
             height: titleBarOverlayHeight(z)
           }
         }),
+    ...(QUIET_TEST_RUN ? { opacity: 0 } : {}),
     // The app starts dark (Nova › Colour); no white flash before the first paint.
     backgroundColor: THEME_CHROME.dark.background,
     webPreferences: {
@@ -278,6 +286,13 @@ function createWindow(): void {
   }
 
   mainWindow.on('ready-to-show', () => {
+    if (QUIET_TEST_RUN) {
+      // maximize() would show and focus the window, so fill the screen by hand.
+      mainWindow!.setBounds(screen.getPrimaryDisplay().workArea)
+      mainWindow!.setIgnoreMouseEvents(true)
+      mainWindow!.showInactive()
+      return
+    }
     mainWindow!.maximize()
     mainWindow!.show()
   })
@@ -350,6 +365,7 @@ app.whenReady().then(() => {
   registerToolsHandlers()
   registerPrintHandlers()
   registerAiHandlers()
+  registerAgentHandlers()
   registerInterfaceSizeHandlers()
 
   registerTerminalHandlers({
@@ -398,6 +414,7 @@ app.whenReady().then(() => {
 })
 
 app.on('before-quit', () => {
+  stopAllAgents()
   isQuitting = true
 })
 

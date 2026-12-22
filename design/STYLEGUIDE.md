@@ -49,7 +49,7 @@ Nova has no second bar. Every one of today's 25 buttons stays (Jasper, 2026-12-0
 - **Groups:** Files (the File browser, first at the left so it folds last; Jasper, 2026-12-05), File (New, Open, Save, Save all, Close), Edit (Undo, Redo), Clipboard (Cut, Copy, Paste), Search (Find, Replace), Zoom (In, Out, Reset), Format (Indent, Outdent, Comment), Lines (Sort, Trim), Panels (Symbols, Map, Notes). All of them fit from about 830px.
 - **Folding:** below that, groups fold into a More button (`TOOL_BUTTON`, the `ellipsis` icon) from the right, measured at every width, never by breakpoints. More opens a menu callout, one section per folded group, so every action stays one click away at the window's 600px minimum.
 - **Panels group:** each button shows the on strip while its panel is open.
-- **Ask AI** at the right end: `TOOL_BUTTON`'s look with a label (`h-7 px-2`), the 14px sparkles icon and "Ask AI" at the Control rank. Today it's accent text on the bar, which Nova keeps for "selected".
+- **Ask AI** at the right end: `TOOL_BUTTON`'s look with a label (`h-7 px-2`), the 14px sparkles icon and "Ask AI" at the Control rank, with the on strip while the panel is open. It is the only AI button on screen. Today it's accent text on the bar, which Nova keeps for "selected".
 
 ### Tab bar
 
@@ -103,7 +103,6 @@ Preview, full-screen preview and the inline preview show the user's file. Their 
 Preview (when docked) and AI assistant. As NovaGitX's: `bg-toolbar`, a `line` edge at their left, a 53px header with the title at the Section rank and a bare close button.
 
 - **AI assistant:** the context picker as a select, the messages on `content`. The user's message on `elevated` with a `line` edge; the answer bare. Quick actions as `BUTTON`s. The diff card follows Compare's diff roles. The prompt box is Nova's text field, multi-line; Send is the accent icon button.
-- **AI badge** over the editor: a floating bar (Nova › Layers) with the provider's mark.
 
 ### Bottom panel
 
@@ -183,7 +182,7 @@ Sections, in nav order, with today's settings renamed to start with a verb:
 - **Backup and autosave:** "Autosave files" and "Save every" (seconds), "Back up on save" and "Back up to" (a folder field), "Keep unsaved files on quit" ("Quits without asking about unsaved files and opens them again next launch.") and "Snapshot every" (seconds). The rows that depend on a toggle show while it's on, as today.
 - **Auto-completion:** "Suggest as you type", "Close brackets", "Close quotes", "Suggest words from the file".
 - **Keyboard:** as Lumia's Hotkeys and NovaGitX's Keyboard: a folded group per kind of command, keys as key caps, a click records ("Press keys", on strip, tooltip "Esc cancels"), a key in use is refused with a red line under the groups, a changed row gets Reset left of its keys.
-- **AI assistant:** today's AI settings as rows: "Use AI assistant" (toggle), provider and model (selects), the API key (a password field with Save and Remove), "Show provider badge", "Animate while answering", "Send by default" (select), "Limit context to" (characters).
+- **AI assistant:** today's AI settings as rows: "Use AI assistant" (toggle), provider and model (selects), the API key (a password field with Save and Remove), "Animate while answering", "Send by default" (select), "Limit context to" (characters).
 - **Plugins** (Jasper, 2026-12-05): a row per plugin (name at the Item rank, version and author at the Meta rank, a toggle), Details (`BUTTON`, opens the plugin's tab), and the plugin's own settings folded under its row. Reload plugins and Open plugins folder as `BUTTON`s under the group.
 - **Release notes** (Jasper, 2026-12-05): Nova's folds, "Version 1.6.18 (installed)" and the rest of the 1.6 line, older lines folded behind Show more.
 - **About:** "Version 1.6.18, released 2026-11-26" (the release notes carry no dates today, so each entry gains one) and under it what the updater found ("Latest version", "Version 1.6.19 is downloading", "Version 1.6.19 is ready"). Check (`ICON_BUTTON`, installed builds only) checks at once; Restart (with the new-things dot) installs a downloaded update. The dot also marks the gear and About in the nav. Update (with the new-things dot) downloads a found version; Restart installs it. Help › Check for Updates… opens this section and checks. Licence: a link to Lucide's and NovaPad's licences.

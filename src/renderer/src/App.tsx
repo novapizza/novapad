@@ -44,7 +44,7 @@ const TransformOverlay = lazy(() =>
 )
 // Chat panel is lazy for the same reason as the previews: users who never turn
 // the assistant on shouldn't pay for react-markdown + the diff editor wiring.
-const AiChatPanel = lazy(() => import('./components/AiAssistant/AiChatPanel'))
+const AiPanel = lazy(() => import('./components/AiAssistant/AiPanel'))
 const TerminalPanel = lazy(() =>
   import('./components/Terminal/TerminalPanel').then((m) => ({ default: m.TerminalPanel }))
 )
@@ -61,8 +61,10 @@ import { followInterfaceSize } from './store/interfaceSizeStore'
 import { useConfigStore } from './store/configStore'
 import { useNotesStore } from './store/notesStore'
 import { useAiStore } from './store/aiStore'
+import { useAgentStore } from './store/agentStore'
+import { PROJECT_PROVIDER } from './utils/aiProjectContext'
+import type { AgentEnvelope } from '../../shared/claudeAgent'
 import type { AiActivity } from './utils/aiProjectContext'
-import { AiBadge } from './components/AiAssistant/AiBadge'
 import { useFileOps, SessionData } from './hooks/useFileOps'
 import { installLargeJsonListeners } from './utils/largeJsonOps'
 import { useFileDrop } from './hooks/useFileDrop'
@@ -167,7 +169,11 @@ export default function App() {
       const p = args[0] as { requestId: string; error: string }
       ai.onError(p.requestId, p.error)
     })
+    const offAgent = window.api.on('agent:event', (...args) => {
+      useAgentStore.getState().onEvent(args[0] as AgentEnvelope)
+    })
     return () => {
+      offAgent()
       offChunk()
       offActivity()
       offDone()
@@ -192,15 +198,15 @@ export default function App() {
   const previewFullscreenVisible = previewKind !== null && previewFullscreen
   // Split View: the sub view shows while it has tabs (hidden under a fullscreen preview).
   const splitVisible = hasSubView && !previewFullscreen
-  // AI assistant. The badge and the docked panel both require the feature to be
-  // enabled and a real file tab to be active — there is nothing to ask about on
-  // a Settings or Plugin Manager tab.
+  // AI assistant. The chat asks about a file, so it needs a real file tab.
+  // Claude's Agent view works in the open folder and needs no tab at all.
   const aiEnabled = useConfigStore((s) => s.aiEnabled)
-  const aiShowBadge = useConfigStore((s) => s.aiShowBadge)
   const aiPanelOpen = useAiStore((s) => s.panelOpen)
-  const aiAvailable = aiEnabled && activeKind === 'file' && !!activeId
+  const aiProvider = useConfigStore((s) => s.aiProvider)
+  const hasFolder = useUIStore((s) => s.workspaceFolder !== null)
+  const hasFileTab = activeKind === 'file' && !!activeId
+  const aiAvailable = aiEnabled && (hasFileTab || (aiProvider === PROJECT_PROVIDER && hasFolder))
   const aiPanelVisible = aiAvailable && aiPanelOpen && !previewFullscreen
-  const aiBadgeVisible = aiAvailable && aiShowBadge && !previewFullscreen && !previewInlineVisible
   // Distribute the editor row across however many panes are showing so the
   // defaultSizes sum to 100 (react-resizable-panels normalizes anyway, but
   // matching keeps the initial layout stable).
@@ -910,10 +916,6 @@ export default function App() {
                                     </Suspense>
                                   </div>
                                 )}
-                                {/* Floating provider badge — inside the editor's
-                                    relative wrapper so it tracks the pane as the
-                                    sidebar/preview/split resize it. */}
-                                {aiBadgeVisible && <AiBadge />}
                               </>
                             )}
                           </div>
@@ -959,7 +961,7 @@ export default function App() {
                           />
                           <Panel id="ai-chat-pane" order={4} defaultSize={sidePaneSize} minSize={18}>
                             <Suspense fallback={<Wait label="Loading assistant…" className="h-full bg-toolbar" />}>
-                              <AiChatPanel />
+                              <AiPanel hasFileTab={hasFileTab} saveBuffer={saveBuffer} openFiles={openFiles} />
                             </Suspense>
                           </Panel>
                         </>

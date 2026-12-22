@@ -12,6 +12,7 @@ import {
 import { editorRegistry } from '../../utils/editorRegistry'
 import { useUIStore } from '../../store/uiStore'
 import { useConfigStore } from '../../store/configStore'
+import { useAiStore } from '../../store/aiStore'
 import { runCommand } from '../../commands/registry'
 import { bindingDisplay } from '../../utils/shortcutCatalog'
 import { Icon, type IconComponent } from '../nova/Icon'
@@ -156,6 +157,9 @@ export function Toolbar({ onNew, onOpen, onSave, onSaveAll, onFind, onReplace, o
   // How many groups fit, from the left; the rest fold into More.
   const barRef = useRef<HTMLDivElement>(null)
   const askRef = useRef<HTMLButtonElement>(null)
+  const isAiPanelOpen = useAiStore((s) => s.panelOpen)
+  const isAiEnabled = useConfigStore((s) => s.aiEnabled)
+  const isAskOn = isAiEnabled && isAiPanelOpen
   const [fit, setFit] = useState(groups.length)
   useLayoutEffect(() => {
     const bar = barRef.current
@@ -238,10 +242,12 @@ export function Toolbar({ onNew, onOpen, onSave, onSaveAll, onFind, onReplace, o
         className={TOOL_TEXT_BUTTON}
         onClick={() => runCommand('view.aiAssistant')}
         data-tip={tipOf({ icon: Sparkles, tip: 'AI assistant', label: 'Ask AI', command: 'view.aiAssistant', action: () => {} })}
+        aria-pressed={isAskOn}
         data-testid="toolbar-ai"
       >
         <Icon icon={Sparkles} size={14} />
         Ask AI
+        {isAskOn && <OnStrip rounded="rounded-md" />}
       </button>
     </div>
   )

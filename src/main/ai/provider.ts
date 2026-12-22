@@ -67,6 +67,8 @@ export interface AiModelInfo {
   id: string
   /** Human-readable name from the provider, falling back to the id. */
   displayName: string
+  /** Claude only: the effort levels the model offers. */
+  efforts?: string[]
 }
 
 /** One page of a list-models response. */

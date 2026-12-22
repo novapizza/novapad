@@ -1,18 +1,9 @@
 import React from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { AiDiffCard } from './AiDiffCard'
 import type { ChatMessage } from '../../store/aiStore'
-import { useConfigStore } from '../../store/configStore'
-import { remarkMathPlugin, REHYPE_MATH_PLUGINS } from '../../lib/markdown/math'
 import { MessageBox, Wait } from '../nova/Feedback'
-import { UNTRUSTED_COMPONENTS } from './untrustedMarkdown'
+import { AiMarkdown } from './AiMarkdown'
 import { activityLines } from '../../utils/aiProjectContext'
-
-// Stable plugin arrays so ReactMarkdown props don't change identity per render.
-// KaTeX (trust off) is built for untrusted input, so model output is safe here.
-const AI_REMARK_MATH_1 = [remarkGfm, remarkMathPlugin(true)]
-const AI_REMARK_MATH_2 = [remarkGfm, remarkMathPlugin(false)]
 
 /** The context summary as NovaPad writes it: commas, not " · " dividers
  *  (Nova › Words). utils/aiContext.ts still joins with dots. */
@@ -23,15 +14,9 @@ export function contextSummary(label: string): string {
 /**
  * One message in the transcript (design/STYLEGUIDE.md › Side panels): the
  * user's on elevated with a line edge, the answer bare and selectable.
- *
- * Answers render through react-markdown **without `rehype-raw`**, so HTML in
- * model output is escaped rather than executed. The document being discussed
- * is untrusted input to the model, which makes its output untrusted too:
- * never route it through `dangerouslySetInnerHTML`.
  */
 export function AiMessage({ message }: { message: ChatMessage }): React.ReactElement {
   const isUser = message.role === 'user'
-  const singleDollarMath = useConfigStore((s) => s.mdMathSingleDollar)
   const lookups = activityLines(message.activity ?? [])
 
   return (
@@ -48,17 +33,7 @@ export function AiMessage({ message }: { message: ChatMessage }): React.ReactEle
         </div>
       ) : (
         <>
-          {message.text && (
-            <div className="ai-markdown min-w-0 select-text text-xs text-fg-secondary">
-              <ReactMarkdown
-                remarkPlugins={singleDollarMath ? AI_REMARK_MATH_1 : AI_REMARK_MATH_2}
-                rehypePlugins={REHYPE_MATH_PLUGINS}
-                components={UNTRUSTED_COMPONENTS}
-              >
-                {message.text}
-              </ReactMarkdown>
-            </div>
-          )}
+          {message.text && <AiMarkdown text={message.text} />}
           {message.streaming && !message.text && <Wait label={lookups.at(-1) ?? 'Thinking…'} className="!justify-start !py-0" />}
         </>
       )}

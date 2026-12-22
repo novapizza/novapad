@@ -40,7 +40,10 @@ const CONTEXT_OPTIONS: { value: ContextMode | 'project'; label: string }[] = [
   { value: 'none', label: 'Nothing' }
 ]
 
-export default function AiChatPanel(): React.ReactElement {
+export default function AiChatPanel({ viewSwitch }: {
+  /** Agent / Chat, when both are available; takes the title's place. */
+  viewSwitch?: React.ReactNode
+}): React.ReactElement {
   const activeId = useEditorStore((s) => s.activeId)
   const messages = useAiStore((s) => (activeId ? s.conversations[activeId] ?? NO_MESSAGES : NO_MESSAGES))
   const active = useAiStore((s) => s.active)
@@ -154,7 +157,7 @@ export default function AiChatPanel(): React.ReactElement {
     // A side panel (design/STYLEGUIDE.md › Side panels): bg-toolbar; the
     // resize handle in App.tsx draws its line edge at the left.
     <div className="flex h-full flex-col overflow-hidden bg-toolbar" data-testid="ai-chat-panel">
-      <PanelHeader title="AI assistant">
+      <PanelHeader title={viewSwitch ?? 'AI assistant'}>
         {keyReady && (
           <div data-testid="ai-panel-model-select">
             <Select

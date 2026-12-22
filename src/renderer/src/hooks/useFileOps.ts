@@ -500,6 +500,7 @@ export function useFileOps() {
       title: basename(filePath),
       isDirty: false,
       savedVersionId: buf.model?.getAlternativeVersionId() ?? 0,
+      mtime: result.mtime,
       content,
       // A deeplink buffer saved to disk becomes a normal editable local file.
       ...(pathAssigned ? { language, isReadOnly: false, sourceUrl: null } : {})
@@ -541,6 +542,7 @@ export function useFileOps() {
       title: basename(res.filePath),
       isDirty: false,
       savedVersionId: buf.model?.getAlternativeVersionId() ?? 0,
+      mtime: result.mtime,
       content,
       language,
       // A deeplink buffer saved to disk becomes a normal editable local file.

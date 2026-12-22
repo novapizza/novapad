@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { AgentEffort } from '../../../shared/claudeAgent'
 import { EDITOR_COLOURS_DEFAULT, cleanEditorColours, migrateTheme, type EditorColours } from '../utils/themes'
 
 export interface AppConfig {
@@ -79,10 +80,14 @@ export interface AppConfig {
   /** Provider id from src/main/ai/gemini.ts PROVIDERS. */
   aiProvider: string
   aiModel: string
-  /** Show the floating provider badge at the bottom-right of the editor. */
-  aiShowBadge: boolean
   /** Play the pixel skirmish in the chat box while an answer streams. */
   aiComposerAnimation: boolean
+  /** With Claude Agent and a folder open: the full agent, or the simple chat. */
+  aiClaudeView: 'agent' | 'chat'
+  /** How hard Claude thinks in the Agent view; '' leaves it to Claude Code. */
+  aiClaudeEffort: AgentEffort | ''
+  /** Tell the user when Claude is done or needs them, while they're in another app. */
+  aiClaudeNotify: boolean
   /** What document context accompanies a prompt by default.
    *  'auto' = selection when one exists, otherwise the whole document. */
   aiDefaultContext: 'auto' | 'selection' | 'document' | 'none'
@@ -127,8 +132,10 @@ export const CONFIG_DEFAULTS: AppConfig = {
   aiEnabled: false,
   aiProvider: 'gemini',
   aiModel: 'gemini-3.5-flash',
-  aiShowBadge: true,
   aiComposerAnimation: true,
+  aiClaudeView: 'agent',
+  aiClaudeEffort: '',
+  aiClaudeNotify: true,
   aiDefaultContext: 'auto',
   aiMaxContextChars: 200000
 }

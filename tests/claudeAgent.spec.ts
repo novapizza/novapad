@@ -104,6 +104,7 @@ test('Project context reads the open folder, but not its secrets or anything out
     const options = page.getByTestId('ai-context-mode').locator('option')
     await expect(options.filter({ hasText: 'Project' })).toHaveCount(0)
     await sendIPC(electronApp, 'menu:folder-open', root)
+    await page.getByTestId('ai-view-switch').getByRole('button', { name: 'Chat' }).click()
     await expect(options.filter({ hasText: 'Project' })).toHaveCount(1)
     await page.getByTestId('ai-context-mode').locator('select').selectOption('project')
     await expect(page.getByTestId('ai-context-chip')).toContainText('Claude can read files in')

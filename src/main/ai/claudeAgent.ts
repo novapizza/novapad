@@ -70,7 +70,7 @@ type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
 let sdkPromise: Promise<Sdk> | null = null
 
 /** The SDK is ESM-only and sizeable; load it on first use, not at startup. */
-function loadSdk(): Promise<Sdk> {
+export function loadSdk(): Promise<Sdk> {
   sdkPromise ??= import('@anthropic-ai/claude-agent-sdk')
   return sdkPromise
 }
@@ -99,10 +99,10 @@ function readVersion(file: string): Promise<string | null> {
 }
 
 /** Why this install can't be used, or null when it can. */
-function installProblem(install: ClaudeInstall): string | null {
+export function installProblem(install: ClaudeInstall, minimum = MIN_CLAUDE_VERSION): string | null {
   if (!install.path || !install.version) return NOT_INSTALLED
-  if (isSupportedClaudeVersion(install.version)) return null
-  return `NovaPad needs Claude Code ${MIN_CLAUDE_VERSION} or later; you have ${install.version}. Run \`claude update\`, then try again.`
+  if (isSupportedClaudeVersion(install.version, minimum)) return null
+  return `NovaPad needs Claude Code ${minimum} or later; you have ${install.version}. Run \`claude update\`, then try again.`
 }
 
 export async function locateClaude(force = false): Promise<ClaudeInstall> {
@@ -130,7 +130,7 @@ function workDir(): string {
   return dir
 }
 
-function childEnv(claudePath: string): Record<string, string | undefined> {
+export function childEnv(claudePath: string): Record<string, string | undefined> {
   const sep = process.platform === 'win32' ? ';' : ':'
   const env: Record<string, string | undefined> = {
     ...process.env,
@@ -166,7 +166,7 @@ function lockedOptions(claudePath: string, abortController: AbortController): Op
   }
 }
 
-const NOT_INSTALLED =
+export const NOT_INSTALLED =
   "Claude Code isn't installed, or NovaPad can't find it. Install it from claude.com/claude-code, run `claude auth login`, then click Test."
 
 // --- Probe: account + models without sending a message ------------------------------
@@ -206,7 +206,7 @@ export async function probeClaude(): Promise<ClaudeProbe> {
     }
     return {
       ok: true,
-      models: models.map((m) => ({ id: m.value, displayName: m.displayName || m.value })),
+      models: models.map((m) => ({ id: m.value, displayName: m.displayName || m.value, efforts: m.supportedEffortLevels ?? [] })),
       account: accountLabel(info),
       error: null
     }

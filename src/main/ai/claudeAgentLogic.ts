@@ -74,9 +74,12 @@ export function parseClaudeVersion(stdout: string): string | null {
  */
 export const MIN_CLAUDE_VERSION = '2.1.248'
 
-export function isSupportedClaudeVersion(version: string): boolean {
+/** First version that reads `settingsDelivery: 'initialize'`, which the agent panel uses. */
+export const MIN_AGENT_VERSION = '2.1.327'
+
+export function isSupportedClaudeVersion(version: string, minimum = MIN_CLAUDE_VERSION): boolean {
   const have = version.split('.').map(Number)
-  const need = MIN_CLAUDE_VERSION.split('.').map(Number)
+  const need = minimum.split('.').map(Number)
   const i = need.findIndex((n, idx) => have[idx] !== n)
   return i === -1 || have[i] > need[i]
 }
@@ -128,7 +131,7 @@ export function projectFor(req: AiRequest): AiProject | null {
  * Files that usually hold secrets. Claude Code applies Read rules to Grep and
  * Glob too, so a search can't surface them either.
  */
-const DENIED_FILES = [
+export const DENIED_FILES = [
   '**/.env*',
   '**/*.pem',
   '**/*.key',

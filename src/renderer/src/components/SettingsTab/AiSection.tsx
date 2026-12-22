@@ -333,19 +333,21 @@ export function AiSection() {
           </Controls>
         </Row>
         <ToggleRow
-          label="Show provider badge"
-          description="Shows the provider's mark at the editor's bottom right."
-          checked={config.aiShowBadge}
-          def={CONFIG_DEFAULTS.aiShowBadge}
-          onChange={(v) => set('aiShowBadge', v)}
-        />
-        <ToggleRow
           label="Animate while answering"
           description="Plays a small pixel skirmish in the chat box while an answer streams."
           checked={config.aiComposerAnimation}
           def={CONFIG_DEFAULTS.aiComposerAnimation}
           onChange={(v) => set('aiComposerAnimation', v)}
         />
+        {isClaude && (
+          <ToggleRow
+            label="Notify when Claude needs you"
+            description="Shows a system notification when Claude is done or waits for an answer while you're in another app."
+            checked={config.aiClaudeNotify}
+            def={CONFIG_DEFAULTS.aiClaudeNotify}
+            onChange={(v) => set('aiClaudeNotify', v)}
+          />
+        )}
         <Row label="Send by default" description="What goes with a question unless you pick otherwise in the chat.">
           <Controls>
             {config.aiDefaultContext !== CONFIG_DEFAULTS.aiDefaultContext && (
@@ -386,7 +388,7 @@ export function AiSection() {
 }
 
 const CLAUDE_PRIVACY =
-  "Your question, the text in the chat's context chip, the file name and its language go to Claude through your installed Claude Code, under the account it's signed in to. It can't change files or run commands. If you choose Project in the chat, it can also read files in the File Explorer's folder, and what it reads is sent; .env files, keys and .git are blocked. Nothing is saved to Claude Code's session history."
+  "With a folder open, Agent runs your Claude Code in it, with your skills, MCP servers and settings. It sends Claude what it reads there, asks before it edits files or runs commands unless you or your Claude Code settings allow them, and keeps the conversation in Claude Code's session history. In Chat, your question, the text in the chat's context chip, the file name and its language go to Claude through your installed Claude Code, under the account it's signed in to. Chat can't change files or run commands. If you choose Project there, Claude can also read files in the File Explorer's folder, and what it reads is sent; .env files, keys and .git are blocked. Chats aren't saved to Claude Code's session history."
 
 const GEMINI_PRIVACY =
   "Your question, the text in the chat's context chip, the file name and its language go to Google's Generative Language API; the full path doesn't. Chats stay in memory and go when NovaPad closes."

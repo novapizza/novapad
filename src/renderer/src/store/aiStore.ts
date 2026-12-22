@@ -55,6 +55,8 @@ export type SendMode = 'chat' | 'edit' | 'find'
 export interface AiModelOption {
   id: string
   displayName: string
+  /** Claude only: the effort levels the model offers. */
+  efforts?: string[]
 }
 
 /** Shared empty transcript — see the comment on messagesFor. */

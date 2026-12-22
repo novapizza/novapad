@@ -49,9 +49,11 @@ export interface AppFixtures {
  * Env passed to Electron, with ELECTRON_RUN_AS_NODE forcibly cleared. When that var is set in the
  * parent shell (some IDE/CLI setups, electron-vite tooling), electron.exe boots as plain Node and
  * every test fails with "Process failed to launch!".
+ *
+ * Windows stay invisible (NOVAPAD_TEST_QUIET=0 shows them).
  */
 export function makeEnv(restoreSession = false): Record<string, string> {
-  const env: Record<string, string | undefined> = { ...process.env, NODE_ENV: 'test' }
+  const env: Record<string, string | undefined> = { NOVAPAD_TEST_QUIET: '1', ...process.env, NODE_ENV: 'test' }
   delete env.ELECTRON_RUN_AS_NODE
   if (restoreSession) delete env.E2E_TEST
   else env.E2E_TEST = '1'
