@@ -11,6 +11,22 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 ## [Unreleased]
 
 ### Added
+- **Claude works in your project.** With Claude Agent chosen and a folder open, the panel is
+  Claude Code at work there, even with no file open: Claude edits files, runs commands and uses your own skills,
+  MCP servers and `CLAUDE.md`. Edits wait for you with a diff and commands are shown in full; you
+  can allow, always allow, or decline and say what to do instead. Rules already in your Claude Code
+  settings still apply. Type `/` for commands and `@` for files, switch to Plan only,
+  Edit automatically or Auto-approve (Claude works without asking, and Claude Code's safety check
+  blocks risky steps), reopen, rename or archive past conversations, and undo Claude's file edits
+  back to any message. Choose how hard Claude thinks, see the git branch it works on and how full the
+  conversation is, and get a notification when Claude is done or needs you while you're in another app. NovaPad asks once
+  whether you trust a folder. Needs Claude Code 2.1.327 or later.
+- **Attach files for Claude.** Use the paperclip in the prompt box, drop files on the panel or paste
+  them, up to 10 a message. Pictures, PDFs and small text files are sent with the message; for
+  anything else, a folder included, Claude gets the path and opens it itself.
+- **Your own Claude Code.** Settings › AI assistant › Choose provider › Claude Agent runs the
+  Claude Code installed on your computer, signed in with `claude auth login`; NovaPad stores no
+  key. Test reads the account and its models without sending a message.
 - **VS Code themes.** Settings › Appearance › Theme kind chooses between NovaPad's own colours and a
   VS Code theme. A VS Code theme sets every colour: the editor's background exactly, the window's
   close to it, the accent on buttons and selected items, the text styles with their italic, bold
@@ -28,10 +44,28 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
   memory; nothing is installed or run.
 
 ### Changed
+- **Ask Claude.** With Claude Agent chosen, Ask AI is called Ask Claude and has Claude's logo, and your
+  messages in the panel are in Claude's colour.
+- **One Ask AI button.** The floating button over the editor and its setting, Show provider badge,
+  are gone. Ask AI on the toolbar opens and closes the panel, and is marked while it's open;
+  `Ctrl+Shift+A` works as before. With AI on, the button is disabled while there is nothing to ask
+  about, and its tooltip says what to open.
+- **A tidier AI panel.** The prompt box now holds its own controls (mode, model, what is sent, Send)
+  and grows as you type, and the panel opens about 450px wide instead of taking almost half the
+  window. With Claude Agent and no folder open, it offers to open one.
+- **Smoother answers from Claude.** Words appear at an even pace instead of in bursts, new steps fade in
+  and the panel glides along with them, and long conversations take less work to draw. It keeps still
+  while you read further up, and follows your system's reduced motion setting.
+- **Links in AI answers show their full address** next to the label, and images in answers are not
+  loaded.
 - Each theme kind keeps its own choices: NovaPad's accent, bases, presets and changed colours wait
   untouched while a VS Code theme is on, and switching back restores them.
 - Choosing an Editor colours preset takes the whole preset: colours you changed for that mode are
   reset.
+
+### Fixed
+- **Save and Open dialogs always appear.** If NovaPad's window had lost focus when you chose Save,
+  Open or Install plugin, nothing happened. The dialog now opens anyway.
 
 ## [1.8.0]
 

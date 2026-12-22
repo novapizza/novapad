@@ -1,5 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { TerminalRequest } from '../shared/terminal'
+import type {
+  AgentEffort, AgentEvent, AgentMessageRequest, AgentMode, AgentNotice, AgentReply, AgentSessionSummary, AgentStartRequest, AgentStartResult, GitBranch
+} from '../shared/claudeAgent'
 
 // Expose safe IPC API to renderer via window.api
 const api = {
@@ -163,6 +166,34 @@ const api = {
     cancel: (requestId: string) => ipcRenderer.invoke('ai:cancel', requestId)
   },
 
+  // Claude agent panel: one Claude Code session per window, owned by main.
+  // Everything it says arrives on 'agent:event' (src/shared/claudeAgent.ts).
+  agent: {
+    start: (request: AgentStartRequest): Promise<AgentStartResult> => ipcRenderer.invoke('agent:start', request),
+    /** Returns the message's id, which `rewind` takes. */
+    send: (message: AgentMessageRequest): Promise<{ id: string | null; error: string | null }> =>
+      ipcRenderer.invoke('agent:send', message),
+    reply: (askId: string, reply: AgentReply): Promise<void> => ipcRenderer.invoke('agent:reply', askId, reply),
+    interrupt: (): Promise<{ error: string | null }> => ipcRenderer.invoke('agent:interrupt'),
+    setMode: (mode: AgentMode): Promise<{ error: string | null }> => ipcRenderer.invoke('agent:set-mode', mode),
+    setModel: (model: string): Promise<{ error: string | null }> => ipcRenderer.invoke('agent:set-model', model),
+    setEffort: (effort: AgentEffort | null): Promise<{ error: string | null }> => ipcRenderer.invoke('agent:set-effort', effort),
+    /** A system notification, shown only while the window isn't in front. */
+    notify: (notice: AgentNotice): Promise<void> => ipcRenderer.invoke('agent:notify', notice),
+    /** Put files back to how they were before the message was sent. */
+    rewind: (messageId: string): Promise<{ files: string[]; error: string | null }> =>
+      ipcRenderer.invoke('agent:rewind', messageId),
+    sessions: (folder: string): Promise<AgentSessionSummary[]> => ipcRenderer.invoke('agent:sessions', folder),
+    history: (folder: string, sessionId: string): Promise<AgentEvent[]> =>
+      ipcRenderer.invoke('agent:history', folder, sessionId),
+    renameSession: (folder: string, id: string, title: string): Promise<{ error: string | null }> =>
+      ipcRenderer.invoke('agent:rename-session', folder, id, title),
+    archiveSession: (folder: string, id: string, isArchived: boolean): Promise<{ error: string | null }> =>
+      ipcRenderer.invoke('agent:archive-session', folder, id, isArchived),
+    branch: (folder: string): Promise<GitBranch | null> => ipcRenderer.invoke('agent:branch', folder),
+    stop: (): Promise<void> => ipcRenderer.invoke('agent:stop')
+  },
+
   // Terminal panel. Main owns the shells and answers on 'terminal:event'; the
   // messages are in src/shared/terminal.ts. The renderer can't choose what runs.
   terminal: {
@@ -222,7 +253,7 @@ const api = {
       'menu:plugin-manager', 'menu:about',
       'menu:tools-open', 'menu:tools-hash',
       'menu:ai-assistant',
-      'ai:stream-chunk', 'ai:stream-done', 'ai:stream-error',
+      'ai:stream-chunk', 'ai:stream-done', 'ai:stream-error', 'agent:event',
       'editor:command', 'editor:set-option', 'editor:set-language',
       'editor:set-encoding', 'editor:set-eol', 'editor:set-eol-marker',
       'ui:toggle-toolbar', 'ui:toggle-statusbar', 'ui:toggle-sidebar',
@@ -259,7 +290,7 @@ const api = {
       'menu:plugin-manager', 'menu:about',
       'menu:tools-open', 'menu:tools-hash',
       'menu:ai-assistant',
-      'ai:stream-chunk', 'ai:stream-done', 'ai:stream-error',
+      'ai:stream-chunk', 'ai:stream-done', 'ai:stream-error', 'agent:event',
       'editor:command', 'editor:set-option', 'editor:set-language',
       'editor:set-encoding', 'editor:set-eol', 'editor:set-eol-marker',
       'ui:toggle-toolbar', 'ui:toggle-statusbar', 'ui:toggle-sidebar',

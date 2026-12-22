@@ -3,6 +3,13 @@
 // type contract because tsconfig.web.json does not include the preload
 // source directly.
 
+import type {
+  AgentEffort, AgentEvent, AgentMessageRequest, AgentMode, AgentNotice, AgentReply, AgentSessionSummary, AgentStartRequest, AgentStartResult, GitBranch
+} from '../../../shared/claudeAgent'
+
+/** How an AI provider signs in: a stored API key, or the user's local Claude Code login. */
+export type AiProviderAuth = 'apiKey' | 'claudeCode'
+
 interface ElectronAPI {
   platform: string
   appVersion: string
@@ -22,7 +29,7 @@ interface ElectronAPI {
       encoding?: string,
       eol?: string,
       hasBom?: boolean
-    ) => Promise<{ error: string | null; magikaSample: Uint8Array }>
+    ) => Promise<{ error: string | null; magikaSample: Uint8Array; mtime: number }>
     saveDialog: (
       defaultPath?: string,
       suggestedExt?: string | null
@@ -144,6 +151,26 @@ interface ElectronAPI {
     document: (html: string) => Promise<{ success: boolean; error?: string }>
   }
 
+  /** Claude agent panel: one Claude Code session per window. See src/shared/claudeAgent.ts. */
+  agent: {
+    start: (request: AgentStartRequest) => Promise<AgentStartResult>
+    send: (message: AgentMessageRequest) => Promise<{ id: string | null; error: string | null }>
+    reply: (askId: string, reply: AgentReply) => Promise<void>
+    interrupt: () => Promise<{ error: string | null }>
+    setMode: (mode: AgentMode) => Promise<{ error: string | null }>
+    setModel: (model: string) => Promise<{ error: string | null }>
+    setEffort: (effort: AgentEffort | null) => Promise<{ error: string | null }>
+    notify: (notice: AgentNotice) => Promise<void>
+    rewind: (messageId: string) => Promise<{ files: string[]; error: string | null }>
+    sessions: (folder: string) => Promise<AgentSessionSummary[]>
+    history: (folder: string, sessionId: string) => Promise<{ events: AgentEvent[]; error: string | null }>
+    renameSession: (folder: string, id: string, title: string) => Promise<{ error: string | null }>
+    archiveSession: (folder: string, id: string, isArchived: boolean) => Promise<{ error: string | null }>
+    /** Null outside a git repository. */
+    branch: (folder: string) => Promise<GitBranch | null>
+    stop: () => Promise<void>
+  }
+
   /**
    * AI assistant. There is intentionally no `getKey` — the plaintext API key
    * never crosses the bridge. `status()` returns a last-4 hint only.
@@ -154,15 +181,19 @@ interface ElectronAPI {
       available: boolean
       hasKey: boolean
       hint: string | null
+      /** 'apiKey' shows the key field; 'claudeCode' uses the local Claude Code sign-in. */
+      auth: AiProviderAuth
       defaultModels: string[]
       error: string | null
     }>
     setKey: (provider: string, key: string) => Promise<{ error: string | null }>
     clearKey: (provider: string) => Promise<{ error: string | null }>
-    providers: () => Promise<Array<{ id: string; label: string; defaultModels: string[] }>>
+    providers: () => Promise<Array<{ id: string; label: string; auth: AiProviderAuth; defaultModels: string[] }>>
     test: (provider: string) => Promise<{
       ok: boolean
-      models: Array<{ id: string; displayName: string }>
+      models: Array<{ id: string; displayName: string; efforts?: string[] }>
+      /** Claude Agent only: a short label for the signed-in account, e.g. "Claude Pro". */
+      account?: string | null
       error: string | null
     }>
     send: (

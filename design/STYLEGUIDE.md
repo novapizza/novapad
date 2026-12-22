@@ -49,7 +49,7 @@ Nova has no second bar. Every one of today's 25 buttons stays (Jasper, 2026-12-0
 - **Groups:** Files (the File browser, first at the left so it folds last; Jasper, 2026-12-05), File (New, Open, Save, Save all, Close), Edit (Undo, Redo), Clipboard (Cut, Copy, Paste), Search (Find, Replace), Zoom (In, Out, Reset), Format (Indent, Outdent, Comment), Lines (Sort, Trim), Panels (Symbols, Map, Notes). All of them fit from about 830px.
 - **Folding:** below that, groups fold into a More button (`TOOL_BUTTON`, the `ellipsis` icon) from the right, measured at every width, never by breakpoints. More opens a menu callout, one section per folded group, so every action stays one click away at the window's 600px minimum.
 - **Panels group:** each button shows the on strip while its panel is open.
-- **Ask AI** at the right end: `TOOL_BUTTON`'s look with a label (`h-7 px-2`), the 14px sparkles icon and "Ask AI" at the Control rank. Today it's accent text on the bar, which Nova keeps for "selected".
+- **Ask AI** at the right end: `TOOL_BUTTON`'s look with a label (`h-7 px-2`), the 14px sparkles icon and "Ask AI" at the Control rank (with Claude Agent, "Ask Claude" and Claude's logo in `claude`), with the on strip while the panel is open. It is the only AI button on screen. Disabled (`fg-disabled`) when AI is on but there is no file tab, or folder for Claude Agent, to work on; the tooltip says what to open. With AI off it stays enabled and opens Settings › AI assistant. Today it's accent text on the bar, which Nova keeps for "selected".
 
 ### Tab bar
 
@@ -102,8 +102,14 @@ Preview, full-screen preview and the inline preview show the user's file. Their 
 
 Preview (when docked) and AI assistant. As NovaGitX's: `bg-toolbar`, a `line` edge at their left, a 53px header with the title at the Section rank and a bare close button.
 
-- **AI assistant:** the context picker as a select, the messages on `content`. The user's message on `elevated` with a `line` edge; the answer bare. Quick actions as `BUTTON`s. The diff card follows Compare's diff roles. The prompt box is Nova's text field, multi-line; Send is the accent icon button.
-- **AI badge** over the editor: a floating bar (Nova › Layers) with the provider's mark.
+- **AI assistant:** the messages on `content`. The user's message is a bubble at the right, set in at least 52px from the left and as wide as its text, no edge, padded 14px and 10px: `claude-fill` with `on-accent` text when it goes to Claude, else `elevated`. Undo sits to its left on hover; the answer bare. The diff card follows Compare's diff roles.
+  - **Prompt box** (`ComposerParts.tsx`, shared by Claude and Gemini): one `elevated` box with a `line` edge that turns accent while typing. The git branch (plain text with its icon, not a button) and what Claude sees sit at its top, with what is only read (loaded tools, how full the conversation is) at that row's right, the text in the middle (two lines, growing to 200px), the controls at the bottom: 28px selects with a `line` edge, as wide as their value, then Send, the accent icon button at 28px. A narrow panel wraps the controls; labels are never cut. Auto-approve is `warning-text`. Quick actions are `TOOL_TEXT_BUTTON`s over the box.
+  - **Width:** starts at about 450px, enough for the prompt box's controls on one line, whatever the window's width (at most 45% of the editor row); dragging the edge changes it.
+  - **Attachments** (Claude): a paperclip button, 28px with a `line` edge, starts the controls. Each file is a 24px chip with a `line` edge after what Claude sees: a thumbnail for a picture, else a file icon, the name (cut at 180px) and a bare remove button. Sent, they are lines with a paperclip under the message's text. While files are dragged over the panel the drop message says they will be attached.
+  - **No folder** (Claude): the empty state says Claude works in a folder, with an Open folder… button.
+  - **Steps** (Claude): 24px rows, 2px apart, with the tool's own icon in `fg-tertiary`; only running (spinner) and failed (red cross) look different. File names are links, in Nova's link look. Edits show their lines on `diff-add` / `diff-del`.
+  - **Motion** (Claude): an answer is revealed at an even pace about 30 times a second, new entries fade in and rise 4px (180ms), and the transcript glides to its new bottom. A reader who scrolled up isn't moved. An opened conversation shows at once, and so does everything under reduced motion. Entries out of sight aren't laid out or painted; the panel's own width and folds don't animate, as they would lay out the editor.
+  - **Cards that wait for an answer:** an accent edge, the buttons in one row with declining last, and a bare line under them to say what to do instead.
 
 ### Bottom panel
 
@@ -183,7 +189,7 @@ Sections, in nav order, with today's settings renamed to start with a verb:
 - **Backup and autosave:** "Autosave files" and "Save every" (seconds), "Back up on save" and "Back up to" (a folder field), "Keep unsaved files on quit" ("Quits without asking about unsaved files and opens them again next launch.") and "Snapshot every" (seconds). The rows that depend on a toggle show while it's on, as today.
 - **Auto-completion:** "Suggest as you type", "Close brackets", "Close quotes", "Suggest words from the file".
 - **Keyboard:** as Lumia's Hotkeys and NovaGitX's Keyboard: a folded group per kind of command, keys as key caps, a click records ("Press keys", on strip, tooltip "Esc cancels"), a key in use is refused with a red line under the groups, a changed row gets Reset left of its keys.
-- **AI assistant:** today's AI settings as rows: "Use AI assistant" (toggle), provider and model (selects), the API key (a password field with Save and Remove), "Show provider badge", "Animate while answering", "Send by default" (select), "Limit context to" (characters).
+- **AI assistant:** today's AI settings as rows: "Use AI assistant" (toggle), provider and model (selects), the API key (a password field with Save and Remove), "Animate while answering", "Send by default" (select), "Limit context to" (characters).
 - **Plugins** (Jasper, 2026-12-05): a row per plugin (name at the Item rank, version and author at the Meta rank, a toggle), Details (`BUTTON`, opens the plugin's tab), and the plugin's own settings folded under its row. Reload plugins and Open plugins folder as `BUTTON`s under the group.
 - **Release notes** (Jasper, 2026-12-05): Nova's folds, "Version 1.6.18 (installed)" and the rest of the 1.6 line, older lines folded behind Show more.
 - **About:** "Version 1.6.18, released 2026-11-26" (the release notes carry no dates today, so each entry gains one) and under it what the updater found ("Latest version", "Version 1.6.19 is downloading", "Version 1.6.19 is ready"). Check (`ICON_BUTTON`, installed builds only) checks at once; Restart (with the new-things dot) installs a downloaded update. The dot also marks the gear and About in the nav. Update (with the new-things dot) downloads a found version; Restart installs it. Help › Check for Updates… opens this section and checks. Licence: a link to Lucide's and NovaPad's licences.
@@ -228,7 +234,7 @@ All written once in `tailwind.css` for both modes, read at runtime where code dr
 - **Diff roles** (Compare, the AI diff card, the JSON Diff tab), as NovaGitX's: `diff-add` = `success-subtle`, `diff-add-text` = `success-text`, `diff-del` = `danger-subtle`, `diff-del-text` = `danger-text`, and `diff-add-word` / `diff-del-word` one step stronger.
 - **Note tints:** yellow, green, blue, pink, purple and default (`note-*`): content colours, the user's pick per note. Fixed whatever the theme picks.
 - **Bookmarks** in the gutter: `accent`.
-- **Provider marks** (Gemini) keep their own colours: a logo.
+- **Claude's colour:** `claude` (Claude's logo, `ClaudeLogo`, in its own colour: a logo) and `claude-fill` (the user's message). Nowhere else: buttons and focus stay `accent`.
 - **Mark styles** (Search › Mark…, five styles): content colours from Notepad++, see-through so the text stays readable. Shown as Nova swatches in the Find panel.
 
 ## Sign-off, icon and logo

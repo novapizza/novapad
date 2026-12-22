@@ -60,6 +60,11 @@
   --color-success-subtle: #e0f9e7;
   --color-success-text: #007742;
 
+  /* NovaPad: Claude's own colour, for its icon and the messages sent to it */
+  --color-claude: #d97757;
+  /* Deep enough for white text at 4.5:1; one value in both themes */
+  --color-claude-fill: #b4532f;
+
   /* NovaPad: syntax colours (content). Today's NovaPad Light palette;
      Settings › Editor colours overrides them per mode. */
   --color-syn-keyword: #a21caf;
@@ -300,6 +305,23 @@ html:not(.dark) :is(.text-on-accent, .text-on-danger, .text-white) {
 }
 .toast-out { animation: toast-out 300ms cubic-bezier(0.2, 0, 0, 1) both; }
 
+/* An entry in the AI panel that's out of sight isn't laid out or painted, so a
+   long conversation costs no more than a short one. The browser remembers its
+   height. It clips to its box, so the box takes in the step rows' 6px outset. */
+.panel-entry {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 24px;
+  margin-inline: -6px;
+  padding-inline: 6px;
+}
+
+/* New entries in the AI panel fade in and rise 4px (180ms). Only opacity and
+   transform, which the compositor runs without the page's thread. */
+@keyframes entry-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+.entry-in { animation: entry-in 180ms cubic-bezier(0.2, 0, 0, 1); }
+
 /* Segmented control: the pill slides 160ms. Toggle knob: 160ms. */
 .segmented-pill-slide {
   transition: transform 160ms cubic-bezier(0.2, 0, 0, 1), width 160ms cubic-bezier(0.2, 0, 0, 1);
@@ -308,7 +330,7 @@ html:not(.dark) :is(.text-on-accent, .text-on-danger, .text-white) {
 .toggle-knob { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast-in, .toast-out { animation: none; }
+  .toast-in, .toast-out, .entry-in { animation: none; }
   .segmented-pill-slide, .segmented-clip-slide, .toggle-knob { transition: none; }
 }
 
@@ -469,7 +491,7 @@ html:not(.dark) :is(.text-on-accent, .text-on-danger, .text-white) {
      Links take Nova's link look; code sits on toolbar with a line edge, in
      the editor font; code blocks scroll sideways instead of widening the
      panel. */
-  .ai-markdown { line-height: 1.55; }
+  .ai-markdown { line-height: 1.55; overflow-wrap: anywhere; }
   .ai-markdown > *:first-child { margin-top: 0; }
   .ai-markdown > *:last-child { margin-bottom: 0; }
   .ai-markdown p { margin: 0.4em 0; }

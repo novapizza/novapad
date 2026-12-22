@@ -68,6 +68,8 @@ interface UIState {
    *  user never asked for. Cleared whenever the sidebar is hidden by other means. */
   notesOpenedSidebar: boolean
   workspaceFolder: string | null
+  /** Bumped when files in the folder may have changed; the File browser reloads. */
+  folderRevision: number
   /** Paths of folders currently expanded in the File Browser tree (persisted across sessions). */
   expandedFolders: string[]
   showFindReplace: boolean
@@ -180,6 +182,7 @@ interface UIState {
    *  here so the keyboard, both menus, and the toolbar share one implementation. */
   toggleNotesPanel: () => void
   setWorkspaceFolder: (path: string | null) => void
+  refreshFolder: () => void
   setExpandedFolders: (paths: string[]) => void
   openFind: (mode?: 'find' | 'replace' | 'findInFiles' | 'mark', initialTerm?: string) => void
   closeFind: () => void
@@ -274,6 +277,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   showNotes: false,
   notesOpenedSidebar: false,
   workspaceFolder: null,
+  folderRevision: 0,
   expandedFolders: [],
   showFindReplace: false,
   findReplaceMode: 'find',
@@ -380,6 +384,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     else s.revealNotes()
   },
   setWorkspaceFolder: (path) => set({ workspaceFolder: path }),
+  refreshFolder: () => set((s) => ({ folderRevision: s.folderRevision + 1 })),
   setExpandedFolders: (paths) => set({ expandedFolders: paths }),
   openFind: (mode = 'find', initialTerm = '') =>
     set((s) => ({ ...CLOSE_TOP_OVERLAYS, showFindReplace: true, findReplaceMode: mode, findInitialTerm: initialTerm, findOpenNonce: s.findOpenNonce + 1 })),

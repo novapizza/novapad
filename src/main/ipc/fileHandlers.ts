@@ -79,9 +79,9 @@ export function registerFileHandlers(): void {
       fs.writeFileSync(filePath, buf)
       // Copy, not a view — see file:read for why.
       const magikaSample = new Uint8Array(buf.subarray(0, Math.min(buf.length, 16384)))
-      return { error: null, magikaSample }
+      return { error: null, magikaSample, mtime: fs.statSync(filePath).mtimeMs }
     } catch (err: any) {
-      return { error: err.message, magikaSample: new Uint8Array(0) }
+      return { error: err.message, magikaSample: new Uint8Array(0), mtime: 0 }
     }
   })
 
@@ -90,8 +90,8 @@ export function registerFileHandlers(): void {
   // OS dialog defaults to that file type, AND we append the extension to the
   // defaultPath if it doesn't already have one. This drives the "Save dialog
   // pre-fills the right extension based on autodetect" UX.
-  ipcMain.handle('file:save-dialog', async (_event, defaultPath?: string, suggestedExt?: string | null) => {
-    const win = BrowserWindow.getFocusedWindow()
+  ipcMain.handle('file:save-dialog', async (event, defaultPath?: string, suggestedExt?: string | null) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
     if (!win) return { canceled: true, filePath: null }
 
     let resolvedDefault = defaultPath
@@ -289,15 +289,15 @@ export function registerFileHandlers(): void {
   })
 
   // Add to recent documents
-  ipcMain.on('file:add-recent', (_event, filePath: string) => {
+  ipcMain.on('file:add-recent', (event, filePath: string) => {
     app.addRecentDocument(filePath)
     const updated = addRecent(filePath)
-    const win = BrowserWindow.getFocusedWindow()
+    const win = BrowserWindow.fromWebContents(event.sender)
     if (win) updateRecentFiles(win, updated)
   })
 
-  ipcMain.handle('file:open-dialog', async () => {
-    const win = BrowserWindow.getFocusedWindow()
+  ipcMain.handle('file:open-dialog', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
     if (!win) return null
     // Single "All Files" filter only — Windows persists the user's last-used
     // filter selection across dialog opens (an OS behavior Electron can't
@@ -312,8 +312,8 @@ export function registerFileHandlers(): void {
     return result.filePaths
   })
 
-  ipcMain.handle('file:open-dir-dialog', async () => {
-    const win = BrowserWindow.getFocusedWindow()
+  ipcMain.handle('file:open-dir-dialog', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
     if (!win) return null
     const result = await dialog.showOpenDialog(win, {
       properties: ['openDirectory', 'showHiddenFiles']

@@ -33,7 +33,7 @@ completion / inline suggestions, non-Gemini providers.
 Settings ▸ AI Assistant ──> ai:set-key ──> safeStorage ──> userData/config/ai-credentials.enc
                                                             (main process only)
 
-AiBadge / Ctrl+Shift+A / Tools menu ──> aiStore.panelOpen ──> AiChatPanel (docked Panel)
+Toolbar Ask AI / Ctrl+Shift+A / Tools menu ──> aiStore.panelOpen ──> AiChatPanel (docked Panel)
                                                                    │
                      buildDocContext(mode) ─────────────────────────┤
                      (live Monaco model, capped, labelled)          │

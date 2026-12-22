@@ -8,6 +8,7 @@ import { MessageBox } from '../nova/Feedback'
 import { Icon } from '../nova/Icon'
 import { BUTTON, DANGER_BUTTON, ICON_BUTTON, TEXT_FIELD } from '../nova/button-classes'
 import { Controls, NumberField, ResetButton, ToggleRow } from './parts'
+import type { AiProviderAuth } from '../../types/electron-api'
 
 /**
  * Settings › AI assistant (design/STYLEGUIDE.md › Settings).
@@ -16,14 +17,25 @@ import { Controls, NumberField, ResetButton, ToggleRow } from './parts'
  * getter, so once a key is stored this UI can only report that one exists plus
  * its last four characters, enough to answer "is this the right key?" without
  * the plaintext ever re-entering the renderer.
+ *
+ * The Claude Agent provider has no key at all: it runs the user's installed
+ * Claude Code, which owns the sign-in (`claude auth login`). For it the key row
+ * becomes a "Claude Code" status row.
  */
 
 interface KeyStatus {
   available: boolean
   hasKey: boolean
   hint: string | null
+  auth: AiProviderAuth
   defaultModels: string[]
   error: string | null
+}
+
+interface ProviderOption {
+  id: string
+  label: string
+  defaultModels: string[]
 }
 
 const CONTEXT_OPTIONS: { value: AppConfig['aiDefaultContext']; label: string }[] = [
@@ -48,7 +60,7 @@ export function AiSection() {
   const set = <K extends keyof AppConfig>(key: K, val: AppConfig[K]): void => config.setProp(key, val)
 
   const [status, setStatus] = useState<KeyStatus | null>(null)
-  const [providers, setProviders] = useState<{ id: string; label: string }[]>([])
+  const [providers, setProviders] = useState<ProviderOption[]>([])
   const [draftKey, setDraftKey] = useState('')
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
@@ -59,6 +71,8 @@ export function AiSection() {
   const modelsError = useAiStore((s) => s.modelsError)
   const loadModels = useAiStore((s) => s.loadModels)
   const resetModels = useAiStore((s) => s.resetModels)
+  const account = useAiStore((s) => s.account)
+  const isClaude = status?.auth === 'claudeCode'
 
   const refresh = async (): Promise<void> => {
     const s = await window.api.ai.status(config.aiProvider)
@@ -72,7 +86,10 @@ export function AiSection() {
   }, [config.aiProvider]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    void window.api.ai.providers().then((p) => setProviders(p.map(({ id, label }) => ({ id, label })))).catch(() => {})
+    void window.api.ai
+      .providers()
+      .then((p) => setProviders(p.map(({ id, label, defaultModels }) => ({ id, label, defaultModels }))))
+      .catch(() => {})
   }, [])
 
   const saveKey = async (): Promise<void> => {
@@ -107,6 +124,16 @@ export function AiSection() {
     await refresh()
   }
 
+  // Models and model ids differ per provider: start the new one on its own default.
+  const switchProvider = (id: string): void => {
+    if (id === config.aiProvider) return
+    const next = providers.find((p) => p.id === id)
+    setTestResult(null)
+    resetModels()
+    set('aiProvider', id)
+    if (next?.defaultModels[0]) set('aiModel', next.defaultModels[0])
+  }
+
   const runTest = async (): Promise<void> => {
     setTesting(true)
     setTestResult(null)
@@ -119,13 +146,14 @@ export function AiSection() {
     const ids = (useAiStore.getState().availableModels ?? []).map((m) => m.id)
     const current = useConfigStore.getState().aiModel
     const count = `${ids.length} model${ids.length === 1 ? '' : 's'}`
-    setTestResult({ ok: true, message: `Connected (${count})` })
+    const who = useAiStore.getState().account
+    setTestResult({ ok: true, message: `Connected (${who ? `${who}, ` : ''}${count})` })
     if (ids.length === 0 || ids.includes(current)) return
     // The configured model isn't in the key's list. If it came from our own
     // suggestions, switch rather than letting the first real request fail. A
     // model typed by hand is left alone: the list holds chat models only.
     if (!current || status?.defaultModels.includes(current)) {
-      const fallback = ids.find((m) => m.includes('flash')) ?? ids[0]
+      const fallback = ids.find((m) => m.includes('flash')) ?? (ids.includes('default') ? 'default' : ids[0])
       setTestResult({ ok: true, message: `Connected, switched to ${fallback} (${current} isn't available)` })
       set('aiModel', fallback)
     } else {
@@ -144,6 +172,12 @@ export function AiSection() {
       ? [{ id: config.aiModel, displayName: config.aiModel }, ...modelOptions]
       : modelOptions
 
+  const claudeDescription: ReactNode = !status
+    ? 'Looking for Claude Code…'
+    : status.hasKey
+      ? <Connected>Found {status.hint ?? ''}{account ? `, signed in (${account})` : '. Click Test to check the sign-in.'}</Connected>
+      : <span className="text-warning-text">Not found. Install Claude Code, then run <span className="font-mono">claude auth login</span>.</span>
+
   const keyDescription: ReactNode = status && !status.available
     ? <span className="text-warning-text">No keychain to keep it in</span>
     : status?.hasKey
@@ -151,17 +185,19 @@ export function AiSection() {
       : <span className="text-warning-text">No key yet. Create one in Google AI Studio.</span>
 
   const modelDescription: ReactNode = modelsLoading
-    ? 'Loading the models your key can use…'
+    ? `Loading the models your ${isClaude ? 'account' : 'key'} can use…`
     : modelsError
-      ? <span className="text-danger-text">Couldn't load your key's models</span>
-      : !liveModels
-        ? 'Add a key to list the models it can use.'
-        : 'Flash models are fast and cheap for work on files.'
+      ? <span className="text-danger-text">Couldn't load your {isClaude ? 'account' : 'key'}'s models</span>
+      : isClaude
+        ? 'Default follows Claude Code. Haiku is fastest; Opus is strongest.'
+        : !liveModels
+          ? 'Add a key to list the models it can use.'
+          : 'Flash models are fast and cheap for work on files.'
 
   return (
     <div className="space-y-4">
       {/* No OS keychain (Linux without one): say what to do. */}
-      {status && !status.available && (
+      {status && !isClaude && !status.available && (
         <MessageBox
           kind="warning"
           title="Couldn't find a keychain for the API key"
@@ -171,7 +207,11 @@ export function AiSection() {
       <Group>
         <ToggleRow
           label="Use AI assistant"
-          description="Sends your question and the file's text to Google Gemini when you ask."
+          description={
+            isClaude
+              ? "Lets Claude work in the open folder, through your Claude Code, when you ask."
+              : "Sends your question and the file's text to Google Gemini when you ask."
+          }
           checked={config.aiEnabled}
           def={CONFIG_DEFAULTS.aiEnabled}
           onChange={(v) => set('aiEnabled', v)}
@@ -182,11 +222,18 @@ export function AiSection() {
             <Select
               label="Provider"
               value={config.aiProvider}
-              onChange={(v) => set('aiProvider', v)}
+              onChange={switchProvider}
               options={providers.map((p) => ({ value: p.id, label: p.label }))}
             />
           </Row>
         )}
+        {isClaude ? (
+          <Row label="Claude Code" description={claudeDescription}>
+            <button type="button" className={BUTTON} onClick={() => void refresh()} data-testid="ai-claude-recheck">
+              Check again
+            </button>
+          </Row>
+        ) : (
         <Row label="Add API key" description={keyDescription}>
           <Controls>
             <input
@@ -218,6 +265,7 @@ export function AiSection() {
             )}
           </Controls>
         </Row>
+        )}
         <Row
           label="Test connection"
           description={
@@ -227,7 +275,9 @@ export function AiSection() {
                 {testResult.ok ? <Connected>{testResult.message}</Connected> : <span className="text-danger-text">{testResult.message}</span>}
               </span>
             )
-            : 'Checks the key and lists the models it can use.'
+            : isClaude
+              ? 'Checks the Claude Code sign-in and lists its models. Sends no message.'
+              : 'Checks the key and lists the models it can use.'
           }
         >
           <button
@@ -247,7 +297,7 @@ export function AiSection() {
                 className={`${TEXT_FIELD} w-48`}
                 value={config.aiModel}
                 onChange={(e) => set('aiModel', e.target.value)}
-                placeholder="gemini-3.5-flash"
+                placeholder={isClaude ? 'sonnet' : 'gemini-3.5-flash'}
                 aria-label="Model"
                 autoFocus
                 spellCheck={false}
@@ -282,55 +332,67 @@ export function AiSection() {
             </button>
           </Controls>
         </Row>
-        <ToggleRow
-          label="Show provider badge"
-          description="Shows the provider's mark at the editor's bottom right."
-          checked={config.aiShowBadge}
-          def={CONFIG_DEFAULTS.aiShowBadge}
-          onChange={(v) => set('aiShowBadge', v)}
-        />
-        <ToggleRow
-          label="Animate while answering"
-          description="Plays a small pixel skirmish in the chat box while an answer streams."
-          checked={config.aiComposerAnimation}
-          def={CONFIG_DEFAULTS.aiComposerAnimation}
-          onChange={(v) => set('aiComposerAnimation', v)}
-        />
-        <Row label="Send by default" description="What goes with a question unless you pick otherwise in the chat.">
-          <Controls>
-            {config.aiDefaultContext !== CONFIG_DEFAULTS.aiDefaultContext && (
-              <ResetButton label="Send by default" onClick={() => set('aiDefaultContext', CONFIG_DEFAULTS.aiDefaultContext)} />
-            )}
-            <Select
-              label="Send by default"
-              value={config.aiDefaultContext}
-              onChange={(v) => set('aiDefaultContext', v)}
-              options={CONTEXT_OPTIONS}
+        {isClaude ? (
+          <ToggleRow
+            label="Notify when Claude needs you"
+            description="Shows a system notification when Claude is done or waits for an answer while you're in another app."
+            checked={config.aiClaudeNotify}
+            def={CONFIG_DEFAULTS.aiClaudeNotify}
+            onChange={(v) => set('aiClaudeNotify', v)}
+          />
+        ) : (
+          // The rest is about the chat, which Claude doesn't use.
+          <>
+            <ToggleRow
+              label="Animate while answering"
+              description="Plays a small pixel skirmish in the chat box while an answer streams."
+              checked={config.aiComposerAnimation}
+              def={CONFIG_DEFAULTS.aiComposerAnimation}
+              onChange={(v) => set('aiComposerAnimation', v)}
             />
-          </Controls>
-        </Row>
-        <Row label="Limit context to" description="Text past the limit is cut, and the chat says so. More costs more and takes longer.">
-          <Controls>
-            {config.aiMaxContextChars !== CONFIG_DEFAULTS.aiMaxContextChars && (
-              <ResetButton label="Limit context to" onClick={() => set('aiMaxContextChars', CONFIG_DEFAULTS.aiMaxContextChars)} />
-            )}
-            <NumberField
-              label="Context limit in thousands of characters"
-              value={Math.round(config.aiMaxContextChars / 1000)}
-              min={1}
-              max={400}
-              step={10}
-              unit="thousand characters"
-              onCommit={(v) => set('aiMaxContextChars', v * 1000)}
-            />
-          </Controls>
-        </Row>
+            <Row label="Send by default" description="What goes with a question unless you pick otherwise in the chat.">
+              <Controls>
+                {config.aiDefaultContext !== CONFIG_DEFAULTS.aiDefaultContext && (
+                  <ResetButton label="Send by default" onClick={() => set('aiDefaultContext', CONFIG_DEFAULTS.aiDefaultContext)} />
+                )}
+                <Select
+                  label="Send by default"
+                  value={config.aiDefaultContext}
+                  onChange={(v) => set('aiDefaultContext', v)}
+                  options={CONTEXT_OPTIONS}
+                />
+              </Controls>
+            </Row>
+            <Row label="Limit context to" description="Text past the limit is cut, and the chat says so. More costs more and takes longer.">
+              <Controls>
+                {config.aiMaxContextChars !== CONFIG_DEFAULTS.aiMaxContextChars && (
+                  <ResetButton label="Limit context to" onClick={() => set('aiMaxContextChars', CONFIG_DEFAULTS.aiMaxContextChars)} />
+                )}
+                <NumberField
+                  label="Context limit in thousands of characters"
+                  value={Math.round(config.aiMaxContextChars / 1000)}
+                  min={1}
+                  max={400}
+                  step={10}
+                  unit="thousand characters"
+                  onCommit={(v) => set('aiMaxContextChars', v * 1000)}
+                />
+              </Controls>
+            </Row>
+          </>
+        )}
       </Group>
       <MessageBox
         kind="info"
         title="What gets sent"
-        detail="Your question, the text in the chat's context chip, the file name and its language go to Google's Generative Language API; the full path doesn't. Chats stay in memory and go when NovaPad closes."
+        detail={isClaude ? CLAUDE_PRIVACY : GEMINI_PRIVACY}
       />
     </div>
   )
 }
+
+const CLAUDE_PRIVACY =
+  "Claude Agent runs your Claude Code in the open folder, with your skills, MCP servers and settings, under the account it's signed in to. It sends Claude your message, the files you attach, what the prompt box says Claude sees, and what Claude reads. It asks before it edits files or runs commands unless you or your Claude Code settings allow them, and keeps the conversation in Claude Code's session history."
+
+const GEMINI_PRIVACY =
+  "Your question, the text in the chat's context chip, the file name and its language go to Google's Generative Language API; the full path doesn't. Chats stay in memory and go when NovaPad closes."

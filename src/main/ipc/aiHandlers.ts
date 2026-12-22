@@ -3,6 +3,8 @@ import { randomUUID } from 'crypto'
 import { AiModelInfo, AiRequest, AiTurn, BuiltRequest, AiProvider } from '../ai/provider'
 import { getProvider, PROVIDERS } from '../ai/gemini'
 import * as credentials from '../ai/credentials'
+import { locateClaude, probeClaude } from '../ai/claudeAgent'
+import { CLAUDE_AGENT_ID } from '../ai/claudeAgentLogic'
 
 /**
  * IPC surface for the AI assistant. Every handler follows the repo convention of
@@ -29,6 +31,15 @@ const MAX_CONTEXT_CHARS = 400_000
 const MAX_PROMPT_CHARS = 32_000
 const MAX_HISTORY_TURNS = 40
 const MAX_MODEL_PAGES = 5
+/** Suggestions before Test has read the account's real list. Aliases track the newest models. */
+const CLAUDE_DEFAULT_MODELS = ['default', 'sonnet', 'opus', 'haiku']
+
+/** How a provider authenticates, so Settings knows which row to show. */
+type ProviderAuth = 'apiKey' | 'claudeCode'
+
+function isClaude(provider: unknown): boolean {
+  return provider === CLAUDE_AGENT_ID
+}
 
 interface InFlight {
   abort: () => void
@@ -308,32 +319,57 @@ export function registerAiHandlers(): void {
   // Note: there is intentionally no "get key" channel. The plaintext key never
   // crosses the context bridge.
 
-  ipcMain.handle('ai:status', (_event, provider: string) => {
+  ipcMain.handle('ai:status', async (_event, provider: string) => {
+    if (isClaude(provider)) {
+      // No key: "hasKey" means Claude Code is installed. Sign-in is checked by Test.
+      const install = await locateClaude()
+      return {
+        available: true,
+        hasKey: !!install.path,
+        hint: install.version ? `v${install.version}` : null,
+        provider: CLAUDE_AGENT_ID,
+        auth: 'claudeCode' as ProviderAuth,
+        defaultModels: CLAUDE_DEFAULT_MODELS,
+        error: null
+      }
+    }
     const p = getProvider(provider)
     const s = credentials.status(p.id)
-    return { ...s, provider: p.id, defaultModels: p.defaultModels }
+    return { ...s, provider: p.id, auth: 'apiKey' as ProviderAuth, defaultModels: p.defaultModels }
   })
 
   ipcMain.handle('ai:set-key', (_event, provider: string, key: string) => {
+    if (isClaude(provider)) return { error: 'Claude Agent uses your Claude Code sign-in, not a key.' }
     const p = getProvider(provider)
     if (typeof key !== 'string') return { error: 'Invalid API key.' }
     return credentials.setKey(p.id, key)
   })
 
   ipcMain.handle('ai:clear-key', (_event, provider: string) => {
+    if (isClaude(provider)) return { error: null }
     const p = getProvider(provider)
     return credentials.clearKey(p.id)
   })
 
-  ipcMain.handle('ai:providers', () =>
-    Object.values(PROVIDERS).map((p) => ({ id: p.id, label: p.label, defaultModels: p.defaultModels }))
-  )
+  ipcMain.handle('ai:providers', () => [
+    ...Object.values(PROVIDERS).map((p) => ({
+      id: p.id,
+      label: p.label,
+      auth: 'apiKey' as ProviderAuth,
+      defaultModels: p.defaultModels
+    })),
+    { id: CLAUDE_AGENT_ID, label: 'Claude Agent', auth: 'claudeCode' as ProviderAuth, defaultModels: CLAUDE_DEFAULT_MODELS }
+  ])
 
   /**
    * Validate the stored key and return the models it can actually use. Cheaper
    * and clearer than making the user burn a chat turn to find out the key is bad.
    */
   ipcMain.handle('ai:test', async (_event, provider: string) => {
+    if (isClaude(provider)) {
+      const r = await probeClaude()
+      return { ok: r.ok, models: r.models, account: r.account, error: r.error }
+    }
     const p = getProvider(provider)
     const key = credentials.getKey(p.id)
     if (!key) return { ok: false, models: [], error: 'No API key is stored for this provider.' }
@@ -361,15 +397,18 @@ export function registerAiHandlers(): void {
 
   // --- Chat -----------------------------------------------------------------
 
-  ipcMain.handle('ai:send', (event, provider: string, rawRequest: unknown) => {
-    const p = getProvider(provider)
-
+  ipcMain.handle('ai:send', async (event, provider: string, rawRequest: unknown) => {
     if (countForSender(event.sender.id) >= MAX_CONCURRENT_PER_WINDOW) {
       return { requestId: null, error: 'Too many AI requests are already in flight.' }
     }
 
     const { req, error } = sanitizeRequest(rawRequest)
     if (!req) return { requestId: null, error }
+
+    // Claude works through agentHandlers.ts, and must not fall through to another provider.
+    if (isClaude(provider)) return { requestId: null, error: 'Ask Claude in its own panel.' }
+
+    const p = getProvider(provider)
 
     const key = credentials.getKey(p.id)
     if (!key) {

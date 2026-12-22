@@ -37,6 +37,7 @@ const NOVA = {
     "text-hover": role("warning-text-hover"),
     line: role("warning-line"),
   },
+  claude: { DEFAULT: role("claude"), fill: role("claude-fill") },
   success: { subtle: role("success-subtle"), text: role("success-text") },
   // NovaPad's own roles (design/STYLEGUIDE.md › Extra colours)
   syn: {

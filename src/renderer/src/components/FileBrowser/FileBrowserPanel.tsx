@@ -254,7 +254,7 @@ function TreeNodeRow(props: TreeNodeRowProps) {
  *  Open folder, Collapse and Refresh, then the folder's name as a caption
  *  row over the tree. */
 export function FileBrowserPanel({ onClose }: { onClose: () => void }) {
-  const { workspaceFolder, setWorkspaceFolder, setSidebarPanel, expandedFolders, setExpandedFolders } = useUIStore()
+  const { workspaceFolder, setWorkspaceFolder, setSidebarPanel, expandedFolders, setExpandedFolders, folderRevision } = useUIStore()
   const { openFiles, updateRenamedBuffer } = useFileOps()
   const activePath = useEditorStore((s) => s.buffers.find((b) => b.id === s.activeId)?.filePath ?? null)
   const openFolderTip = useKeyTip('Open folder', 'file.openFolder')
@@ -268,7 +268,7 @@ export function FileBrowserPanel({ onClose }: { onClose: () => void }) {
   // Load root when workspaceFolder changes, rebuilding the tree so any
   // previously-expanded folders (restored from a saved session) are re-loaded
   // and shown expanded. Reads expandedFolders via getState() so this effect
-  // only re-runs on workspaceFolder change, not on every toggle.
+  // only re-runs when the folder or its files change, not on every toggle.
   useEffect(() => {
     if (!workspaceFolder) { setTree([]); return }
     let cancelled = false
@@ -296,7 +296,7 @@ export function FileBrowserPanel({ onClose }: { onClose: () => void }) {
       if (!cancelled) setTree(nextTree)
     })()
     return () => { cancelled = true }
-  }, [workspaceFolder])
+  }, [workspaceFolder, folderRevision])
 
   const handleToggle = useCallback(async (node: TreeNode) => {
     const next = new Set(useUIStore.getState().expandedFolders)

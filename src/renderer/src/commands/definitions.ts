@@ -6,6 +6,7 @@ import { useAiStore } from '../store/aiStore'
 import { useUpdateStore } from '../store/updateStore'
 import { ENCODINGS, EOLS } from '../constants/registries'
 import { isMacOS } from '../utils/platform'
+import { isAiPanelUsable } from '../hooks/useAiPanelUsable'
 import type { CommandContext, CommandDef } from './types'
 
 /**
@@ -496,6 +497,7 @@ export const COMMANDS: CommandDef[] = [
     // Mod+Shift+A, not Mod+Shift+I — Electron reserves Ctrl/Cmd+Shift+I for DevTools.
     defaultKey: 'Mod+Shift+A',
     keywords: 'ai chat gemini assistant',
+    when: () => !useConfigStore.getState().aiEnabled || isAiPanelUsable(),
     run: () => {
       // Off means "not set up yet" — send the user somewhere useful rather than
       // toggling a panel they can't use.
@@ -503,6 +505,8 @@ export const COMMANDS: CommandDef[] = [
         openSettingsAt('ai')
         return
       }
+      // Shortcuts skip `when`: don't flip a panel that can't show, or it pops up later.
+      if (!isAiPanelUsable()) return
       useAiStore.getState().togglePanel()
     }
   },

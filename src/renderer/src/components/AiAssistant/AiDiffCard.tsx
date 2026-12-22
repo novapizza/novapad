@@ -1,11 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react'
-import * as monaco from 'monaco-editor'
+import React, { useState } from 'react'
 import { Check, ExternalLink, Maximize2, Minimize2, X } from 'lucide-react'
 import { useAiStore } from '../../store/aiStore'
 import { useConfigStore } from '../../store/configStore'
 import { bindingDisplay } from '../../utils/shortcutCatalog'
 import { cn } from '../../lib/utils'
 import { Icon } from '../nova/Icon'
+import { InlineDiff } from './InlineDiff'
 import { ACCENT_BUTTON, BARE_ICON_BUTTON, BUTTON, DANGER_BUTTON } from '../nova/button-classes'
 
 /**
@@ -40,46 +40,8 @@ export function AiDiffCard({ editId }: { editId: string }): React.ReactElement |
   const discardEdit = useAiStore((s) => s.discardEdit)
   const openEditInNewTab = useAiStore((s) => s.openEditInNewTab)
 
-  const hostRef = useRef<HTMLDivElement | null>(null)
-  const diffRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null)
   const [expanded, setExpanded] = useState(false)
   const undoKey = bindingDisplay('edit.undo', useConfigStore((s) => s.shortcuts))
-
-  useEffect(() => {
-    if (!hostRef.current || !edit) return
-
-    const original = monaco.editor.createModel(edit.oldText, edit.language)
-    const modified = monaco.editor.createModel(edit.newText, edit.language)
-
-    const diff = monaco.editor.createDiffEditor(hostRef.current, {
-      readOnly: true,
-      originalEditable: false,
-      renderSideBySide: false, // inline: the panel is narrow
-      automaticLayout: true,
-      renderOverviewRuler: false,
-      scrollBeyondLastLine: false,
-      minimap: { enabled: false },
-      lineNumbers: 'on',
-      fontSize: 12,
-      folding: false,
-      // The panel scrolls; let the diff own only its own vertical scrollbar.
-      scrollbar: { alwaysConsumeMouseWheel: false }
-    })
-    diff.setModel({ original, modified })
-    diffRef.current = diff
-
-    return () => {
-      diff.dispose()
-      original.dispose()
-      modified.dispose()
-      diffRef.current = null
-    }
-    // Models are immutable per proposal, so this runs once per editId.
-  }, [editId, edit?.language])
-
-  // No theme wiring needed: Monaco themes are global, so this diff already uses
-  // whatever applyTheme() set for the main editor. Calling setTheme() here would
-  // clobber the app's custom theme.
 
   if (!edit) return null
 
@@ -109,10 +71,12 @@ export function AiDiffCard({ editId }: { editId: string }): React.ReactElement |
         </button>
       </div>
 
-      <div
-        ref={hostRef}
+      <InlineDiff
+        before={edit.oldText}
+        after={edit.newText}
+        language={edit.language}
         className={cn('w-full', expanded ? 'h-[420px]' : 'h-[180px]')}
-        data-testid="ai-diff-editor"
+        testId="ai-diff-editor"
       />
 
       <div className="p-2.5 flex flex-wrap items-center gap-3 border-t border-line">

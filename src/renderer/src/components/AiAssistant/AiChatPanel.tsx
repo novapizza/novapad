@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Eraser, Sparkles, Square, X } from 'lucide-react'
+import { Eraser, Sparkles, X } from 'lucide-react'
 import { useAiStore } from '../../store/aiStore'
 import { useEditorStore } from '../../store/editorStore'
 import { useConfigStore } from '../../store/configStore'
@@ -9,10 +9,10 @@ import { editorRegistry } from '../../utils/editorRegistry'
 import { AiMessage, contextSummary } from './AiMessage'
 import { PanelHeader } from '../nova/PanelHeader'
 import { Icon } from '../nova/Icon'
-import { Select } from '../nova/SettingsRows'
 import { EmptyState } from '../nova/Feedback'
-import { ACCENT_ICON_BUTTON, BARE_ICON_BUTTON, BUTTON, ICON_BUTTON, TEXT_AREA } from '../nova/button-classes'
+import { BARE_ICON_BUTTON, BUTTON, TOOL_TEXT_BUTTON } from '../nova/button-classes'
 import { QUICK_ACTIONS } from './quickActions'
+import { BarSelect, COMPOSER_INPUT, ComposerBar, ComposerBox, SendButton, StopButton } from './ComposerParts'
 import { ComposerBattle } from './ComposerBattle'
 import type { ChatMessage } from '../../store/aiStore'
 
@@ -51,6 +51,7 @@ export default function AiChatPanel(): React.ReactElement {
   const clearConversation = useAiStore((s) => s.clearConversation)
 
   const aiModel = useConfigStore((s) => s.aiModel)
+  const aiProvider = useConfigStore((s) => s.aiProvider)
   const setConfigProp = useConfigStore((s) => s.setProp)
   const availableModels = useAiStore((s) => s.availableModels)
   const loadModels = useAiStore((s) => s.loadModels)
@@ -92,14 +93,14 @@ export default function AiChatPanel(): React.ReactElement {
   useEffect(() => {
     let alive = true
     const check = async (): Promise<void> => {
-      const status = await window.api.ai.status(useConfigStore.getState().aiProvider)
+      const status = await window.api.ai.status(aiProvider)
       if (alive) setKeyReady(status.hasKey)
     }
     void check()
     return () => {
       alive = false
     }
-  }, [activeId, messages.length])
+  }, [activeId, messages.length, aiProvider])
 
   // Populate the header's model picker once a key is known to exist. Reuses
   // the list Settings already fetched, if any.
@@ -139,6 +140,9 @@ export default function AiChatPanel(): React.ReactElement {
     void send(action.prompt, action.mode)
   }
 
+  const contextStatus =
+    ctx.notice ?? (ctx.resolved === 'none' ? 'Nothing sent' : `Sending ${contextSummary(ctx.label)}`)
+
   const openSettings = (): void => useUIStore.getState().openSettings('ai')
 
   return (
@@ -146,37 +150,28 @@ export default function AiChatPanel(): React.ReactElement {
     // resize handle in App.tsx draws its line edge at the left.
     <div className="flex h-full flex-col overflow-hidden bg-toolbar" data-testid="ai-chat-panel">
       <PanelHeader title="AI assistant">
-        {keyReady && (
-          <div data-testid="ai-panel-model-select">
-            <Select
-              value={aiModel}
-              onChange={(v) => setConfigProp('aiModel', v)}
-              options={modelOptions.map((m) => ({ value: m.id, label: m.displayName }))}
-              label="Model"
-              className={`w-[140px] ${busy ? 'pointer-events-none [&_select]:text-fg-disabled' : ''}`}
-            />
-          </div>
-        )}
-        <button
-          type="button"
-          onClick={() => activeId && clearConversation(activeId)}
-          disabled={messages.length === 0}
-          className={BARE_ICON_BUTTON}
-          data-tip="Clear"
-          aria-label="Clear this conversation"
-        >
-          <Icon icon={Eraser} size={16} />
-        </button>
-        <button
-          type="button"
-          onClick={closePanel}
-          className={BARE_ICON_BUTTON}
-          data-tip="Close"
-          aria-label="Close AI assistant"
-          data-testid="ai-close"
-        >
-          <Icon icon={X} size={16} />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => activeId && clearConversation(activeId)}
+            disabled={messages.length === 0}
+            className={BARE_ICON_BUTTON}
+            data-tip="Clear"
+            aria-label="Clear this conversation"
+          >
+            <Icon icon={Eraser} size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={closePanel}
+            className={BARE_ICON_BUTTON}
+            data-tip="Close"
+            aria-label="Close AI assistant"
+            data-testid="ai-close"
+          >
+            <Icon icon={X} size={16} />
+          </button>
+        </div>
       </PanelHeader>
 
       {/* Transcript, on the content layer */}
@@ -199,91 +194,77 @@ export default function AiChatPanel(): React.ReactElement {
         )}
       </div>
 
-      {/* Composer: a bar under the transcript */}
-      <div className="shrink-0 p-2.5 pt-[11px] flex flex-col gap-3 bg-toolbar edge-t">
-        <div className="flex flex-wrap gap-2">
+      {/* Composer: the same box as Claude's, with the file actions over it */}
+      <div className="shrink-0 p-2.5 pt-[7px] flex flex-col gap-1.5 bg-toolbar edge-t">
+        <div className="flex flex-wrap -mx-1">
           {QUICK_ACTIONS.map((a) => (
             <button
               key={a.id}
               type="button"
               disabled={busy}
               onClick={() => runQuickAction(a.id)}
-              className={BUTTON}
+              className={TOOL_TEXT_BUTTON}
               aria-description={a.hint}
               data-testid={`ai-quick-${a.id}`}
             >
-              <Icon icon={a.icon} size={16} />
+              <Icon icon={a.icon} size={14} />
               {a.label}
             </button>
           ))}
         </div>
 
-        {/* What leaves the machine, stated before Send. */}
-        <div className="flex items-center gap-3 min-w-0">
-          <div data-testid="ai-context-mode" className="shrink-0">
-            <Select
-              value={effectiveMode}
-              onChange={(v) => setContextOverride(v)}
-              options={CONTEXT_OPTIONS}
-              label="Context to send"
+        <ComposerBox>
+          <div className="relative rounded-lg">
+            <textarea
+              ref={inputRef}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter sends; Shift+Enter is a newline. Stop propagation so the
+                // editor's global key handlers don't also see it.
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  submit()
+                }
+                e.stopPropagation()
+              }}
+              placeholder="Ask about this file…"
+              className={COMPOSER_INPUT}
+              data-testid="ai-input"
             />
-          </div>
-          <span
-            className={`min-w-0 truncate text-[10px] font-medium ${ctx.notice ? 'text-warning-text' : 'text-fg-secondary'}`}
-            data-testid="ai-context-chip"
-          >
-            {ctx.notice ?? (ctx.resolved === 'none' ? 'Nothing sent' : `Sending ${contextSummary(ctx.label)}`)}
-          </span>
-        </div>
-
-        <div className="flex items-end gap-3">
-          <div className="relative flex-1 min-w-0 rounded-lg">
-          <textarea
-            ref={inputRef}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              // Enter sends; Shift+Enter is a newline. Stop propagation so the
-              // editor's global key handlers don't also see it.
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                submit()
-              }
-              e.stopPropagation()
-            }}
-            rows={2}
-            placeholder="Ask about this file…"
-            className={`${TEXT_AREA} block w-full max-h-[160px] min-h-[52px]`}
-            data-testid="ai-input"
-          />
             {/* The "answer is streaming" signal; fades back while you type the next question. */}
             {aiComposerAnimation && <ComposerBattle active={busy} dimmed={draft.length > 0} />}
           </div>
-          {busy ? (
-            <button
-              type="button"
-              onClick={() => void cancel()}
-              className={ICON_BUTTON}
-              data-tip="Stop"
-              aria-label="Stop the answer"
-              data-testid="ai-stop"
-            >
-              <Icon icon={Square} size={16} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={submit}
-              disabled={!draft.trim()}
-              className={ACCENT_ICON_BUTTON}
-              data-tip="Send (Enter)"
-              aria-label="Send"
-              data-testid="ai-send"
-            >
-              <Icon icon={ArrowUp} size={16} />
-            </button>
-          )}
-        </div>
+          <ComposerBar>
+            {keyReady && (
+              <BarSelect
+                value={aiModel}
+                onChange={(v) => setConfigProp('aiModel', v)}
+                options={modelOptions.map((m) => ({ value: m.id, label: m.displayName }))}
+                label="Model"
+                tip="Model"
+                disabled={busy}
+                testId="ai-panel-model-select"
+              />
+            )}
+            {/* What leaves the machine, stated before Send. */}
+            <BarSelect value={effectiveMode} onChange={(v) => setContextOverride(v)} options={CONTEXT_OPTIONS} label="Context to send" tip="Context to send" testId="ai-context-mode" />
+            <div className="flex-1 basis-[140px] min-w-0 flex items-center gap-1">
+              <span
+                className={`flex-1 min-w-0 px-1 truncate text-right text-[10px] font-medium ${ctx.notice ? 'text-warning-text' : 'text-fg-tertiary'}`}
+                data-tip={contextStatus}
+                data-testid="ai-context-chip"
+              >
+                {contextStatus}
+              </span>
+              {busy ? (
+                <StopButton onClick={() => void cancel()} tip="Stop" label="Stop the answer" testId="ai-stop" />
+              ) : (
+                <SendButton onClick={submit} disabled={!draft.trim()} testId="ai-send" />
+              )}
+            </div>
+          </ComposerBar>
+        </ComposerBox>
       </div>
     </div>
   )

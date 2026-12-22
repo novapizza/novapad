@@ -43,8 +43,8 @@ export function registerPluginHandlers(): void {
     return loader.getSettingsSchemas()
   })
 
-  ipcMain.handle('plugin:install', async () => {
-    const win = BrowserWindow.getFocusedWindow()
+  ipcMain.handle('plugin:install', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
     if (!win) return null
 
     const result = await dialog.showOpenDialog(win, {

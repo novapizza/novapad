@@ -14,7 +14,7 @@ adds none — when checking, filter for `src/main/ai/`, `aiHandlers`, `aiStore`,
 ## Manual — `npm run dev`
 
 ### Setup and credentials
-1. Fresh profile → no badge, no panel. Settings ▸ AI Assistant shows the toggle off and
+1. Fresh profile → no panel; the toolbar's Ask AI opens Settings. Settings ▸ AI Assistant shows the toggle off and
    no key stored.
 2. Enable the toggle → paste a Gemini key → **Save key** → it auto-runs Test connection →
    green, with a model count.
@@ -85,7 +85,7 @@ adds none — when checking, filter for `src/main/ai/`, `aiHandlers`, `aiStore`,
 ## E2E (`tests/`, Playwright)
 
 Stub the main-process handler with `app.evaluate()` — **never make real API calls in
-tests**. `data-testid`s available: `ai-badge`, `ai-chat-panel`, `ai-close`, `ai-input`,
+tests**. `data-testid`s available: `toolbar-ai`, `ai-chat-panel`, `ai-close`, `ai-input`,
 `ai-send`, `ai-stop`, `ai-context-mode`, `ai-context-chip`, `ai-quick-<id>`,
 `ai-message-user`, `ai-message-assistant`, `ai-message-error`, `ai-diff-card`,
 `ai-diff-editor`, `ai-apply`, `ai-discard`, `settings-category-ai`,
@@ -93,8 +93,9 @@ tests**. `data-testid`s available: `ai-badge`, `ai-chat-panel`, `ai-close`, `ai-
 `ai-test-result`, `ai-model-input`.
 
 Minimum coverage:
-- Badge absent when `aiEnabled` is false, present when true with a file tab active.
-- Badge click opens `ai-chat-panel`; `ai-close` closes it.
+- `toolbar-ai` opens Settings when `aiEnabled` is false.
+- `toolbar-ai` is disabled when `aiEnabled` is true and there is no file tab (or, with Claude Agent, no folder).
+- `toolbar-ai` click opens `ai-chat-panel`; `ai-close` closes it.
 - A stubbed `edit` response renders `ai-diff-card`; `ai-apply` changes the document and a
   single `Ctrl+Z` restores it.
 - A stubbed error response renders `ai-message-error` without breaking the panel.

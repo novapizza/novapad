@@ -14,6 +14,8 @@ import {
 import { bindingDisplay } from '../../utils/shortcutCatalog'
 import { editorRegistry } from '../../utils/editorRegistry'
 import { useConfigStore } from '../../store/configStore'
+import { PROJECT_PROVIDER } from '../../utils/aiProjectContext'
+import { useAgentStore } from '../../store/agentStore'
 import { useAiStore } from '../../store/aiStore'
 import { useEditorStore } from '../../store/editorStore'
 import { useUIStore } from '../../store/uiStore'
@@ -84,6 +86,8 @@ function openAiForSelection() {
   const ctx = getActiveSelection()
   const ai = useAiStore.getState()
   ai.setContextOverride(ctx && !ctx.sel.isEmpty() ? 'selection' : 'auto')
+  // Claude reads the selection itself, unless that was turned off in its box.
+  useAgentStore.getState().setContextShared(true)
   ai.openPanel()
 }
 
@@ -119,6 +123,7 @@ export function EditorContextMenu({ children }: EditorContextMenuProps) {
   // Ctrl+X elsewhere, following the user's own bindings.
   const key = (id: string) => bindingDisplay(id, shortcuts)
   const aiEnabled = useConfigStore((s) => s.aiEnabled)
+  const isClaude = useConfigStore((s) => s.aiProvider === PROJECT_PROVIDER)
   // Sampled when the menu opens: Monaco's selection can't be read reactively,
   // and by open time the right-click has already settled the selection.
   const [hasSelection, setHasSelection] = useState(false)
@@ -178,7 +183,7 @@ export function EditorContextMenu({ children }: EditorContextMenuProps) {
           <>
             <ContextMenuSeparator />
             <ContextMenuItem onSelect={openAiForSelection}>
-              Ask AI about selection
+              {isClaude ? 'Ask Claude about selection' : 'Ask AI about selection'}
               <ContextMenuShortcut>{key('view.aiAssistant')}</ContextMenuShortcut>
             </ContextMenuItem>
           </>
