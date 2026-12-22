@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Eye, EyeOff, GitBranch, Hand, ListChecks, Paperclip, Pencil, Plug, Zap } from 'lucide-react'
 import { isAgentEffort, MAX_ATTACHMENTS, type AgentEditorContext, type AgentEffort, type AgentMode } from '../../../../../shared/claudeAgent'
-import { useAgentStore } from '../../../store/agentStore'
+import { useAgentChat, useAgentStore } from '../../../store/agentStore'
 import { useAiStore } from '../../../store/aiStore'
 import { useConfigStore } from '../../../store/configStore'
 import { useEditorStore } from '../../../store/editorStore'
@@ -42,15 +42,15 @@ interface AgentComposerProps {
 }
 
 export function AgentComposer({ folder, isDisabled }: AgentComposerProps): React.ReactElement {
-  const draft = useAgentStore((s) => s.draft)
+  const draft = useAgentChat((c) => c.draft)
   const setDraft = useAgentStore((s) => s.setDraft)
-  const isBusy = useAgentStore((s) => s.timeline.isBusy)
-  const isStarting = useAgentStore((s) => s.isStarting)
-  const mode = useAgentStore((s) => s.timeline.mode)
-  const isLoadingHistory = useAgentStore((s) => s.isLoadingHistory)
-  const attachments = useAgentStore((s) => s.draftAttachments)
+  const isBusy = useAgentChat((c) => c.timeline.isBusy)
+  const isStarting = useAgentChat((c) => c.isStarting)
+  const mode = useAgentChat((c) => c.timeline.mode)
+  const isLoadingHistory = useAgentChat((c) => c.isLoadingHistory)
+  const attachments = useAgentChat((c) => c.draftAttachments)
   const isContextOn = useAgentStore((s) => s.isContextShared)
-  const hasStatus = useAgentStore(({ timeline: t }) => t.context !== null || t.mcpServers.length > 0 || t.skillCount > 0)
+  const hasStatus = useAgentChat(({ timeline: t }) => t.context !== null || t.mcpServers.length > 0 || t.skillCount > 0)
   const { send, attach, setDraftAttachments, setContextShared, stop, setMode, setModel, setEffort } = useAgentStore.getState()
 
   const context = useEditorContext()
@@ -244,7 +244,7 @@ function EffortSelect({ onChange }: { onChange: (effort: AgentEffort | '') => vo
 
 /** How full the conversation is, after its first turn. */
 function ContextUse(): React.ReactElement | null {
-  const context = useAgentStore((s) => s.timeline.context)
+  const context = useAgentChat((c) => c.timeline.context)
   if (!context) return null
   const thousands = (n: number): string => `${Math.round(n / 1000).toLocaleString()}k`
   return (
@@ -270,8 +270,8 @@ function Ring({ percent }: { percent: number }): React.ReactElement {
 
 /** How much of the user's own setup is loaded, and what failed to. */
 function ToolsSummary(): React.ReactElement | null {
-  const servers = useAgentStore((s) => s.timeline.mcpServers)
-  const skillCount = useAgentStore((s) => s.timeline.skillCount)
+  const servers = useAgentChat((c) => c.timeline.mcpServers)
+  const skillCount = useAgentChat((c) => c.timeline.skillCount)
   if (servers.length === 0 && skillCount === 0) return null
   const names = (status: string): string[] => servers.filter((s) => s.status === status).map((s) => s.name)
   const connected = names('connected')
@@ -301,7 +301,7 @@ function useCompletion(folder: string, inputRef: React.RefObject<HTMLTextAreaEle
   close: () => void
   onKeyDown: (e: React.KeyboardEvent) => boolean
 } {
-  const commands = useAgentStore((s) => s.timeline.commands)
+  const commands = useAgentChat((c) => c.timeline.commands)
   const [cursor, setCursor] = useState<{ text: string; caret: number } | null>(null)
   const [index, setIndex] = useState(0)
   const trigger = cursor ? completionTrigger(cursor.text, cursor.caret) : null

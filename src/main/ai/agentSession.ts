@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto'
 import fs from 'fs'
 import path from 'path'
-import type { CanUseTool, PermissionResult, PermissionUpdate, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { CanUseTool, HookCallback, PermissionResult, PermissionUpdate, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import {
   isAgentMode,
   type AgentAsk,
@@ -14,9 +14,11 @@ import {
   type AgentModel,
   type AgentReply
 } from '../../shared/claudeAgent'
+import { changeBlocks } from '../../shared/changeBlocks'
+import { showHidden } from '../../shared/showHidden'
 import { childEnv, installProblem, loadSdk, locateClaude, NOT_INSTALLED } from './claudeAgent'
 import { DENIED_FILES, describeClaudeError, safeClaudeModel } from './claudeAgentLogic'
-import { askDetail, composeMessage, describeTool, editedText, liveEvents, parseQuestions, showHidden, toCommands } from './agentMessages'
+import { askDetail, composeMessage, describeTool, editedText, liveEvents, parseQuestions, partialEdit, toCommands } from './agentMessages'
 
 /**
  * One live Claude Code session for the agent panel: the user's own Claude Code
@@ -38,8 +40,13 @@ const SYSTEM_NOTE =
 interface PendingAsk {
   kind: AgentAsk['kind']
   input: Record<string, unknown>
+  tool: string
+  /** What was shown, when its blocks can be picked. */
+  diff: AgentFileDiff | null
   /** Claude Code's own "don't ask again" rules. They stay in main. */
   always: PermissionUpdate[] | null
+  toolUseId: string
+  signal: AbortSignal
   resolve: (result: PermissionResult) => void
 }
 
@@ -81,6 +88,8 @@ export class AgentSession {
   private query: Query | null = null
   private readonly abort = new AbortController()
   private readonly asks = new Map<string, PendingAsk>()
+  /** What Claude must hear once the call has run, by tool call. */
+  private readonly notes = new Map<string, string>()
   private readonly outbox: SDKUserMessage[] = []
   private wake: (() => void) | null = null
   private isClosed = false
@@ -113,6 +122,7 @@ export class AgentSession {
         ...(this.options.effort ? { effort: this.options.effort } : {}),
         permissionMode: this.options.mode,
         canUseTool: this.askUser,
+        hooks: { PostToolUse: [{ matcher: 'Edit|Write', hooks: [this.addNote] }] },
         // In Auto, a step its safety check can't look at comes to the user instead of being refused.
         askWhenAutoModeCannotCheck: true,
         settingSources: ['user', 'project', 'local'],
@@ -186,10 +196,33 @@ export class AgentSession {
   reply(askId: string, reply: AgentReply): void {
     const ask = this.asks.get(askId)
     if (!ask) return
-    const result = replyResult(ask, reply)
+    const partial = reply.action === 'allow' && reply.keep && ask.diff ? partialEdit(ask.tool, ask.input, ask.diff, reply.keep) : null
+    // Picked blocks that don't fit the diff must not turn into the whole edit.
+    if (reply.action === 'allow' && reply.keep && !partial) return
+    const result = replyResult(partial ? { ...ask, input: partial.input } : ask, reply)
     if (!result) return
     this.asks.delete(askId)
     this.options.emit({ type: 'ask-closed', id: askId })
+    if (partial && ask.diff) void this.allowPartial(ask, ask.diff.before, partial.note, result)
+    else ask.resolve(result)
+  }
+
+  /** The merged text was made from the file as shown, so a file that changed since must not get it. */
+  private async allowPartial(ask: PendingAsk, before: string, note: string, result: PermissionResult): Promise<void> {
+    const file = typeof ask.input.file_path === 'string' ? path.resolve(this.options.folder, ask.input.file_path) : null
+    // A link may lead somewhere else by now, so follow it again before opening anything.
+    const place = file ? await followPath(file, this.options.folder) : null
+    const now = place?.kind === 'local' ? await readText(place.path) : null
+    if (this.isClosed || ask.signal.aborted) {
+      ask.resolve({ behavior: 'deny', message: 'Cancelled.' })
+      return
+    }
+    if (now === null || toLf(now) !== before) {
+      this.options.emit({ type: 'notice', text: 'Nothing was written: the file changed while you were choosing. Claude will read it again.' })
+      ask.resolve({ behavior: 'deny', message: FILE_CHANGED })
+      return
+    }
+    this.notes.set(ask.toolUseId, note)
     ask.resolve(result)
   }
 
@@ -246,7 +279,7 @@ export class AgentSession {
     }
   }
 
-  private readonly askUser: CanUseTool = async (tool, input, { signal, suggestions, suppressAlwaysAllowRule, blockedPath, autoModeUnchecked }) => {
+  private readonly askUser: CanUseTool = async (tool, input, { signal, suggestions, suppressAlwaysAllowRule, blockedPath, autoModeUnchecked, toolUseID }) => {
     const id = randomUUID()
     const alwaysLabel = suppressAlwaysAllowRule || autoModeUnchecked ? null : describeAlways(suggestions)
     const built = await this.buildAsk(id, tool, input, blockedPath, alwaysLabel)
@@ -254,7 +287,16 @@ export class AgentSession {
     if (signal.aborted || this.isClosed) return { behavior: 'deny', message: 'Cancelled.' }
 
     return new Promise<PermissionResult>((resolve) => {
-      this.asks.set(id, { kind: ask.kind, input, always: alwaysLabel ? suggestions ?? null : null, resolve })
+      this.asks.set(id, {
+        kind: ask.kind,
+        input,
+        tool,
+        diff: ask.kind === 'permission' && ask.canPick ? ask.diff : null,
+        always: alwaysLabel ? suggestions ?? null : null,
+        toolUseId: toolUseID,
+        signal,
+        resolve
+      })
       signal.addEventListener(
         'abort',
         () => {
@@ -266,6 +308,13 @@ export class AgentSession {
       )
       this.options.emit({ type: 'ask', ask })
     })
+  }
+
+  private readonly addNote: HookCallback = async (_input, toolUseId) => {
+    const note = toolUseId ? this.notes.get(toolUseId) : undefined
+    if (!toolUseId || !note) return {}
+    this.notes.delete(toolUseId)
+    return { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: note } }
   }
 
   private async buildAsk(
@@ -285,6 +334,7 @@ export class AgentSession {
     const target = described.path ? path.resolve(this.options.folder, described.path) : null
     const named = target ?? (blockedPath ? path.resolve(this.options.folder, blockedPath) : null)
     const place = named ? await followPath(named, this.options.folder) : null
+    const preview = target && place?.kind === 'local' ? await previewEdit(tool, input, target) : null
     return {
       id,
       kind: 'permission',
@@ -293,18 +343,22 @@ export class AgentSession {
       claim: isShell && typeof input.description === 'string' ? showHidden(input.description) : '',
       warning: named && place ? placeWarning(named, place, this.options.folder, target !== null) : null,
       detail: askDetail(tool, input),
-      diff: target && place?.kind === 'local' ? await fileDiff(tool, input, target) : null,
+      diff: preview?.diff ?? null,
+      canPick: preview?.canPick ?? false,
       alwaysLabel
     }
   }
 }
+
+const FILE_CHANGED =
+  'The file changed while the user was choosing which parts of this edit to accept, so nothing was written. Read it again, then make the edit again.'
 
 const UNCHECKED = "Auto's safety check couldn't look at this step."
 
 const joinWarnings = (...warnings: (string | null)[]): string => warnings.filter(Boolean).join(' ')
 
 /** Turn the user's choice into Claude Code's answer; null when it doesn't fit the question. */
-export function replyResult(ask: Omit<PendingAsk, 'resolve'>, reply: AgentReply): PermissionResult | null {
+export function replyResult(ask: Pick<PendingAsk, 'kind' | 'input' | 'always'>, reply: AgentReply): PermissionResult | null {
   if (reply.action === 'deny') {
     const reason = reply.message?.trim()
     return {
@@ -396,16 +450,30 @@ export function isNetworkPath(file: string, folder: string, platform = process.p
   return inside.startsWith('..') || path.win32.isAbsolute(inside)
 }
 
-/** Best effort: without a diff the card still shows the file and the question. */
-async function fileDiff(tool: string, input: unknown, file: string): Promise<AgentFileDiff | null> {
-  let before = ''
+const toLf = (text: string): string => text.replace(/\r\n/g, '\n')
+
+/** The file as text, '' when there is none yet, or null when it can't be read or is too big. */
+async function readText(file: string): Promise<string | null> {
   try {
     if ((await fs.promises.stat(file)).size > MAX_DIFF_BYTES) return null
-    before = await fs.promises.readFile(file, 'utf8')
+    return await fs.promises.readFile(file, 'utf8')
   } catch (err) {
-    // A new file has nothing before it. Anything else can't be previewed.
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') return null
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? '' : null
   }
-  const after = editedText(tool, input, before.replace(/\r\n/g, '\n'))
-  return after === null ? null : { path: showHidden(file), before: before.replace(/\r\n/g, '\n'), after }
 }
+
+/** Best effort: without a diff the card still shows the file and the question. */
+export async function previewEdit(tool: string, input: unknown, file: string): Promise<{ diff: AgentFileDiff; canPick: boolean } | null> {
+  const text = await readText(file)
+  if (text === null) return null
+  const before = toLf(text)
+  const after = editedText(tool, input, before)
+  if (after === null) return null
+  return { diff: { path: showHidden(file), before, after }, canPick: isMergeable(tool, text) && changeBlocks(before, after).length > 1 }
+}
+
+/**
+ * Whether lines the user keeps would come back out as they were. Not in a file
+ * that isn't UTF-8, nor in a CRLF one that Write replaces whole.
+ */
+const isMergeable = (tool: string, text: string): boolean => !text.includes('\ufffd') && !(tool === 'Write' && text.includes('\r\n'))

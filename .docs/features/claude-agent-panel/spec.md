@@ -8,7 +8,7 @@ before it acts, and uses the user's skills, MCP servers and `CLAUDE.md`.
 ## Decision
 
 With provider Claude Agent the AI panel is the agent, and nothing else: one long-lived Claude Code
-session per window, in the open folder, through the Agent SDK's streaming input. Without a folder it
+session per conversation (up to five per window), in the open folder, through the Agent SDK's streaming input. Without a folder it
 offers to open one. The first version also had a locked-down **Chat** view (quick actions, read-only
 Project context); it was removed on 2026-12-22. Gemini keeps the chat about the open file.
 
@@ -25,6 +25,8 @@ Project context); it was removed on 2026-12-22. Gemini keeps the chat about the 
 | Edit files, run commands, search | Claude Code's own tools, cwd = the open folder |
 | Ask before edits / Edit automatically / Auto / Plan | `setPermissionMode`: `default`, `acceptEdits`, `auto` (shown as Auto-approve), `plan` |
 | Approve with a diff | `canUseTool` → card with a Monaco diff, or the command |
+| Accept part of an edit | Tick the changes to keep; the diff shows only those. Main builds the smaller edit (`shared/changeBlocks.ts`) and a `PostToolUse` hook tells Claude what was left out |
+| Several conversations | Tabs, up to 5 (`MAX_CHATS`), each with its own Claude Code process; model and effort are shared |
 | "Don't ask again" | Claude Code's own suggestion, kept in main; the renderer only says "always" |
 | Questions, plan approval | `AskUserQuestion`, `ExitPlanMode` cards |
 | Skills, slash commands, MCP, hooks, CLAUDE.md | `settingSources: user, project, local`; `/` menu |
@@ -47,6 +49,10 @@ Project context); it was removed on 2026-12-22. Gemini keeps the chat about the 
 - **Nothing is approved unseen.** A permission card shows a diff (whitespace changes included, long
   lines wrapped) or the whole input, never cut, with hidden characters spelled out. Its headline is
   NovaPad's; Claude's own description is labelled. Links and paths outside the folder are pointed out.
+- **Part of an edit is built in main.** The renderer sends only which blocks to keep, checked against the diff
+  that was shown; numbers that don't fit are ignored, never taken as a yes to the whole edit. If the file
+  changed since, nothing is written. Picking isn't offered for files that aren't UTF-8, or for a Write over a
+  CRLF file, where untouched lines could change.
 - **A newer file on disk is never replaced silently.** Saving before a message compares the file's
   time with the tab's, and asks when the disk copy is newer or gone.
 - **Bypass mode is not offered.** Main accepts only the four modes above. Auto-approve is Claude Code's own
@@ -67,10 +73,10 @@ Project context); it was removed on 2026-12-22. Gemini keeps the chat about the 
 
 ## Tests
 
-Unit: `agentMessages`, `agentSession`, `agentTimeline`, `agentCompletion`, `agentAttachments`. E2E with a stand-in for
+Unit: `changeBlocks`, `agentChat`, `agentMessages`, `agentSession`, `agentTimeline`, `agentCompletion`, `agentAttachments`. E2E with a stand-in for
 Claude Code: `tests/agentPanelUi.spec.ts`. E2E against a real Claude
 Code (opt-in): `NOVAPAD_CLAUDE_SMOKE=1 npx playwright test tests/claudeAgentPanel.spec.ts`.
 
 ## Not in scope
 
-Several sessions side by side, accepting part of an edit, cloud sessions, bypass mode, Windows `claude.cmd` shims.
+Cloud sessions, bypass mode, Windows `claude.cmd` shims.

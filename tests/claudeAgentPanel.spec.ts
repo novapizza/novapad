@@ -87,6 +87,8 @@ test('edits through a diff, runs commands, and can be declined, undone and resum
 
   await test.step('a past conversation reopens and remembers', async () => {
     await page.getByTestId('agent-new').click()
+    await page.getByTestId('agent-tab-close').first().click()
+    await expect(page.getByTestId('agent-tab')).toHaveCount(0)
     await expect(page.getByTestId('agent-user')).toHaveCount(0)
     await page.getByTestId('agent-history').click()
     await page.getByTestId('agent-rename').first().click()
@@ -109,6 +111,51 @@ test('edits through a diff, runs commands, and can be declined, undone and resum
     await turnDone(page)
     await shot(page, 'agent-resumed')
   })
+})
+
+test('only the ticked parts of an edit reach the file, and Claude knows', async ({ electronApp, page }) => {
+  const root = project()
+  const file = path.join(root, 'list.txt')
+  const lines = Array.from({ length: 20 }, (_, i) => `item ${i + 1}`)
+  // Windows line breaks: the lines left alone must keep them.
+  const text = `${lines.join('\r\n')}\r\n`
+  fs.writeFileSync(file, text)
+  await stubConfirmDialog(electronApp, 'confirm')
+  await sendIPC(electronApp, 'menu:ai-assistant')
+  await sendIPC(electronApp, 'menu:folder-open', root)
+  await send(page, 'Read list.txt, then use one single Edit call (old_string covering lines 3 to 15) that changes "item 3" to "APPLE" and "item 15" to "BANANA". No other edits. After it, whatever happens, do not edit again: reply with the words that are really in the file now, APPLE and/or BANANA, and nothing else.')
+  await expect(page.getByTestId('agent-change')).toHaveCount(2, TURN)
+  await page.getByTestId('agent-change').nth(1).uncheck()
+  await page.getByTestId('agent-allow').click()
+  await turnDone(page)
+  expect(fs.readFileSync(file, 'utf8')).toBe(text.replace('item 3\r\n', 'APPLE\r\n'))
+  await expect(page.getByTestId('agent-text').last()).toContainText('APPLE')
+  await expect(page.getByTestId('agent-text').last()).not.toContainText('BANANA')
+})
+
+test('two conversations work side by side, each remembering its own', async ({ electronApp, page }) => {
+  const root = project()
+  await stubConfirmDialog(electronApp, 'confirm')
+  await sendIPC(electronApp, 'menu:ai-assistant')
+  await sendIPC(electronApp, 'menu:folder-open', root)
+  const tabs = page.getByTestId('agent-tab')
+  await send(page, 'Run this exact shell command and nothing else: touch first.txt')
+  await expect(page.getByTestId('agent-ask-detail')).toContainText('touch first.txt', TURN)
+
+  await page.getByTestId('agent-new').click()
+  await send(page, 'My number is 4417. Reply with exactly: NOTED')
+  await expect(page.getByTestId('agent-text').last()).toContainText('NOTED', TURN)
+  await turnDone(page)
+  await expect(tabs.nth(0)).toHaveAttribute('data-status', 'asking')
+
+  await tabs.nth(0).click()
+  await page.getByTestId('agent-allow').click()
+  await turnDone(page)
+  expect(fs.existsSync(path.join(root, 'first.txt'))).toBe(true)
+  await tabs.nth(1).click()
+  await send(page, 'What is my number? Reply with the digits only.')
+  await expect(page.getByTestId('agent-text').last()).toContainText('4417', TURN)
+  await turnDone(page)
 })
 
 test('skills, @files, plans, questions and stopping', async ({ electronApp, page }) => {

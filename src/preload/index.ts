@@ -166,23 +166,23 @@ const api = {
     cancel: (requestId: string) => ipcRenderer.invoke('ai:cancel', requestId)
   },
 
-  // Claude agent panel: one Claude Code session per window, owned by main.
+  // Claude agent panel: one Claude Code session per open conversation (chatId).
   // Everything it says arrives on 'agent:event' (src/shared/claudeAgent.ts).
   agent: {
-    start: (request: AgentStartRequest): Promise<AgentStartResult> => ipcRenderer.invoke('agent:start', request),
+    start: (chatId: string, request: AgentStartRequest): Promise<AgentStartResult> => ipcRenderer.invoke('agent:start', chatId, request),
     /** Returns the message's id, which `rewind` takes. */
-    send: (message: AgentMessageRequest): Promise<{ id: string | null; error: string | null }> =>
-      ipcRenderer.invoke('agent:send', message),
-    reply: (askId: string, reply: AgentReply): Promise<void> => ipcRenderer.invoke('agent:reply', askId, reply),
-    interrupt: (): Promise<{ error: string | null }> => ipcRenderer.invoke('agent:interrupt'),
-    setMode: (mode: AgentMode): Promise<{ error: string | null }> => ipcRenderer.invoke('agent:set-mode', mode),
-    setModel: (model: string): Promise<{ error: string | null }> => ipcRenderer.invoke('agent:set-model', model),
-    setEffort: (effort: AgentEffort | null): Promise<{ error: string | null }> => ipcRenderer.invoke('agent:set-effort', effort),
+    send: (chatId: string, message: AgentMessageRequest): Promise<{ id: string | null; error: string | null }> =>
+      ipcRenderer.invoke('agent:send', chatId, message),
+    reply: (chatId: string, askId: string, reply: AgentReply): Promise<void> => ipcRenderer.invoke('agent:reply', chatId, askId, reply),
+    interrupt: (chatId: string): Promise<{ error: string | null }> => ipcRenderer.invoke('agent:interrupt', chatId),
+    setMode: (chatId: string, mode: AgentMode): Promise<{ error: string | null }> => ipcRenderer.invoke('agent:set-mode', chatId, mode),
+    setModel: (chatId: string, model: string): Promise<{ error: string | null }> => ipcRenderer.invoke('agent:set-model', chatId, model),
+    setEffort: (chatId: string, effort: AgentEffort | null): Promise<{ error: string | null }> => ipcRenderer.invoke('agent:set-effort', chatId, effort),
     /** A system notification, shown only while the window isn't in front. */
-    notify: (notice: AgentNotice): Promise<void> => ipcRenderer.invoke('agent:notify', notice),
+    notify: (chatId: string, notice: AgentNotice): Promise<void> => ipcRenderer.invoke('agent:notify', chatId, notice),
     /** Put files back to how they were before the message was sent. */
-    rewind: (messageId: string): Promise<{ files: string[]; error: string | null }> =>
-      ipcRenderer.invoke('agent:rewind', messageId),
+    rewind: (chatId: string, messageId: string): Promise<{ files: string[]; error: string | null }> =>
+      ipcRenderer.invoke('agent:rewind', chatId, messageId),
     sessions: (folder: string): Promise<AgentSessionSummary[]> => ipcRenderer.invoke('agent:sessions', folder),
     history: (folder: string, sessionId: string): Promise<AgentEvent[]> =>
       ipcRenderer.invoke('agent:history', folder, sessionId),
@@ -191,7 +191,7 @@ const api = {
     archiveSession: (folder: string, id: string, isArchived: boolean): Promise<{ error: string | null }> =>
       ipcRenderer.invoke('agent:archive-session', folder, id, isArchived),
     branch: (folder: string): Promise<GitBranch | null> => ipcRenderer.invoke('agent:branch', folder),
-    stop: (): Promise<void> => ipcRenderer.invoke('agent:stop')
+    stop: (chatId: string): Promise<void> => ipcRenderer.invoke('agent:stop', chatId)
   },
 
   // Terminal panel. Main owns the shells and answers on 'terminal:event'; the

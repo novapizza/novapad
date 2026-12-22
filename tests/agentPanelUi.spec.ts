@@ -2,7 +2,7 @@ import fs from 'fs'
 import path from 'path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import type { AgentEvent } from '../src/shared/claudeAgent'
-import { test, expect, sendIPC, tempDir } from './fixtures'
+import { test, expect, sendIPC, tempDir, stubConfirmDialog } from './fixtures'
 
 /**
  * The agent panel's look and controls against a stand-in for Claude Code: main
@@ -42,6 +42,7 @@ async function fakeClaude(app: ElectronApplication): Promise<void> {
       'agent:set-effort': () => ({ error: null }),
       'agent:interrupt': () => ({ error: null }),
       'agent:reply': () => undefined,
+      'agent:stop': () => undefined,
       'agent:notify': () => undefined
     }
     for (const [channel, answer] of Object.entries(answers)) {
@@ -60,9 +61,10 @@ const calls = (app: ElectronApplication, channel: string): Promise<unknown[][]> 
     return all.filter((c) => c.channel === ch).map((c) => c.args)
   }, channel)
 
-const say = async (app: ElectronApplication, ...events: AgentEvent[]): Promise<void> => {
-  for (const event of events) await sendIPC(app, 'agent:event', { runId: RUN_ID, event })
+const sayIn = async (app: ElectronApplication, chatId: string, ...events: AgentEvent[]): Promise<void> => {
+  for (const event of events) await sendIPC(app, 'agent:event', { chatId, runId: RUN_ID, event })
 }
+const say = (app: ElectronApplication, ...events: AgentEvent[]): Promise<void> => sayIn(app, 'chat-1', ...events)
 
 const tool = (id: string, name: string, title: string, detail: string, file: string | null = null): AgentEvent =>
   ({ type: 'tool', id, tool: name, title, detail, path: file, nested: false })
@@ -132,13 +134,13 @@ test('the panel shows a whole turn and its controls work', async ({ electronApp,
     type: 'ask',
     ask: {
       id: 'a1', kind: 'permission', tool: 'Bash', title: 'Run a command', claim: 'Update the expected greeting', warning: null,
-      detail: "sed -i '' 's/Hello Pip/Hi there, Pip/' test/greet.test.js", diff: null, alwaysLabel: 'sed commands in this folder'
+      detail: "sed -i '' 's/Hello Pip/Hi there, Pip/' test/greet.test.js", diff: null, canPick: false, alwaysLabel: 'sed commands in this folder'
     }
   })
   await expect(page.getByTestId('agent-ask-permission')).toBeVisible()
   await shot(page, 'ui-ask')
   await page.getByTestId('agent-allow').click()
-  await expect.poll(() => calls(electronApp, 'agent:reply')).toEqual([['a1', { action: 'allow' }]])
+  await expect.poll(() => calls(electronApp, 'agent:reply')).toEqual([['chat-1', 'a1', { action: 'allow' }]])
 
   await test.step('typing a reason declines with it', async () => {
     const after = "export function greet(name) {\n  return 'Hey ' + name\n}\n"
@@ -146,7 +148,7 @@ test('the panel shows a whole turn and its controls work', async ({ electronApp,
       type: 'ask',
       ask: {
         id: 'a2', kind: 'permission', tool: 'Edit', title: 'Edit a file', claim: '', warning: 'This is a link to /somewhere/else/greet.js', detail: '',
-        diff: { path: file, before: fs.readFileSync(file, 'utf8'), after }, alwaysLabel: null
+        diff: { path: file, before: fs.readFileSync(file, 'utf8'), after }, canPick: false, alwaysLabel: null
       }
     })
     await expect(page.getByTestId('agent-ask-permission')).toContainText('+1 −1')
@@ -154,8 +156,38 @@ test('the panel shows a whole turn and its controls work', async ({ electronApp,
     await expect(page.getByRole('button', { name: 'Decline and send this' })).toBeInViewport({ ratio: 1 })
     await shot(page, 'ui-ask-diff')
     await page.getByRole('button', { name: 'Decline and send this' }).click()
-    await expect.poll(async () => (await calls(electronApp, 'agent:reply')).at(-1)).toEqual(['a2', { action: 'deny', message: 'Use Good day' }])
+    await expect.poll(async () => (await calls(electronApp, 'agent:reply')).at(-1)).toEqual(['chat-1', 'a2', { action: 'deny', message: 'Use Good day' }])
     await say(electronApp, { type: 'ask-closed', id: 'a2' })
+  })
+
+  await test.step('parts of an edit can be left out, and the diff follows', async () => {
+    const before = Array.from({ length: 30 }, (_, i) => `line ${i + 1}\n`).join('')
+    const after = before.replace('line 3\n', 'line three\n').replace('line 15\n', '').replace('line 28\n', 'line 28\nadded\n')
+    await say(electronApp, {
+      type: 'ask',
+      ask: {
+        id: 'p1', kind: 'permission', tool: 'Edit', title: 'Edit a file', claim: '', warning: null, detail: '',
+        diff: { path: file, before, after }, canPick: true, alwaysLabel: 'all edits (this conversation)'
+      }
+    })
+    const card = page.getByTestId('agent-ask-permission')
+    const parts = page.getByTestId('agent-change')
+    await expect(parts).toHaveCount(3)
+    await expect(card).toContainText('+2 −2')
+    await shot(page, 'ui-pick-all')
+    await parts.nth(1).uncheck()
+    await expect(page.getByTestId('agent-allow')).toHaveText('Allow 2 of 3')
+    await expect(page.getByTestId('agent-always')).toHaveCount(0)
+    await expect(card).toContainText('+2 −1')
+    await shot(page, 'ui-pick-some')
+    await parts.nth(0).uncheck()
+    await parts.nth(2).uncheck()
+    await expect(page.getByTestId('agent-allow')).toBeDisabled()
+    await parts.nth(0).check()
+    await parts.nth(2).check()
+    await page.getByTestId('agent-allow').click()
+    await expect.poll(async () => (await calls(electronApp, 'agent:reply')).at(-1)).toEqual(['chat-1', 'p1', { action: 'allow', keep: [0, 2] }])
+    await say(electronApp, { type: 'ask-closed', id: 'p1' })
   })
 
   await test.step('a question and a plan', async () => {
@@ -235,7 +267,7 @@ test('the panel shows a whole turn and its controls work', async ({ electronApp,
     await page.getByTestId('agent-send').click()
     await expect(chips).toHaveCount(0)
     await expect(page.getByTestId('agent-user-file')).toHaveText([path.basename(notes), 'sales.xlsx', 'drop.png'])
-    const [sent] = (await calls(electronApp, 'agent:send')).at(-1) as [{ attachments: object[] }]
+    const [, sent] = (await calls(electronApp, 'agent:send')).at(-1) as [string, { attachments: object[] }]
     expect(sent.attachments).toMatchObject([
       { kind: 'text', path: notes, text: 'ship on Friday' },
       { kind: 'path', path: sheet },
@@ -281,6 +313,100 @@ test('the panel shows a whole turn and its controls work', async ({ electronApp,
     await expect(page.getByTestId('agent-text').last()).toContainText('First and the rest.')
     await expect.poll(() => page.getByTestId('agent-transcript').evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight))).toBeLessThanOrEqual(1)
     await page.emulateMedia({ reducedMotion: null })
+  })
+})
+
+test('several conversations stay open and work at the same time', async ({ electronApp, page }) => {
+  const root = fs.realpathSync(tempDir('novapad-agent-tabs-'))
+  await fakeClaude(electronApp)
+  await sendIPC(electronApp, 'menu:folder-open', root)
+  await sendIPC(electronApp, 'menu:ai-assistant')
+  const tabs = page.getByTestId('agent-tab')
+  const input = page.getByTestId('agent-input')
+  const ask = async (text: string): Promise<void> => {
+    await input.fill(text)
+    await page.getByTestId('agent-send').click()
+    await expect(page.getByTestId('agent-user')).toHaveText(text)
+  }
+
+  await ask('Tidy the imports')
+  await expect(tabs).toHaveCount(0)
+  await page.getByTestId('agent-new').click()
+  await expect(tabs).toHaveCount(2)
+  await expect(page.getByTestId('agent-user')).toHaveCount(0)
+  await ask('Write the changelog')
+
+  await test.step('each one gets only its own words, and tells when it needs the user', async () => {
+    await sayIn(electronApp, 'chat-1', { type: 'text', text: 'Imports are tidy.' })
+    await sayIn(electronApp, 'chat-2', { type: 'text', text: 'Reading the commits.' })
+    await expect(page.getByTestId('agent-text')).toHaveText('Reading the commits.')
+    await expect(tabs.nth(0)).toHaveAttribute('data-status', 'working')
+    await sayIn(electronApp, 'chat-1', {
+      type: 'ask',
+      ask: { id: 'x1', kind: 'permission', tool: 'Bash', title: 'Run command', claim: '', warning: null, detail: 'npm test', diff: null, canPick: false, alwaysLabel: null }
+    })
+    await expect(tabs.nth(0)).toHaveAttribute('data-status', 'asking')
+    await expect(page.getByTestId('agent-ask-permission')).toHaveCount(0)
+    await shot(page, 'ui-tabs')
+    await input.fill('a half-written thought')
+    await tabs.nth(0).click()
+    await expect(input).toHaveValue('')
+    await page.getByTestId('agent-allow').click()
+    await expect.poll(async () => (await calls(electronApp, 'agent:reply')).at(-1)).toEqual(['chat-1', 'x1', { action: 'allow' }])
+    await sayIn(electronApp, 'chat-1', { type: 'ask-closed', id: 'x1' })
+  })
+
+  await test.step('what was filled in on a card is still there after looking at another one', async () => {
+    await sayIn(electronApp, 'chat-1', {
+      type: 'ask',
+      ask: {
+        id: 'x2', kind: 'permission', tool: 'Edit', title: 'Edit a file', claim: '', warning: null, detail: '',
+        diff: { path: path.join(root, 'a.txt'), before: 'a\nb\nc\n', after: 'A\nb\nC\n' }, canPick: true, alwaysLabel: null
+      }
+    })
+    await page.getByTestId('agent-change').nth(1).uncheck()
+    await page.getByTestId('agent-deny-reason').fill('because')
+    await tabs.nth(1).click()
+    await expect(page.getByTestId('agent-change')).toHaveCount(0)
+    await tabs.nth(0).click()
+    await expect(page.getByTestId('agent-change').nth(1)).not.toBeChecked()
+    await expect(page.getByTestId('agent-deny-reason')).toHaveValue('because')
+    await page.getByTestId('agent-allow').click()
+    await expect.poll(async () => (await calls(electronApp, 'agent:reply')).at(-1)).toEqual(['chat-1', 'x2', { action: 'allow', keep: [0] }])
+    await sayIn(electronApp, 'chat-1', { type: 'ask-closed', id: 'x2' })
+  })
+
+  await test.step('one that finishes behind another is marked until it is looked at', async () => {
+    await sayIn(electronApp, 'chat-2', { type: 'turn-end', error: null })
+    await expect(tabs.nth(1)).toHaveAttribute('data-status', 'news')
+    await tabs.nth(1).click()
+    await expect(tabs.nth(1)).toHaveAttribute('data-status', 'idle')
+    await expect(input).toHaveValue('a half-written thought')
+  })
+
+  await test.step('five at most', async () => {
+    for (const n of [3, 4, 5]) {
+      await page.getByTestId('agent-new').click()
+      await expect(tabs).toHaveCount(n)
+      if (n < 5) await ask(`Job ${n}`)
+    }
+    await ask('Job 5')
+    await page.getByTestId('agent-new').click()
+    await expect(page.getByText('Up to 5 conversations can be open')).toBeVisible()
+    await expect(tabs).toHaveCount(5)
+    await shot(page, 'ui-tabs-full')
+  })
+
+  await test.step('closing one that works asks first, and stops only that one', async () => {
+    const closeFirst = page.getByTestId('agent-tab-close').first()
+    await stubConfirmDialog(electronApp, 'cancel')
+    await closeFirst.click()
+    await expect(tabs).toHaveCount(5)
+    await stubConfirmDialog(electronApp, 'confirm')
+    await closeFirst.click()
+    await expect(tabs).toHaveCount(4)
+    await expect(tabs.first()).toHaveText('Write the changelog')
+    expect(await calls(electronApp, 'agent:stop')).toEqual([['chat-1']])
   })
 })
 

@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Archive, History, Pencil } from 'lucide-react'
 import type { AgentSessionSummary } from '../../../../../shared/claudeAgent'
-import { useAgentStore } from '../../../store/agentStore'
+import { useAgentChat, useAgentStore } from '../../../store/agentStore'
 import { useUIStore } from '../../../store/uiStore'
 import { Icon } from '../../nova/Icon'
 import { BARE_ICON_BUTTON, BARE_ROW_BUTTON, BUTTON } from '../../nova/button-classes'
@@ -12,7 +12,7 @@ const MAX_TITLE_CHARS = 200
 /** Past conversations in this folder: open, rename (F2) or archive (Delete) one. */
 export function SessionsMenu(): React.ReactElement {
   const sessions = useAgentStore((s) => s.sessions)
-  const currentId = useAgentStore((s) => s.timeline.sessionId)
+  const currentId = useAgentChat((c) => c.timeline.sessionId)
   const { loadSessions, openSession, renameSession } = useAgentStore.getState()
   const [renamingId, setRenamingId] = useState<string | null>(null)
 
