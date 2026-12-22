@@ -81,3 +81,23 @@ describe('node-pty in the packaged app', () => {
     expect(chmodSync.mock.calls).toEqual([[path.join('/pty/prebuilds/darwin-arm64/spawn-helper'), 0o755]])
   })
 })
+
+describe('Claude Agent SDK in the packaged app', () => {
+  const excludedBy = (file: string): boolean => {
+    const config = require(CONFIG_PATH)
+    return (config.files as string[])
+      .filter((pattern) => pattern.startsWith('!'))
+      .some((pattern) => minimatch(file, pattern.slice(1), { dot: true }))
+  }
+
+  it("leaves out the SDK's bundled Claude Code binaries, since the user's own claude is used", () => {
+    expect(excludedBy('node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude')).toBe(true)
+    expect(excludedBy('node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe')).toBe(true)
+    expect(excludedBy('node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/package.json')).toBe(true)
+  })
+
+  it('keeps the SDK itself, which main loads at runtime', () => {
+    expect(excludedBy('node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs')).toBe(false)
+    expect(excludedBy('node_modules/@anthropic-ai/claude-agent-sdk/package.json')).toBe(false)
+  })
+})

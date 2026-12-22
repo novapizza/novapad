@@ -10,6 +10,13 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 
 ## [Unreleased]
 
+### Added
+- **Ask Claude through your own Claude Code.** Settings › AI assistant › Choose provider ›
+  Claude Agent runs the Claude Code installed on your computer, signed in with
+  `claude auth login`; NovaPad stores no key. Test reads the account and its models without
+  sending a message. Claude gets no tools and no session history, so it sees only what the chat
+  sends.
+
 ## [1.8.0]
 
 ### Added

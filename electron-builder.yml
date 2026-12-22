@@ -50,6 +50,9 @@ files:
   - "!**/node_modules/zustand/**"
   - "!**/node_modules/papaparse/**"
   - "!**/node_modules/@xterm/**"
+  # Claude Agent drives the user's own installed `claude` (pathToClaudeCodeExecutable), so the
+  # SDK's optional per-platform Claude Code binary (~300 MB each) never ships. The SDK itself stays.
+  - "!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**"
   # The terminal's native module. Each platform's own `files` below leaves out the other targets'
   # prebuilds (${platform} would be the build machine's, not the target's). macOS and Windows run the prebuilds it ships; Linux has none, so `pnpm install` compiles
   # build/Release/pty.node there. Its debug symbols, sources and bundled conpty.dll (an option

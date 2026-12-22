@@ -3,6 +3,9 @@
 // type contract because tsconfig.web.json does not include the preload
 // source directly.
 
+/** How an AI provider signs in: a stored API key, or the user's local Claude Code login. */
+export type AiProviderAuth = 'apiKey' | 'claudeCode'
+
 interface ElectronAPI {
   platform: string
   appVersion: string
@@ -148,15 +151,19 @@ interface ElectronAPI {
       available: boolean
       hasKey: boolean
       hint: string | null
+      /** 'apiKey' shows the key field; 'claudeCode' uses the local Claude Code sign-in. */
+      auth: AiProviderAuth
       defaultModels: string[]
       error: string | null
     }>
     setKey: (provider: string, key: string) => Promise<{ error: string | null }>
     clearKey: (provider: string) => Promise<{ error: string | null }>
-    providers: () => Promise<Array<{ id: string; label: string; defaultModels: string[] }>>
+    providers: () => Promise<Array<{ id: string; label: string; auth: AiProviderAuth; defaultModels: string[] }>>
     test: (provider: string) => Promise<{
       ok: boolean
       models: Array<{ id: string; displayName: string }>
+      /** Claude Agent only: a short label for the signed-in account, e.g. "Claude Pro". */
+      account?: string | null
       error: string | null
     }>
     send: (

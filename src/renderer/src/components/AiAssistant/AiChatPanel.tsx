@@ -51,6 +51,7 @@ export default function AiChatPanel(): React.ReactElement {
   const clearConversation = useAiStore((s) => s.clearConversation)
 
   const aiModel = useConfigStore((s) => s.aiModel)
+  const aiProvider = useConfigStore((s) => s.aiProvider)
   const setConfigProp = useConfigStore((s) => s.setProp)
   const availableModels = useAiStore((s) => s.availableModels)
   const loadModels = useAiStore((s) => s.loadModels)
@@ -92,14 +93,14 @@ export default function AiChatPanel(): React.ReactElement {
   useEffect(() => {
     let alive = true
     const check = async (): Promise<void> => {
-      const status = await window.api.ai.status(useConfigStore.getState().aiProvider)
+      const status = await window.api.ai.status(aiProvider)
       if (alive) setKeyReady(status.hasKey)
     }
     void check()
     return () => {
       alive = false
     }
-  }, [activeId, messages.length])
+  }, [activeId, messages.length, aiProvider])
 
   // Populate the header's model picker once a key is known to exist. Reuses
   // the list Settings already fetched, if any.
@@ -183,7 +184,11 @@ export default function AiChatPanel(): React.ReactElement {
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto bg-content p-3">
         {keyReady === false ? (
           <div className="h-full flex flex-col items-center justify-center gap-3">
-            <EmptyState icon={Sparkles} label="Ask Gemini about your files" className="!py-0" />
+            <EmptyState
+              icon={Sparkles}
+              label={aiProvider === 'claude-agent' ? 'Ask Claude about your files' : 'Ask Gemini about your files'}
+              className="!py-0"
+            />
             <button type="button" onClick={openSettings} className={BUTTON}>
               Set up AI assistant…
             </button>

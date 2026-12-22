@@ -75,6 +75,8 @@ interface AiState {
   availableModels: AiModelOption[] | null
   modelsLoading: boolean
   modelsError: string | null
+  /** Claude Agent: the signed-in account's label from the last Test, e.g. "Claude Pro". */
+  account: string | null
 
   openPanel: () => void
   closePanel: () => void
@@ -128,6 +130,7 @@ export const useAiStore = create<AiState>((set, get) => ({
   availableModels: null,
   modelsLoading: false,
   modelsError: null,
+  account: null,
 
   openPanel: () => set({ panelOpen: true }),
   closePanel: () => set({ panelOpen: false }),
@@ -166,7 +169,7 @@ export const useAiStore = create<AiState>((set, get) => ({
         set({ modelsLoading: false, modelsError: res.error ?? "Couldn't load models" })
         return { ok: false, error: res.error }
       }
-      set({ modelsLoading: false, availableModels: res.models, modelsError: null })
+      set({ modelsLoading: false, availableModels: res.models, modelsError: null, account: res.account ?? null })
       return { ok: true, error: null }
     })()
     modelsInFlight = run
@@ -176,7 +179,7 @@ export const useAiStore = create<AiState>((set, get) => ({
   resetModels: () => {
     modelsTicket++
     modelsInFlight = null
-    set({ availableModels: null, modelsLoading: false, modelsError: null })
+    set({ availableModels: null, modelsLoading: false, modelsError: null, account: null })
   },
 
   send: async (prompt, mode) => {

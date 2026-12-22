@@ -3,6 +3,8 @@ import { randomUUID } from 'crypto'
 import { AiModelInfo, AiRequest, AiTurn, BuiltRequest, AiProvider } from '../ai/provider'
 import { getProvider, PROVIDERS } from '../ai/gemini'
 import * as credentials from '../ai/credentials'
+import { locateClaude, probeClaude, runClaude } from '../ai/claudeAgent'
+import { CLAUDE_AGENT_ID } from '../ai/claudeAgentLogic'
 
 /**
  * IPC surface for the AI assistant. Every handler follows the repo convention of
@@ -29,6 +31,17 @@ const MAX_CONTEXT_CHARS = 400_000
 const MAX_PROMPT_CHARS = 32_000
 const MAX_HISTORY_TURNS = 40
 const MAX_MODEL_PAGES = 5
+/** Claude Code turns can think for a while before the first token. */
+const CLAUDE_TIMEOUT_MS = 300_000
+/** Suggestions before Test has read the account's real list. Aliases track the newest models. */
+const CLAUDE_DEFAULT_MODELS = ['default', 'sonnet', 'opus', 'haiku']
+
+/** How a provider authenticates, so Settings knows which row to show. */
+type ProviderAuth = 'apiKey' | 'claudeCode'
+
+function isClaude(provider: unknown): boolean {
+  return provider === CLAUDE_AGENT_ID
+}
 
 interface InFlight {
   abort: () => void
@@ -303,37 +316,125 @@ function startStream(
   req.end()
 }
 
+/**
+ * Run one Claude Agent turn and relay it on the same ai:stream-* channels as the
+ * HTTP providers, so the renderer can't tell them apart. Same guarantees:
+ * sender-only, one terminal event, wall-clock timeout, byte cap, and teardown
+ * when the window goes away.
+ */
+function startClaudeStream(requestId: string, req: AiRequest, sender: WebContents): void {
+  const send = (channel: string, payload: object): void => {
+    if (sender.isDestroyed()) return
+    sender.send(channel, { requestId, ...payload })
+  }
+
+  const abort = new AbortController()
+  let settled = false
+  let received = 0
+  const onSenderGone = (): void => inFlight.get(requestId)?.abort()
+
+  const teardown = (): boolean => {
+    if (settled) return false
+    settled = true
+    clearTimeout(timer)
+    inFlight.delete(requestId)
+    if (!sender.isDestroyed()) sender.removeListener('destroyed', onSenderGone)
+    abort.abort()
+    return true
+  }
+
+  const finish = (payload: { error?: string; truncated?: boolean }): void => {
+    if (!teardown()) return
+    if (payload.error) send('ai:stream-error', { error: payload.error })
+    else send('ai:stream-done', { truncated: payload.truncated ?? false })
+  }
+
+  const timer = setTimeout(
+    () => finish({ error: `Claude didn't finish within ${CLAUDE_TIMEOUT_MS / 1000}s.` }),
+    CLAUDE_TIMEOUT_MS
+  )
+
+  inFlight.set(requestId, {
+    senderId: sender.id,
+    abort: () => {
+      if (!teardown()) return
+      send('ai:stream-done', { canceled: true })
+    }
+  })
+  sender.once('destroyed', onSenderGone)
+
+  void runClaude(
+    req,
+    {
+      chunk: (text) => {
+        if (settled) return
+        received += Buffer.byteLength(text, 'utf8')
+        if (received > MAX_RESPONSE_BYTES) return finish({ error: 'The response was too large.' })
+        send('ai:stream-chunk', { text })
+      },
+      done: (info) => finish({ truncated: info.truncated }),
+      error: (message) => finish({ error: message })
+    },
+    abort
+  ).catch((err: unknown) => finish({ error: (err as Error)?.message || 'Claude Code failed.' }))
+}
+
 export function registerAiHandlers(): void {
   // --- Credentials ----------------------------------------------------------
   // Note: there is intentionally no "get key" channel. The plaintext key never
   // crosses the context bridge.
 
-  ipcMain.handle('ai:status', (_event, provider: string) => {
+  ipcMain.handle('ai:status', async (_event, provider: string) => {
+    if (isClaude(provider)) {
+      // No key: "hasKey" means Claude Code is installed. Sign-in is checked by Test.
+      const install = await locateClaude()
+      return {
+        available: true,
+        hasKey: !!install.path,
+        hint: install.version ? `v${install.version}` : null,
+        provider: CLAUDE_AGENT_ID,
+        auth: 'claudeCode' as ProviderAuth,
+        defaultModels: CLAUDE_DEFAULT_MODELS,
+        error: null
+      }
+    }
     const p = getProvider(provider)
     const s = credentials.status(p.id)
-    return { ...s, provider: p.id, defaultModels: p.defaultModels }
+    return { ...s, provider: p.id, auth: 'apiKey' as ProviderAuth, defaultModels: p.defaultModels }
   })
 
   ipcMain.handle('ai:set-key', (_event, provider: string, key: string) => {
+    if (isClaude(provider)) return { error: 'Claude Agent uses your Claude Code sign-in, not a key.' }
     const p = getProvider(provider)
     if (typeof key !== 'string') return { error: 'Invalid API key.' }
     return credentials.setKey(p.id, key)
   })
 
   ipcMain.handle('ai:clear-key', (_event, provider: string) => {
+    if (isClaude(provider)) return { error: null }
     const p = getProvider(provider)
     return credentials.clearKey(p.id)
   })
 
-  ipcMain.handle('ai:providers', () =>
-    Object.values(PROVIDERS).map((p) => ({ id: p.id, label: p.label, defaultModels: p.defaultModels }))
-  )
+  ipcMain.handle('ai:providers', () => [
+    ...Object.values(PROVIDERS).map((p) => ({
+      id: p.id,
+      label: p.label,
+      auth: 'apiKey' as ProviderAuth,
+      defaultModels: p.defaultModels
+    })),
+    { id: CLAUDE_AGENT_ID, label: 'Claude Agent', auth: 'claudeCode' as ProviderAuth, defaultModels: CLAUDE_DEFAULT_MODELS }
+  ])
 
   /**
    * Validate the stored key and return the models it can actually use. Cheaper
    * and clearer than making the user burn a chat turn to find out the key is bad.
    */
   ipcMain.handle('ai:test', async (_event, provider: string) => {
+    if (isClaude(provider)) {
+      const r = await probeClaude()
+      return { ok: r.ok, models: r.models, account: r.account, error: r.error }
+    }
     const p = getProvider(provider)
     const key = credentials.getKey(p.id)
     if (!key) return { ok: false, models: [], error: 'No API key is stored for this provider.' }
@@ -362,14 +463,20 @@ export function registerAiHandlers(): void {
   // --- Chat -----------------------------------------------------------------
 
   ipcMain.handle('ai:send', (event, provider: string, rawRequest: unknown) => {
-    const p = getProvider(provider)
-
     if (countForSender(event.sender.id) >= MAX_CONCURRENT_PER_WINDOW) {
       return { requestId: null, error: 'Too many AI requests are already in flight.' }
     }
 
     const { req, error } = sanitizeRequest(rawRequest)
     if (!req) return { requestId: null, error }
+
+    if (isClaude(provider)) {
+      const requestId = randomUUID()
+      startClaudeStream(requestId, req, event.sender)
+      return { requestId, error: null }
+    }
+
+    const p = getProvider(provider)
 
     const key = credentials.getKey(p.id)
     if (!key) {

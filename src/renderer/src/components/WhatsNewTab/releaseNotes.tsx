@@ -43,6 +43,19 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     ),
     highlights: [
       {
+        title: 'Ask Claude, through your own Claude Code',
+        body: (
+          <>
+            Pick <strong>Claude Agent</strong> in <strong>Settings › AI assistant › Choose
+            provider</strong> to use the Claude Code installed on your computer, with the account
+            it&apos;s signed in to: no API key in NovaPad. Install Claude Code, run{' '}
+            <span className="font-mono">claude auth login</span>, then click <strong>Test</strong>.
+            Chat, edits and regex building work as before, and Claude sees only what the chat
+            sends: it can&apos;t open other files or run commands.
+          </>
+        )
+      },
+      {
         title: 'Use a terminal in the app',
         body: (
           <>
