@@ -96,6 +96,30 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         )
       },
       {
+        title: 'Use a VS Code theme',
+        body: (
+          <>
+            <strong>Settings › Appearance › Theme kind › VS Code theme</strong> lets one theme set
+            every colour, the whole window and its accent included, and its italic and bold text. Pick one for dark mode and one for light in{' '}
+            <strong>Editor colours</strong>: <strong>One Dark Pro</strong>, <strong>Tokyo Night</strong>,{' '}
+            <strong>Catppuccin</strong>, <strong>GitHub</strong>, <strong>Nord</strong>,{' '}
+            <strong>Gruvbox</strong>, or your own with <strong>More themes › Import .json…</strong>{' '}
+            (a <span className="font-mono">.json</span> file). Switch back to NovaPad any time; your
+            NovaPad colours are kept.
+          </>
+        )
+      },
+      {
+        title: 'Browse themes on Open VSX',
+        body: (
+          <>
+            <strong>Editor colours › More themes</strong> searches the theme extensions on{' '}
+            <span className="font-mono">open-vsx.org</span>, most downloaded first. Open one to preview its
+            themes, then pick one to use it. Only its colours are read; nothing is installed or run.
+          </>
+        )
+      },
+      {
         title: 'Use a terminal in the app',
         body: (
           <>

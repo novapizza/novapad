@@ -22,6 +22,7 @@ import { registerWatchHandlers } from './ipc/watchHandlers'
 import { registerUpdateHandlers } from './ipc/updateHandlers'
 import { registerBackupHandlers } from './ipc/backupHandlers'
 import { registerToolsHandlers } from './ipc/toolsHandlers'
+import { registerThemeImportHandlers } from './ipc/themeImportHandlers'
 import { registerPrintHandlers } from './ipc/printHandlers'
 import { registerAiHandlers } from './ipc/aiHandlers'
 import { registerAgentHandlers, stopAllAgents } from './ipc/agentHandlers'
@@ -363,6 +364,7 @@ app.whenReady().then(() => {
   registerPluginHandlers()
   registerBackupHandlers()
   registerToolsHandlers()
+  registerThemeImportHandlers()
   registerPrintHandlers()
   registerAiHandlers()
   registerAgentHandlers()

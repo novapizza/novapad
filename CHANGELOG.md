@@ -27,6 +27,21 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 - **Your own Claude Code.** Settings › AI assistant › Choose provider › Claude Agent runs the
   Claude Code installed on your computer, signed in with `claude auth login`; NovaPad stores no
   key. Test reads the account and its models without sending a message.
+- **VS Code themes.** Settings › Appearance › Theme kind chooses between NovaPad's own colours and a
+  VS Code theme. A VS Code theme sets every colour: the editor's background exactly, the window's
+  close to it, the accent on buttons and selected items, the text styles with their italic, bold
+  and underline, and the selection, find and current-line colours. Pick one for dark
+  mode and one for light in Settings › Editor colours (or `VS Code theme › …` in the command
+  palette); picking one switches to its mode. Ten are built in: One Dark Pro, Tokyo Night,
+  Catppuccin Mocha, GitHub Dark, Nord and Gruvbox Dark; GitHub Light, Catppuccin Latte, Tokyo Night
+  Light and Gruvbox Light.
+- **Import a VS Code theme.** Editor colours › More themes › Import .json… (or `Import VS Code theme…`
+  in the command palette) reads a theme `.json` (comments and `include`
+  files allowed) and makes it the theme for its mode. Undo puts the previous theme back.
+- **Browse Open VSX.** Settings › Editor colours › More themes searches the theme extensions on
+  open-vsx.org, most downloaded first, and previews each one's themes; picking one uses it, the same
+  as an import. The extension is downloaded, checked against its published SHA-256 and read in
+  memory; nothing is installed or run.
 
 ### Changed
 - **Ask Claude.** With Claude Agent chosen, Ask AI is called Ask Claude and has Claude's logo, and your
@@ -43,6 +58,10 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
   while you read further up, and follows your system's reduced motion setting.
 - **Links in AI answers show their full address** next to the label, and images in answers are not
   loaded.
+- Each theme kind keeps its own choices: NovaPad's accent, bases, presets and changed colours wait
+  untouched while a VS Code theme is on, and switching back restores them.
+- Choosing an Editor colours preset takes the whole preset: colours you changed for that mode are
+  reset.
 
 ### Fixed
 - **Save and Open dialogs always appear.** If NovaPad's window had lost focus when you chose Save,

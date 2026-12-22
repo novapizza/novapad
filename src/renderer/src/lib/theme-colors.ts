@@ -354,13 +354,19 @@ export function deriveRoles(raw: ThemePicks, mode: ThemeMode, opts: { neutrals: 
  *  without the dark block reaching light mode). Empty when nothing is
  *  overridden. */
 export function themeCss(picks: ThemePicks, opts: { neutrals: boolean }): string {
+  return themeCssByMode({ dark: picks, light: picks }, opts)
+}
+
+/** themeCss with each mode's own picks (NovaPad: a VS Code theme per mode,
+ *  each with its own accent). */
+export function themeCssByMode(byMode: Record<ThemeMode, ThemePicks>, opts: { neutrals: boolean }): string {
   const block = (selector: string, roles: Record<string, string>) => {
     const decls = Object.entries(roles).map(([k, v]) => `--color-${k}: ${v};`).join(' ')
     return decls ? `${selector} { ${decls} }` : ''
   }
   return [
-    block('html.dark.dark', deriveRoles(picks, 'dark', opts)),
-    block(':root:not(.dark)', deriveRoles(picks, 'light', opts)),
+    block('html.dark.dark', deriveRoles(byMode.dark, 'dark', opts)),
+    block(':root:not(.dark)', deriveRoles(byMode.light, 'light', opts)),
   ].filter(Boolean).join('\n')
 }
 

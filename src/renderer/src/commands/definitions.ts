@@ -1,4 +1,5 @@
 import { isPageOpen, useUIStore } from '../store/uiStore'
+import { importVscodeTheme } from '../lib/importVscodeTheme'
 import { useEditorStore } from '../store/editorStore'
 import { useConfigStore } from '../store/configStore'
 import { useAiStore } from '../store/aiStore'
@@ -579,6 +580,14 @@ export const COMMANDS: CommandDef[] = [
       ui().toggleTheme()
       useConfigStore.getState().setProp('theme', ui().theme)
     }
+  },
+
+  {
+    id: 'prefs.importVscodeTheme',
+    label: 'Import VS Code theme…',
+    section: 'Preferences',
+    keywords: 'theme colours colors syntax vscode visual studio code import json',
+    run: () => { void importVscodeTheme() }
   },
 
   // ── Plugins ───────────────────────────────────────────────────────────────

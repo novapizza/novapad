@@ -84,34 +84,49 @@ const DARK_RULES: monaco.editor.ITokenThemeRule[] = [
 // colours sets (a preset such as Dracula, plus the user's changes). SQL,
 // Markdown and log tokens keep the Notepad++ rules from DARK_RULES /
 // LIGHT_RULES on top.
-function novaRules(c: { ink: string; k: string; s: string; t: string; f: string; n: string; l: string; com: string; p: string; bg: string }): monaco.editor.ITokenThemeRule[] {
+type Syn = { k: string; s: string; t: string; f: string; n: string; l: string; com: string; p: string }
+
+/** Font styles per text style, from a VS Code theme (--syn-style-*); null
+ *  when the colours are NovaPad's, which keep the defaults below. */
+export type SynStyles = Record<keyof Syn, string> | null
+
+function novaRules(
+  c: Syn & { ink: string; bg: string },
+  styles: SynStyles = null,
+): monaco.editor.ITokenThemeRule[] {
+  // A VS Code theme sets every role's style ('' = plain); NovaPad keeps
+  // italic comments and parameters.
+  const st = (role: keyof Syn, fallback?: string) => {
+    const v = styles ? styles[role] : fallback
+    return v === undefined ? {} : { fontStyle: v }
+  }
   return [
     { token: '', foreground: c.ink, background: c.bg },
-    { token: 'comment', foreground: c.com, fontStyle: 'italic' },
-    { token: 'string', foreground: c.s },
-    { token: 'string.key.json', foreground: c.k },
-    { token: 'string.value.json', foreground: c.s },
-    { token: 'number', foreground: c.n },
-    { token: 'constant', foreground: c.n },
-    { token: 'constant.language', foreground: c.l },
-    { token: 'keyword.json', foreground: c.l },
-    { token: 'regexp', foreground: c.t },
-    { token: 'keyword', foreground: c.k },
-    { token: 'storage', foreground: c.k },
-    { token: 'operator', foreground: c.p },
-    { token: 'type', foreground: c.t },
-    { token: 'type.identifier', foreground: c.t },
-    { token: 'namespace', foreground: c.t },
-    { token: 'function', foreground: c.f },
+    { token: 'comment', foreground: c.com, ...st('com', 'italic') },
+    { token: 'string', foreground: c.s, ...st('s') },
+    { token: 'string.key.json', foreground: c.k, ...st('k') },
+    { token: 'string.value.json', foreground: c.s, ...st('s') },
+    { token: 'number', foreground: c.n, ...st('n') },
+    { token: 'constant', foreground: c.n, ...st('n') },
+    { token: 'constant.language', foreground: c.l, ...st('l') },
+    { token: 'keyword.json', foreground: c.l, ...st('l') },
+    { token: 'regexp', foreground: c.t, ...st('t') },
+    { token: 'keyword', foreground: c.k, ...st('k') },
+    { token: 'storage', foreground: c.k, ...st('k') },
+    { token: 'operator', foreground: c.p, ...st('p') },
+    { token: 'type', foreground: c.t, ...st('t') },
+    { token: 'type.identifier', foreground: c.t, ...st('t') },
+    { token: 'namespace', foreground: c.t, ...st('t') },
+    { token: 'function', foreground: c.f, ...st('f') },
     { token: 'identifier', foreground: c.ink },
     { token: 'variable', foreground: c.ink },
     { token: 'variable.parameter', foreground: c.ink, fontStyle: 'italic' },
-    { token: 'delimiter', foreground: c.p },
-    { token: 'delimiter.bracket', foreground: c.p },
-    { token: 'tag', foreground: c.k },
-    { token: 'metatag', foreground: c.k },
-    { token: 'attribute.name', foreground: c.f },
-    { token: 'attribute.value', foreground: c.s }
+    { token: 'delimiter', foreground: c.p, ...st('p') },
+    { token: 'delimiter.bracket', foreground: c.p, ...st('p') },
+    { token: 'tag', foreground: c.k, ...st('k') },
+    { token: 'metatag', foreground: c.k, ...st('k') },
+    { token: 'attribute.name', foreground: c.f, ...st('f') },
+    { token: 'attribute.value', foreground: c.s, ...st('s') }
   ]
 }
 
@@ -170,6 +185,19 @@ export function readRole(name: string, fallback?: string): string {
   return cssColorToHex(v)
 }
 
+/** The --syn-style-* a VS Code theme writes (utils/themes.ts
+ *  editorColoursCss), 'normal' read as plain; null when none is set. */
+function readSynStyles(): SynStyles {
+  const css = getComputedStyle(document.documentElement)
+  const read = (role: string) => css.getPropertyValue(`--syn-style-${role}`).trim()
+  if (!read('comment')) return null
+  const v = (role: string) => (read(role) === 'normal' ? '' : read(role))
+  return {
+    k: v('keyword'), s: v('string'), t: v('type'), f: v('function'),
+    n: v('number'), l: v('literal'), com: v('comment'), p: v('punctuation'),
+  }
+}
+
 function novaColors(): { rules: monaco.editor.ITokenThemeRule[]; colors: monaco.editor.IColors } {
   const r = (n: string) => readRole(n)
   const bare = (n: string) => r(n).slice(1, 7)
@@ -186,7 +214,7 @@ function novaColors(): { rules: monaco.editor.ITokenThemeRule[]; colors: monaco.
     com: bare('syn-comment'),
     p: bare('syn-punctuation'),
     bg: content.slice(1, 7),
-  })
+  }, readSynStyles())
   const colors: monaco.editor.IColors = {
     'editor.background': content,
     'editor.foreground': r('fg'),
