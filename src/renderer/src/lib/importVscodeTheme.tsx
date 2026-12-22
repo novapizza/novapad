@@ -3,7 +3,7 @@ import { useUIStore } from '../store/uiStore'
 import { editorBackground, type ModeColours, type ThemeMode } from '../utils/themes'
 import { themeToEditorColours } from '../utils/vscodeTheme'
 import { applyImportedTheme, restoreScheme, snapshotScheme } from './colourScheme'
-import { dismissToast } from './toast'
+import { dismissToast, UNDO_TOAST_MS } from './toast'
 
 /**
  * Settings › Editor colours › Import VS Code theme, and its palette command:
@@ -55,6 +55,7 @@ export function applyVscodeTheme(theme: Record<string, unknown>, verb: string): 
   const before = snapshotScheme()
   applyImportedTheme(mapped.mode, mapped.colours)
   ui.addToast(`${verb} ${mapped.colours.name ?? name}`, 'success', {
+    duration: UNDO_TOAST_MS,
     action: (
       <button type="button" className={TOAST_ACTION} onClick={() => { dismissToast(); restoreScheme(before) }}>
         Undo
