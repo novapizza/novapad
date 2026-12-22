@@ -50,8 +50,10 @@ export const RELEASE_NOTES: ReleaseNote[] = [
             provider</strong> to use the Claude Code installed on your computer, with the account
             it&apos;s signed in to: no API key in NovaPad. Install Claude Code, run{' '}
             <span className="font-mono">claude auth login</span>, then click <strong>Test</strong>.
-            Chat, edits and regex building work as before, and Claude sees only what the chat
-            sends: it can&apos;t open other files or run commands.
+            Chat, edits and regex building work as before. To ask about a whole folder, open it in
+            the File Explorer and choose <strong>Project</strong> under the prompt: Claude can then
+            read its files, never change them, and the answer lists what it looked at. Links in answers
+            now show their full address.
           </>
         )
       },

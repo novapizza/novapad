@@ -13,9 +13,16 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 ### Added
 - **Ask Claude through your own Claude Code.** Settings › AI assistant › Choose provider ›
   Claude Agent runs the Claude Code installed on your computer, signed in with
-  `claude auth login`; NovaPad stores no key. Test reads the account and its models without
-  sending a message. Claude gets no tools and no session history, so it sees only what the chat
-  sends.
+  `claude auth login` (2.1.248 or later); NovaPad stores no key. Test reads the account and its models without
+  sending a message. Claude sees only what the chat sends, and nothing is saved to Claude Code's
+  session history.
+- **Ask Claude about a whole project.** With a folder open in the File Explorer, choose Project
+  under the prompt. Claude can read and search that folder, never change it; `.env` files, keys and
+  `.git` are blocked. Each answer lists what it looked at.
+
+### Changed
+- **Links in AI answers show their full address** next to the label, and images in answers are not
+  loaded.
 
 ## [1.8.0]
 

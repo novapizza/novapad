@@ -5,6 +5,7 @@ import { useEditorStore } from '../../store/editorStore'
 import { useConfigStore } from '../../store/configStore'
 import { useUIStore } from '../../store/uiStore'
 import { buildDocContext, ContextMode } from '../../utils/aiContext'
+import { folderName, PROJECT_PROVIDER, resolveContextMode } from '../../utils/aiProjectContext'
 import { editorRegistry } from '../../utils/editorRegistry'
 import { AiMessage, contextSummary } from './AiMessage'
 import { PanelHeader } from '../nova/PanelHeader'
@@ -32,7 +33,7 @@ import type { ChatMessage } from '../../store/aiStore'
  */
 const NO_MESSAGES: ChatMessage[] = []
 
-const CONTEXT_OPTIONS: { value: ContextMode; label: string }[] = [
+const CONTEXT_OPTIONS: { value: ContextMode | 'project'; label: string }[] = [
   { value: 'auto', label: 'Selection or file' },
   { value: 'selection', label: 'Selection only' },
   { value: 'document', label: 'Whole file' },
@@ -64,7 +65,13 @@ export default function AiChatPanel(): React.ReactElement {
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
 
   const busy = active !== null
-  const effectiveMode = contextOverride ?? aiDefaultContext
+  const workspaceFolder = useUIStore((s) => s.workspaceFolder)
+  const projectAvailable = aiProvider === PROJECT_PROVIDER && !!workspaceFolder
+  const effectiveMode = resolveContextMode(contextOverride, aiDefaultContext, projectAvailable)
+  const inProject = effectiveMode === 'project'
+  const contextOptions = projectAvailable
+    ? [...CONTEXT_OPTIONS, { value: 'project' as const, label: 'Project' }]
+    : CONTEXT_OPTIONS
 
   // Recompute the context chip whenever the cursor, selection, or document moves,
   // so what the chip claims is always what would actually be sent.
@@ -84,7 +91,7 @@ export default function AiChatPanel(): React.ReactElement {
   }, [])
 
   const ctx = useMemo(
-    () => buildDocContext(effectiveMode),
+    () => buildDocContext(effectiveMode === 'project' ? 'none' : effectiveMode),
     // ctxNonce and activeId are the invalidation signals; the builder reads live state.
     [effectiveMode, activeId, ctxNonce]
   )
@@ -137,7 +144,8 @@ export default function AiChatPanel(): React.ReactElement {
   const runQuickAction = (id: string): void => {
     const action = QUICK_ACTIONS.find((a) => a.id === id)
     if (!action || busy) return
-    void send(action.prompt, action.mode)
+    // These work on the open file, so they keep sending it in a project chat.
+    void send(action.prompt, action.mode, inProject ? 'auto' : undefined)
   }
 
   const openSettings = (): void => useUIStore.getState().openSettings('ai')
@@ -194,7 +202,7 @@ export default function AiChatPanel(): React.ReactElement {
             </button>
           </div>
         ) : keyReady === null ? null : messages.length === 0 ? (
-          <EmptyState icon={Sparkles} label="Ask about this file" className="h-full !py-0" />
+          <EmptyState icon={Sparkles} label={inProject ? 'Ask about this project' : 'Ask about this file'} className="h-full !py-0" />
         ) : (
           <div className="flex flex-col gap-4">
             {messages.map((m) => (
@@ -229,7 +237,7 @@ export default function AiChatPanel(): React.ReactElement {
             <Select
               value={effectiveMode}
               onChange={(v) => setContextOverride(v)}
-              options={CONTEXT_OPTIONS}
+              options={contextOptions}
               label="Context to send"
             />
           </div>
@@ -237,7 +245,9 @@ export default function AiChatPanel(): React.ReactElement {
             className={`min-w-0 truncate text-[10px] font-medium ${ctx.notice ? 'text-warning-text' : 'text-fg-secondary'}`}
             data-testid="ai-context-chip"
           >
-            {ctx.notice ?? (ctx.resolved === 'none' ? 'Nothing sent' : `Sending ${contextSummary(ctx.label)}`)}
+            {inProject && workspaceFolder
+              ? `Claude can read files in ${folderName(workspaceFolder)}`
+              : ctx.notice ?? (ctx.resolved === 'none' ? 'Nothing sent' : `Sending ${contextSummary(ctx.label)}`)}
           </span>
         </div>
 
@@ -257,7 +267,7 @@ export default function AiChatPanel(): React.ReactElement {
               e.stopPropagation()
             }}
             rows={2}
-            placeholder="Ask about this file…"
+            placeholder={inProject ? 'Ask about this project…' : 'Ask about this file…'}
             className={`${TEXT_AREA} block w-full max-h-[160px] min-h-[52px]`}
             data-testid="ai-input"
           />

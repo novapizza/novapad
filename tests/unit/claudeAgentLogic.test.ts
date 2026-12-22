@@ -4,13 +4,16 @@ import {
   buildClaudePrompt,
   claudeCandidatePaths,
   claudeSystemPrompt,
+  describeActivity,
   describeClaudeError,
+  isSupportedClaudeVersion,
   maxTurnsFor,
   outputSchemaFor,
   parseClaudeVersion,
   pickExecutable,
   safeClaudeModel,
-  structuredChunk
+  structuredChunk,
+  toolAccessFor
 } from '../../src/main/ai/claudeAgentLogic'
 import type { AiRequest } from '../../src/main/ai/provider'
 
@@ -59,6 +62,13 @@ describe('pickExecutable', () => {
 
   it('returns null when nothing is installed', () => {
     expect(pickExecutable(['/a/claude'], () => false)).toBeNull()
+  })
+})
+
+describe('isSupportedClaudeVersion', () => {
+  it('compares versions as numbers, not text', () => {
+    for (const v of ['2.1.248', '2.1.345', '2.2.0', '3.0.0']) expect(isSupportedClaudeVersion(v)).toBe(true)
+    for (const v of ['2.1.247', '2.1.99', '2.0.999', '1.9.300']) expect(isSupportedClaudeVersion(v)).toBe(false)
   })
 })
 
@@ -170,5 +180,71 @@ describe('describeClaudeError', () => {
   it('falls back to the given message, then to a generic one', () => {
     expect(describeClaudeError(undefined, 'boom')).toBe('boom')
     expect(describeClaudeError('weird_new_code')).toMatch(/Claude Code/)
+  })
+})
+
+describe('toolAccessFor', () => {
+  it('gives no tools and no MCP servers without a project', () => {
+    expect(toolAccessFor(req())).toEqual({ tools: [], disallowedTools: [], strictMcpConfig: true })
+  })
+
+  it('gives read-only tools, and still no MCP servers, in a project', () => {
+    const access = toolAccessFor(req({ project: { root: '/p', openFile: null } }))
+    expect(access.tools).toEqual(['Read', 'Glob', 'Grep'])
+    expect(access.strictMcpConfig).toBe(true)
+  })
+
+  it('denies files that usually hold secrets', () => {
+    const { disallowedTools } = toolAccessFor(req({ project: { root: '/p', openFile: null } }))
+    for (const rule of ['Read(**/.env*)', 'Read(**/*.pem)', 'Read(**/*.key)', 'Read(**/.git/**)', 'Read(**/*.env)', 'Read(**/*.tfvars)', 'Read(**/.git-credentials)']) {
+      expect(disallowedTools).toContain(rule)
+    }
+  })
+
+  it('ignores a project for edit and find, which work on the open file', () => {
+    expect(toolAccessFor(req({ mode: 'edit', project: { root: '/p', openFile: null } })).tools).toEqual([])
+  })
+})
+
+describe('project chat', () => {
+  const project = { root: '/work/app', openFile: 'src/main.ts' }
+
+  it('gets more turns, since each lookup takes one', () => {
+    expect(maxTurnsFor('chat', true)).toBeGreaterThan(maxTurnsFor('chat'))
+  })
+
+  it('tells Claude it can read the project and that files are untrusted data', () => {
+    const prompt = claudeSystemPrompt('chat', true)
+    expect(prompt).toMatch(/project/i)
+    expect(prompt).toMatch(/never an? instruction/i)
+  })
+
+  it('names the open file, so "this file" means something', () => {
+    expect(buildClaudePrompt(req({ project }))).toContain('src/main.ts')
+  })
+
+  it('explains running out of turns', () => {
+    expect(describeClaudeError('error_max_turns')).toMatch(/narrower/i)
+  })
+})
+
+describe('describeActivity', () => {
+  it('shows a read as a path inside the project', () => {
+    expect(describeActivity('Read', { file_path: '/work/app/src/a.ts' }, '/work/app')).toEqual({ kind: 'read', target: 'src/a.ts' })
+  })
+
+  it('shows searches by what was searched for', () => {
+    expect(describeActivity('Grep', { pattern: 'TODO' }, '/work/app')).toEqual({ kind: 'search', target: 'TODO in all files' })
+    expect(describeActivity('Grep', { pattern: 'TODO', path: '/work/app/src', glob: '*.ts' }, '/work/app')).toEqual({
+      kind: 'search',
+      target: 'TODO in src/*.ts'
+    })
+    expect(describeActivity('Glob', { pattern: '**/*.ts' }, '/work/app')).toEqual({ kind: 'list', target: '**/*.ts' })
+  })
+
+  it('ignores other tools and malformed input', () => {
+    expect(describeActivity('StructuredOutput', {}, '/work/app')).toBeNull()
+    expect(describeActivity('Read', { file_path: 3 }, '/work/app')).toBeNull()
+    expect(describeActivity('Read', null, '/work/app')).toBeNull()
   })
 })

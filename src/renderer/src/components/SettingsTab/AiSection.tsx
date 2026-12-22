@@ -386,7 +386,7 @@ export function AiSection() {
 }
 
 const CLAUDE_PRIVACY =
-  "Your question, the text in the chat's context chip, the file name and its language go to Claude through your installed Claude Code, under the account it's signed in to. Claude gets no tools: it can't open other files or run commands. Nothing is saved to Claude Code's session history."
+  "Your question, the text in the chat's context chip, the file name and its language go to Claude through your installed Claude Code, under the account it's signed in to. It can't change files or run commands. If you choose Project in the chat, it can also read files in the File Explorer's folder, and what it reads is sent; .env files, keys and .git are blocked. Nothing is saved to Claude Code's session history."
 
 const GEMINI_PRIVACY =
   "Your question, the text in the chat's context chip, the file name and its language go to Google's Generative Language API; the full path doesn't. Chats stay in memory and go when NovaPad closes."

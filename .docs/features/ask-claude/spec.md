@@ -37,15 +37,37 @@ Every `query()` runs with:
 | Option | Value | Why |
 |---|---|---|
 | `tools` | `[]` | No Read/Write/Bash/Web — no file or shell access at all |
+| `strictMcpConfig` | `true` | `tools` covers built-in tools only; without this the user's MCP servers and claude.ai connectors join the session (291 tools on the dev machine) |
+| `verbatimPrompts` | `true` | Without it Claude Code expands `@path` in the prompt, so a line hidden in a document attaches any local file, even with no tools and despite deny rules. Needs Claude Code 2.1.248+; older installs are refused |
+| `CLAUDE_CODE_DISABLE_AUTO_MEMORY` | `1` | Auto memory loads whatever `settingSources` says |
 | `permissionMode` | `dontAsk` | Anything that would prompt is denied |
 | `settingSources` | `[]` | Ignore the user's `~/.claude` hooks, plugins, MCP servers |
 | `persistSession` | `false` | Document text is not written to `~/.claude/projects` |
 | `cwd` | empty per-app dir under `userData` | No project `CLAUDE.md` is picked up |
 | `systemPrompt` | NovaPad's own prompt | Replaces Claude Code's coding-agent prompt |
-| `maxTurns` | 1 chat / 3 edit+find | Structured output needs one extra turn |
+| `maxTurns` | 1 chat / 3 edit+find / 30 project chat | Structured output needs one extra turn |
 
 The existing guarantees still hold: document text is untrusted data, edits are
 diff-then-apply, and nothing reaches the renderer except text chunks.
+
+## Project context (read-only)
+
+Chat about the File Explorer's folder. The user picks **Project** under the prompt; it is a
+per-session choice, never the default, and exists only with a folder open and Claude Agent
+selected. Edit and find actions keep working on the open file.
+
+| Decision | Why |
+|---|---|
+| `tools: [Read, Glob, Grep]`, `cwd` = the folder | Claude finds what it needs; no write, shell or web tool exists |
+| Reads outside the folder, and symlinks out of it, are refused | `dontAsk` denies what would prompt |
+| Deny rules for `.env*`, keys, credential files, Terraform state, `.git`, `.ssh`, `.aws` (`DENIED_FILES`) | Claude Code applies `Read()` rules to Grep and Glob too (checked) |
+| Successful lookups are listed under the answer | The user sees which files were read and which searches ran (matched lines are sent too, not listed); refused reads are not listed |
+| Main re-checks the folder (absolute, exists, real path) | The renderer names it |
+
+Secrets under other names (a password in `config.json`) are **not** blocked. Repo text can try to
+steer the model. It has no web tool and answers never load images, but it can write a link that
+carries file contents, so the full address is always shown beside a link's label. Clicking it is
+still the user's call.
 
 ## Flow
 
@@ -71,5 +93,5 @@ ai:cancel  → AbortController.abort()
 
 ## Not in scope
 
-Agentic file access, tool approval UI, Windows `claude.cmd` npm shims (native installer
+Changing project files, tool approval UI, Windows `claude.cmd` npm shims (native installer
 only), Bedrock/Vertex routing (works implicitly if the user's Claude Code is configured so).

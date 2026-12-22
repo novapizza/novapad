@@ -61,6 +61,7 @@ import { followInterfaceSize } from './store/interfaceSizeStore'
 import { useConfigStore } from './store/configStore'
 import { useNotesStore } from './store/notesStore'
 import { useAiStore } from './store/aiStore'
+import type { AiActivity } from './utils/aiProjectContext'
 import { AiBadge } from './components/AiAssistant/AiBadge'
 import { useFileOps, SessionData } from './hooks/useFileOps'
 import { installLargeJsonListeners } from './utils/largeJsonOps'
@@ -154,6 +155,10 @@ export default function App() {
       const p = args[0] as { requestId: string; text: string }
       ai.onChunk(p.requestId, p.text)
     })
+    const offActivity = window.api.on('ai:stream-activity', (...args) => {
+      const { requestId, ...activity } = args[0] as { requestId: string } & AiActivity
+      ai.onActivity(requestId, activity)
+    })
     const offDone = window.api.on('ai:stream-done', (...args) => {
       const p = args[0] as { requestId: string; canceled?: boolean; truncated?: boolean }
       ai.onDone(p.requestId, { canceled: p.canceled, truncated: p.truncated })
@@ -164,6 +169,7 @@ export default function App() {
     })
     return () => {
       offChunk()
+      offActivity()
       offDone()
       offError()
     }

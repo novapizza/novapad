@@ -1,6 +1,8 @@
 import { ipcMain, net, WebContents } from 'electron'
 import { randomUUID } from 'crypto'
-import { AiModelInfo, AiRequest, AiTurn, BuiltRequest, AiProvider } from '../ai/provider'
+import fs from 'fs'
+import path from 'path'
+import { AiModelInfo, AiProject, AiRequest, AiTurn, BuiltRequest, AiProvider } from '../ai/provider'
 import { getProvider, PROVIDERS } from '../ai/gemini'
 import * as credentials from '../ai/credentials'
 import { locateClaude, probeClaude, runClaude } from '../ai/claudeAgent'
@@ -112,6 +114,28 @@ function sanitizeRequest(raw: unknown): { req: AiRequest | null; error: string |
       model: typeof r.model === 'string' ? r.model : ''
     },
     error: null
+  }
+}
+
+/**
+ * The folder a project chat may read. The renderer names it (the File Explorer's
+ * folder); here it must be an existing absolute directory, resolved to its real
+ * path so Claude Code's "inside the cwd" check has no symlink to trip over.
+ */
+async function resolveProject(raw: unknown): Promise<{ project: AiProject | null; error: string | null }> {
+  const value = (raw as { project?: unknown } | null)?.project
+  if (value === null || value === undefined) return { project: null, error: null }
+  const { root, openFile } = value as { root?: unknown; openFile?: unknown }
+  if (typeof root !== 'string' || !path.isAbsolute(root)) return { project: null, error: 'Invalid project folder.' }
+  try {
+    const real = await fs.promises.realpath(root)
+    if (!(await fs.promises.stat(real)).isDirectory()) throw new Error('not a directory')
+    return {
+      project: { root: real, openFile: typeof openFile === 'string' ? openFile.slice(0, 1000) : null },
+      error: null
+    }
+  } catch {
+    return { project: null, error: "Couldn't open the project folder. Open it again in the File Explorer." }
   }
 }
 
@@ -372,6 +396,9 @@ function startClaudeStream(requestId: string, req: AiRequest, sender: WebContent
         if (received > MAX_RESPONSE_BYTES) return finish({ error: 'The response was too large.' })
         send('ai:stream-chunk', { text })
       },
+      activity: (activity) => {
+        if (!settled) send('ai:stream-activity', activity)
+      },
       done: (info) => finish({ truncated: info.truncated }),
       error: (message) => finish({ error: message })
     },
@@ -462,7 +489,7 @@ export function registerAiHandlers(): void {
 
   // --- Chat -----------------------------------------------------------------
 
-  ipcMain.handle('ai:send', (event, provider: string, rawRequest: unknown) => {
+  ipcMain.handle('ai:send', async (event, provider: string, rawRequest: unknown) => {
     if (countForSender(event.sender.id) >= MAX_CONCURRENT_PER_WINDOW) {
       return { requestId: null, error: 'Too many AI requests are already in flight.' }
     }
@@ -471,8 +498,10 @@ export function registerAiHandlers(): void {
     if (!req) return { requestId: null, error }
 
     if (isClaude(provider)) {
+      const { project, error: projectError } = await resolveProject(rawRequest)
+      if (projectError) return { requestId: null, error: projectError }
       const requestId = randomUUID()
-      startClaudeStream(requestId, req, event.sender)
+      startClaudeStream(requestId, { ...req, project }, event.sender)
       return { requestId, error: null }
     }
 

@@ -6,6 +6,8 @@ import type { ChatMessage } from '../../store/aiStore'
 import { useConfigStore } from '../../store/configStore'
 import { remarkMathPlugin, REHYPE_MATH_PLUGINS } from '../../lib/markdown/math'
 import { MessageBox, Wait } from '../nova/Feedback'
+import { UNTRUSTED_COMPONENTS } from './untrustedMarkdown'
+import { activityLines } from '../../utils/aiProjectContext'
 
 // Stable plugin arrays so ReactMarkdown props don't change identity per render.
 // KaTeX (trust off) is built for untrusted input, so model output is safe here.
@@ -30,6 +32,7 @@ export function contextSummary(label: string): string {
 export function AiMessage({ message }: { message: ChatMessage }): React.ReactElement {
   const isUser = message.role === 'user'
   const singleDollarMath = useConfigStore((s) => s.mdMathSingleDollar)
+  const lookups = activityLines(message.activity ?? [])
 
   return (
     <div className="flex flex-col gap-2" data-testid={`ai-message-${message.role}`}>
@@ -50,13 +53,29 @@ export function AiMessage({ message }: { message: ChatMessage }): React.ReactEle
               <ReactMarkdown
                 remarkPlugins={singleDollarMath ? AI_REMARK_MATH_1 : AI_REMARK_MATH_2}
                 rehypePlugins={REHYPE_MATH_PLUGINS}
+                components={UNTRUSTED_COMPONENTS}
               >
                 {message.text}
               </ReactMarkdown>
             </div>
           )}
-          {message.streaming && !message.text && <Wait label="Thinking…" className="!justify-start !py-0" />}
+          {message.streaming && !message.text && <Wait label={lookups.at(-1) ?? 'Thinking…'} className="!justify-start !py-0" />}
         </>
+      )}
+
+      {/* Project chats: each file Claude read and each search it ran. A search also
+          sends the lines it matched. */}
+      {lookups.length > 0 && (
+        <details className="text-[10px] font-medium text-fg-tertiary" data-testid="ai-activity">
+          <summary className="cursor-pointer select-none">
+            Looked in the project {lookups.length} {lookups.length === 1 ? 'time' : 'times'}
+          </summary>
+          <ul className="mt-1 flex flex-col gap-0.5 select-text">
+            {lookups.map((line) => (
+              <li key={line} className="break-all font-mono">{line}</li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {message.notice && <MessageBox kind="info" title={message.notice} />}
