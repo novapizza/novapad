@@ -1,7 +1,9 @@
 import { create } from 'zustand'
-import type {
-  AgentEffort, AgentEnvelope, AgentImage, AgentMessageRequest, AgentMode, AgentNotice, AgentReply, AgentSessionSummary
+import {
+  MAX_ATTACHMENTS, type AgentAttachment, type AgentEffort, type AgentEnvelope, type AgentMessageRequest, type AgentMode,
+  type AgentNotice, type AgentReply, type AgentSessionSummary
 } from '../../../shared/claudeAgent'
+import { readAttachment } from '../utils/agentAttachments'
 import {
   applyAgentEvent, EMPTY_TIMELINE, mayHaveChangedFiles, timelineFromHistory, type AgentTimeline
 } from '../utils/agentTimeline'
@@ -32,11 +34,16 @@ interface AgentState {
   /** Messages typed while Claude works, sent one by one after each turn. */
   queue: AgentMessageRequest[]
   draft: string
-  draftImages: AgentImage[]
+  draftAttachments: AgentAttachment[]
+  /** Whether a message says what's open and selected in the editor. */
+  isContextShared: boolean
   sessions: AgentSessionSummary[]
 
   setDraft: (draft: string) => void
-  setDraftImages: (images: AgentImage[]) => void
+  setDraftAttachments: (attachments: AgentAttachment[]) => void
+  /** Put picked, dropped or pasted files in the box. */
+  attach: (files: File[]) => Promise<void>
+  setContextShared: (isShared: boolean) => void
   /** How to put unsaved files on disk before a message; the panel knows. */
   setSaver: (save: SaveBeforeSend) => void
   /** Show this folder's conversation; another folder starts an empty one. */
@@ -82,11 +89,11 @@ export const useAgentStore = create<AgentState>((set, get) => {
   const addError = (text: string): void =>
     set((s) => ({ timeline: applyAgentEvent({ ...s.timeline, isStopping: false }, { type: 'turn-end', error: text }) }))
 
-  /** Whatever didn't get sent goes back in the box, pictures too. */
+  /** Whatever didn't get sent goes back in the box, attachments too. */
   const giveBack = (messages: AgentMessageRequest[]): void =>
     set((s) => ({
       draft: [...messages.map((m) => m.text), s.draft].filter(Boolean).join('\n'),
-      draftImages: [...messages.flatMap((m) => m.images), ...s.draftImages]
+      draftAttachments: [...messages.flatMap((m) => m.attachments), ...s.draftAttachments]
     }))
 
   const reset = (timeline: AgentTimeline): void => {
@@ -157,7 +164,7 @@ export const useAgentStore = create<AgentState>((set, get) => {
     }
     set((s) => ({
       isSending: false,
-      timeline: applyAgentEvent(s.timeline, { type: 'user', id, text: message.text, imageCount: message.images.length })
+      timeline: applyAgentEvent(s.timeline, { type: 'user', id, text: message.text, files: message.attachments.map((a) => a.name) })
     }))
   }
 
@@ -170,11 +177,37 @@ export const useAgentStore = create<AgentState>((set, get) => {
     isLoadingHistory: false,
     queue: [],
     draft: '',
-    draftImages: [],
+    draftAttachments: [],
+    isContextShared: true,
     sessions: [],
 
     setDraft: (draft) => set({ draft }),
-    setDraftImages: (draftImages) => set({ draftImages }),
+    setDraftAttachments: (draftAttachments) => set({ draftAttachments }),
+    setContextShared: (isContextShared) => set({ isContextShared }),
+
+    attach: async (files) => {
+      const failed: string[] = []
+      // One by one: each has to know how much room the ones before it left.
+      for (const file of files) {
+        const path = window.api.file.pathForFile(file) || null
+        const { draftAttachments: already } = get()
+        if (path && already.some((a) => a.path === path)) continue
+        if (already.length >= MAX_ATTACHMENTS) {
+          toast(`A message takes up to ${MAX_ATTACHMENTS} files`, 'warn', { detail: 'Send these first, then attach the rest' })
+          break
+        }
+        try {
+          const isFolder = path !== null && (await window.api.file.stat(path)).isDir
+          const added = await readAttachment(file, { path, isFolder }, already)
+          if (added) set((s) => ({ draftAttachments: [...s.draftAttachments, added] }))
+          else failed.push(file.name)
+        } catch {
+          failed.push(file.name)
+        }
+      }
+      if (failed.length > 0) toast(`Couldn't attach ${failed.join(', ')}`, 'warn', { detail: 'Save it to disk, then attach that file' })
+    },
+
     setSaver: (save) => {
       saveBeforeSend = save
     },

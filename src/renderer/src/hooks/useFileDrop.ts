@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useEditorStore } from '../store/editorStore'
 import { useUIStore } from '../store/uiStore'
 
+/** Marks a place that takes dropped files itself, in its own drop handler. */
+export const ATTACH_DROP_ATTRIBUTE = 'data-attach-drop'
+
 /**
  * Document-level drag-and-drop for opening files / setting workspace folder.
  *
@@ -12,8 +15,13 @@ import { useUIStore } from '../store/uiStore'
  *  - Mixed drop → both happen.
  *  - >1 folder → first wins, toast warns about the rest.
  */
-export function useFileDrop(openFiles: (paths: string[]) => Promise<void>): { dragActive: boolean } {
+export function useFileDrop(openFiles: (paths: string[]) => Promise<void>): {
+  dragActive: boolean
+  /** The files are over a place that would attach them rather than open them. */
+  isOverAttach: boolean
+} {
   const [dragActive, setDragActive] = useState(false)
+  const [isOverAttach, setIsOverAttach] = useState(false)
   // Counter compensates for dragenter/leave firing on every child element as
   // the cursor moves; only the outermost enter/leave should toggle the overlay.
   const dragDepth = useRef(0)
@@ -89,6 +97,7 @@ export function useFileDrop(openFiles: (paths: string[]) => Promise<void>): { dr
       if (!isFileDrag(e)) return
       e.preventDefault()
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+      setIsOverAttach(e.target instanceof Element && e.target.closest(`[${ATTACH_DROP_ATTRIBUTE}]`) !== null)
     }
     const onDragLeave = (e: DragEvent): void => {
       if (!isFileDrag(e)) return
@@ -114,5 +123,5 @@ export function useFileDrop(openFiles: (paths: string[]) => Promise<void>): { dr
     }
   }, [handleDrop])
 
-  return { dragActive }
+  return { dragActive, isOverAttach }
 }

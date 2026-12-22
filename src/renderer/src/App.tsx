@@ -62,9 +62,9 @@ import { useConfigStore } from './store/configStore'
 import { useNotesStore } from './store/notesStore'
 import { useAiStore } from './store/aiStore'
 import { useAgentStore } from './store/agentStore'
-import { PROJECT_PROVIDER } from './utils/aiProjectContext'
+import { useAiPanelUsable } from './hooks/useAiPanelUsable'
+import { editorRowSizes } from './utils/editorRowSizes'
 import type { AgentEnvelope } from '../../shared/claudeAgent'
-import type { AiActivity } from './utils/aiProjectContext'
 import { useFileOps, SessionData } from './hooks/useFileOps'
 import { installLargeJsonListeners } from './utils/largeJsonOps'
 import { useFileDrop } from './hooks/useFileDrop'
@@ -157,10 +157,6 @@ export default function App() {
       const p = args[0] as { requestId: string; text: string }
       ai.onChunk(p.requestId, p.text)
     })
-    const offActivity = window.api.on('ai:stream-activity', (...args) => {
-      const { requestId, ...activity } = args[0] as { requestId: string } & AiActivity
-      ai.onActivity(requestId, activity)
-    })
     const offDone = window.api.on('ai:stream-done', (...args) => {
       const p = args[0] as { requestId: string; canceled?: boolean; truncated?: boolean }
       ai.onDone(p.requestId, { canceled: p.canceled, truncated: p.truncated })
@@ -175,7 +171,6 @@ export default function App() {
     return () => {
       offAgent()
       offChunk()
-      offActivity()
       offDone()
       offError()
     }
@@ -202,17 +197,11 @@ export default function App() {
   // Claude's Agent view works in the open folder and needs no tab at all.
   const aiEnabled = useConfigStore((s) => s.aiEnabled)
   const aiPanelOpen = useAiStore((s) => s.panelOpen)
-  const aiProvider = useConfigStore((s) => s.aiProvider)
-  const hasFolder = useUIStore((s) => s.workspaceFolder !== null)
-  const hasFileTab = activeKind === 'file' && !!activeId
-  const aiAvailable = aiEnabled && (hasFileTab || (aiProvider === PROJECT_PROVIDER && hasFolder))
+  const aiAvailable = useAiPanelUsable() && aiEnabled
   const aiPanelVisible = aiAvailable && aiPanelOpen && !previewFullscreen
-  // Distribute the editor row across however many panes are showing so the
-  // defaultSizes sum to 100 (react-resizable-panels normalizes anyway, but
-  // matching keeps the initial layout stable).
-  const editorPaneCount = 1 + (splitVisible ? 1 : 0) + (previewVisible ? 1 : 0) + (aiPanelVisible ? 1 : 0)
-  const editorContentSize = editorPaneCount === 1 ? 100 : editorPaneCount === 2 ? 55 : editorPaneCount === 3 ? 40 : 34
-  const sidePaneSize = Math.round((100 - editorContentSize) / Math.max(1, editorPaneCount - 1))
+  // Starting widths of the panes in the editor row; dragging changes them from there.
+  const editorRowPx = window.innerWidth * (showSidebar ? 0.82 : 1)
+  const rowSizes = editorRowSizes((splitVisible ? 1 : 0) + (previewVisible ? 1 : 0), aiPanelVisible, editorRowPx)
   const fileOps = useFileOps()
   const { openFiles, openRemoteFile, openInlineContent, newFile, saveBuffer, saveActiveAs, closeBuffer, reloadBuffer, loadBuffer, restoreSession } = fileOps
   // Settles once the cold-launch session restore is done. Main sends
@@ -249,7 +238,7 @@ export default function App() {
   useBackupSnapshot()
   // VSCode-style drop: drag a file or folder from Finder/Explorer onto the
   // window to open it (or set workspace).
-  const { dragActive } = useFileDrop(openFiles)
+  const { dragActive, isOverAttach } = useFileDrop(openFiles)
   const editorRef = useRef<{ focus: () => void } | null>(null)
 
   const handleOpenFile = useCallback(async () => {
@@ -449,15 +438,7 @@ export default function App() {
       else if (verb === 'selection') void hashSelectionToClipboard(algo)
       else openHashGenerator(algo)
     })
-    window.api.on('menu:ai-assistant',       () => {
-      // Nudge the user to Settings instead of silently doing nothing when the
-      // feature is still off.
-      if (!useConfigStore.getState().aiEnabled) {
-        useUIStore.getState().openSettings('ai')
-        return
-      }
-      useAiStore.getState().togglePanel()
-    })
+    window.api.on('menu:ai-assistant',       () => runCommand('view.aiAssistant'))
     // Help › Check for Updates…: Settings › About shows the answer.
     window.api.on('menu:check-for-updates',  () => {
       useUIStore.getState().openSettings('about')
@@ -877,7 +858,7 @@ export default function App() {
                   )}
                   <Panel id="editor-main" order={2} defaultSize={showSidebar ? 82 : 100} minSize={20}>
                     <PanelGroup direction="horizontal" id="editor-preview-split" className="h-full">
-                      <Panel id="editor-content" order={1} defaultSize={editorContentSize} minSize={20}>
+                      <Panel id="editor-content" order={1} defaultSize={rowSizes.editor} minSize={20}>
                         <div className="flex flex-col h-full overflow-hidden">
                           <TabBar onClose={closeBuffer} onNewFile={newFile} onReload={(id) => void reloadBuffer(id)} />
                           <div className="flex flex-1 overflow-hidden relative">
@@ -927,7 +908,7 @@ export default function App() {
                             id="split-editor-resize"
                             className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
                           />
-                          <Panel id="split-editor-pane" order={2} defaultSize={sidePaneSize} minSize={15}>
+                          <Panel id="split-editor-pane" order={2} defaultSize={rowSizes.side} minSize={15}>
                             <SplitEditorPane
                               onClose={closeBuffer}
                               onNewFile={newFile}
@@ -943,7 +924,7 @@ export default function App() {
                             id="md-preview-resize"
                             className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
                           />
-                          <Panel id="preview-pane" order={3} defaultSize={sidePaneSize} minSize={20}>
+                          <Panel id="preview-pane" order={3} defaultSize={rowSizes.side} minSize={20}>
                             <Suspense fallback={<Wait label="Loading preview…" className="h-full bg-content" />}>
                               {previewKind === 'markdown' && <MarkdownPreviewPane />}
                               {previewKind === 'sqlplan' && <SqlPlanPreviewPane />}
@@ -959,9 +940,9 @@ export default function App() {
                             id="ai-chat-resize"
                             className="relative w-px shrink-0 bg-line cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:-right-1 after:content-['']"
                           />
-                          <Panel id="ai-chat-pane" order={4} defaultSize={sidePaneSize} minSize={18}>
+                          <Panel id="ai-chat-pane" order={4} defaultSize={rowSizes.ai} minSize={18}>
                             <Suspense fallback={<Wait label="Loading assistant…" className="h-full bg-toolbar" />}>
-                              <AiPanel hasFileTab={hasFileTab} saveBuffer={saveBuffer} openFiles={openFiles} />
+                              <AiPanel saveBuffer={saveBuffer} openFiles={openFiles} />
                             </Suspense>
                           </Panel>
                         </>
@@ -1032,7 +1013,7 @@ export default function App() {
           {previewKind === 'json' && <JsonPreviewPane />}
         </Suspense>
       )}
-      {dragActive && <DropOverlay />}
+      {dragActive && <DropOverlay isAttaching={isOverAttach} />}
       <TooltipLayer />
       <ToastHost><UpdateToast /></ToastHost>
     </div>
@@ -1040,7 +1021,7 @@ export default function App() {
 }
 
 /** Full-window overlay shown while a file/folder is being dragged over the app. */
-function DropOverlay(): React.ReactElement {
+function DropOverlay({ isAttaching }: { isAttaching: boolean }): React.ReactElement {
   return (
     <div
       data-testid="drop-overlay"
@@ -1049,7 +1030,7 @@ function DropOverlay(): React.ReactElement {
       className="pointer-events-none fixed inset-0 z-[200] flex items-center justify-center bg-scrim"
     >
       <div className="rounded-lg bg-elevated border border-line px-3 py-2 text-xs font-medium text-fg-secondary">
-        Drop files or a folder to open
+        {isAttaching ? 'Drop to attach to your message' : 'Drop files or a folder to open'}
       </div>
     </div>
   )

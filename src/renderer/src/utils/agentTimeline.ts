@@ -8,7 +8,7 @@ import type {
  */
 
 export type TimelineItem =
-  | { kind: 'user'; id: string; text: string; imageCount: number }
+  | { kind: 'user'; id: string; text: string; files: string[] }
   | { kind: 'text'; id: string; text: string; isStreaming: boolean }
   | {
       kind: 'tool'
@@ -95,7 +95,7 @@ export function applyAgentEvent(state: AgentTimeline, event: AgentEvent): AgentT
       return {
         ...state,
         isBusy: true,
-        items: [...items, { kind: 'user', id: event.id, text: event.text, imageCount: event.imageCount }]
+        items: [...items, { kind: 'user', id: event.id, text: event.text, files: event.files }]
       }
     case 'thinking':
       return { ...state, isThinking: true }
@@ -168,6 +168,14 @@ export function applyAgentEvent(state: AgentTimeline, event: AgentEvent): AgentT
 export function timelineFromHistory(events: AgentEvent[], mode: AgentMode, sessionId: string): AgentTimeline {
   const state = events.reduce(applyAgentEvent, EMPTY_TIMELINE)
   return { ...state, items: settle(state.items), isBusy: false, isThinking: false, mode, sessionId }
+}
+
+/** Lines added and removed in a tool's patch. */
+export function patchCount(patch: string[]): { added: number; removed: number } {
+  return {
+    added: patch.filter((l) => l.startsWith('+')).length,
+    removed: patch.filter((l) => l.startsWith('-')).length
+  }
 }
 
 /** Tools that only look; anything else may have changed files in the folder. */

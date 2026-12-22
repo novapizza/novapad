@@ -1,10 +1,10 @@
 import React, { useState } from 'react'
-import { Check, TriangleAlert, X } from 'lucide-react'
+import { ArrowUp, Check, TriangleAlert, X } from 'lucide-react'
 import type { AgentAsk, AgentQuestion, AgentReply } from '../../../../../shared/claudeAgent'
 import { relativeToFolder } from '../../../utils/aiProjectContext'
 import { detectLanguage } from '../../../utils/languageDetect'
 import { Icon } from '../../nova/Icon'
-import { ACCENT_BUTTON, BUTTON, DANGER_BUTTON, TEXT_FIELD } from '../../nova/button-classes'
+import { ACCENT_BUTTON, BARE_ROW_BUTTON, BUTTON, DANGER_BUTTON, TEXT_FIELD } from '../../nova/button-classes'
 import { AiMarkdown } from '../AiMarkdown'
 import { InlineDiff, type ChangeCount } from '../InlineDiff'
 
@@ -25,28 +25,46 @@ export function AgentAskCard({ ask, folder, onReply }: { ask: AgentAsk; folder: 
   )
 }
 
-/** Decline, optionally saying what to do instead. */
-function Decline({ label, placeholder, onReply }: { label: string; placeholder: string; onReply: OnReply }): React.ReactElement {
+/** The buttons in one row, declining last, and under them a line to say what to do instead. */
+function Answers({ children, declineLabel, placeholder, onReply, hasEdge }: {
+  children: React.ReactNode
+  declineLabel: string
+  placeholder: string
+  onReply: OnReply
+  /** A line above, when what's over it isn't part of the same block. */
+  hasEdge: boolean
+}): React.ReactElement {
   const [message, setMessage] = useState('')
-  const decline = (): void => onReply({ action: 'deny', message: message.trim() || undefined })
+  const reason = message.trim()
+  const decline = (): void => onReply({ action: 'deny', message: reason || undefined })
   return (
-    <div className="flex items-center gap-2 w-full">
-      <input
-        value={message}
-        onChange={(e) => setMessage(e.target.value)}
-        onKeyDown={(e) => {
-          e.stopPropagation()
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing && message.trim()) decline()
-        }}
-        placeholder={placeholder}
-        aria-label={placeholder}
-        className={`${TEXT_FIELD} flex-1 min-w-0`}
-        data-testid="agent-deny-reason"
-      />
-      <button type="button" className={DANGER_BUTTON} onClick={decline} data-testid="agent-deny">
-        <Icon icon={X} size={16} /> {label}
-      </button>
-    </div>
+    <>
+      <div className={`px-2.5 pb-2 flex flex-wrap items-center gap-1.5 ${hasEdge ? 'pt-2 border-t border-line' : ''}`}>
+        {children}
+        <button type="button" className={DANGER_BUTTON} onClick={decline} data-testid="agent-deny">
+          <Icon icon={X} size={16} /> {declineLabel}
+        </button>
+      </div>
+      <div className="flex items-center pr-1 border-t border-line focus-within:bg-elevated">
+        <input
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation()
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && reason) decline()
+          }}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          className="flex-1 min-w-0 h-8 px-2.5 bg-transparent text-xs font-medium text-fg placeholder:text-fg-tertiary outline-none focus-visible:outline-none"
+          data-testid="agent-deny-reason"
+        />
+        {reason && (
+          <button type="button" className={BARE_ROW_BUTTON} onClick={decline} data-tip="Decline and send (Enter)" aria-label="Decline and send this">
+            <Icon icon={ArrowUp} size={14} />
+          </button>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -57,9 +75,9 @@ function PermissionBody({ ask, folder, onReply }: { ask: PermissionAsk; folder: 
   const [change, setChange] = useState<ChangeCount | null>(null)
   return (
     <>
-      <div className="px-3 py-2.5 flex flex-col gap-1.5">
+      <div className="px-2.5 py-2 flex flex-col gap-1.5">
         <div className="flex items-baseline gap-2">
-          <p className="min-w-0 text-xs font-semibold text-fg break-words">{ask.title}</p>
+          <p className="flex-1 min-w-0 text-xs font-semibold text-fg break-words">{ask.title}</p>
           {change && (
             <span className="shrink-0 text-[10px] font-medium tabular-nums">
               <span className="text-diff-add-text">+{change.added}</span> <span className="text-diff-del-text">−{change.removed}</span>
@@ -69,7 +87,7 @@ function PermissionBody({ ask, folder, onReply }: { ask: PermissionAsk; folder: 
         {ask.claim && <p className="text-[11px] text-fg-secondary break-words">Claude says: {ask.claim}</p>}
         {/* The whole input with no scroll of its own: nobody can approve past text they never saw. */}
         {(diff || ask.detail) && (
-          <pre className="whitespace-pre-wrap break-all font-mono text-[11px] leading-4 text-fg select-text" data-testid="agent-ask-detail">
+          <pre className={`whitespace-pre-wrap break-all font-mono text-[11px] leading-[18px] text-fg select-text ${diff ? '' : 'px-2 py-1.5 rounded-md bg-content border border-line-subtle'}`} data-testid="agent-ask-detail">
             {diff ? relativeToFolder(diff.path, folder) ?? diff.path : ask.detail}
           </pre>
         )}
@@ -90,7 +108,7 @@ function PermissionBody({ ask, folder, onReply }: { ask: PermissionAsk; folder: 
           testId="agent-ask-diff"
         />
       )}
-      <div className="p-2.5 flex flex-wrap items-center gap-2 border-t border-line">
+      <Answers declineLabel="Deny" placeholder="Or tell Claude what to do instead" onReply={onReply} hasEdge={diff !== null}>
         <button type="button" className={ACCENT_BUTTON} onClick={() => onReply({ action: 'allow' })} data-testid="agent-allow">
           <Icon icon={Check} size={16} /> Allow
         </button>
@@ -105,8 +123,7 @@ function PermissionBody({ ask, folder, onReply }: { ask: PermissionAsk; folder: 
             <span className="min-w-0 [overflow-wrap:anywhere]">Always allow {ask.alwaysLabel}</span>
           </button>
         )}
-        <Decline label="Deny" placeholder="Tell Claude what to do instead" onReply={onReply} />
-      </div>
+      </Answers>
     </>
   )
 }
@@ -114,13 +131,13 @@ function PermissionBody({ ask, folder, onReply }: { ask: PermissionAsk; folder: 
 function PlanBody({ plan, onReply }: { plan: string; onReply: OnReply }): React.ReactElement {
   return (
     <>
-      <div className="px-3 py-2.5 flex flex-col gap-2">
+      <div className="px-2.5 py-2 flex flex-col gap-2">
         <p className="text-xs font-semibold text-fg">Claude has a plan</p>
         <div className="max-h-[360px] overflow-auto">
           <AiMarkdown text={plan || 'The plan is empty.'} />
         </div>
       </div>
-      <div className="p-2.5 flex flex-wrap items-center gap-2 border-t border-line">
+      <Answers declineLabel="Keep planning" placeholder="Or say what should change in the plan" onReply={onReply} hasEdge>
         <button type="button" className={ACCENT_BUTTON} onClick={() => onReply({ action: 'approve-plan', mode: 'default' })} data-testid="agent-plan-approve">
           <Icon icon={Check} size={16} /> Start, ask before edits
         </button>
@@ -130,8 +147,7 @@ function PlanBody({ plan, onReply }: { plan: string; onReply: OnReply }): React.
         <button type="button" className={BUTTON} onClick={() => onReply({ action: 'approve-plan', mode: 'auto' })} data-testid="agent-plan-full-auto">
           Start, auto-approve
         </button>
-        <Decline label="Keep planning" placeholder="What should change in the plan?" onReply={onReply} />
-      </div>
+      </Answers>
     </>
   )
 }
@@ -154,7 +170,7 @@ function QuestionBody({ questions, onReply }: { questions: AgentQuestion[]; onRe
 
   return (
     <>
-      <div className="px-3 py-2.5 flex flex-col gap-4">
+      <div className="px-2.5 py-2 flex flex-col gap-3">
         {questions.map((q) => (
           <fieldset key={q.question} className="flex flex-col gap-1.5 min-w-0">
             <legend className="mb-1.5 text-xs font-semibold text-fg break-words">{q.question}</legend>
@@ -167,7 +183,7 @@ function QuestionBody({ questions, onReply }: { questions: AgentQuestion[]; onRe
                   role={q.multiSelect ? 'checkbox' : 'radio'}
                   aria-checked={isPicked}
                   onClick={() => toggle(q, o.label)}
-                  className={`px-2.5 py-1.5 rounded-lg border text-left bg-elevated hover:bg-elevated-hover ${isPicked ? 'border-accent' : 'border-line'}`}
+                  className={`px-2.5 py-1 rounded-md border text-left bg-elevated hover:bg-elevated-hover ${isPicked ? 'border-accent' : 'border-line'}`}
                   data-testid="agent-option"
                 >
                   <span className="block text-xs font-medium text-fg">{o.label}</span>
@@ -190,7 +206,7 @@ function QuestionBody({ questions, onReply }: { questions: AgentQuestion[]; onRe
           </fieldset>
         ))}
       </div>
-      <div className="p-2.5 flex items-center gap-2 border-t border-line">
+      <div className="p-2 flex items-center gap-2 border-t border-line">
         <button
           type="button"
           className={ACCENT_BUTTON}

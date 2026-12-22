@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { TerminalRequest } from '../shared/terminal'
 import type {
-  AgentEffort, AgentEvent, AgentMessageRequest, AgentMode, AgentNotice, AgentReply, AgentSessionSummary, AgentStartRequest, AgentStartResult
+  AgentEffort, AgentEvent, AgentMessageRequest, AgentMode, AgentNotice, AgentReply, AgentSessionSummary, AgentStartRequest, AgentStartResult, GitBranch
 } from '../shared/claudeAgent'
 
 // Expose safe IPC API to renderer via window.api
@@ -180,6 +180,7 @@ const api = {
       ipcRenderer.invoke('agent:rename-session', folder, id, title),
     archiveSession: (folder: string, id: string, isArchived: boolean): Promise<{ error: string | null }> =>
       ipcRenderer.invoke('agent:archive-session', folder, id, isArchived),
+    branch: (folder: string): Promise<GitBranch | null> => ipcRenderer.invoke('agent:branch', folder),
     stop: (): Promise<void> => ipcRenderer.invoke('agent:stop')
   },
 
@@ -242,7 +243,7 @@ const api = {
       'menu:plugin-manager', 'menu:about',
       'menu:tools-open', 'menu:tools-hash',
       'menu:ai-assistant',
-      'ai:stream-chunk', 'ai:stream-activity', 'ai:stream-done', 'ai:stream-error', 'agent:event',
+      'ai:stream-chunk', 'ai:stream-done', 'ai:stream-error', 'agent:event',
       'editor:command', 'editor:set-option', 'editor:set-language',
       'editor:set-encoding', 'editor:set-eol', 'editor:set-eol-marker',
       'ui:toggle-toolbar', 'ui:toggle-statusbar', 'ui:toggle-sidebar',
@@ -279,7 +280,7 @@ const api = {
       'menu:plugin-manager', 'menu:about',
       'menu:tools-open', 'menu:tools-hash',
       'menu:ai-assistant',
-      'ai:stream-chunk', 'ai:stream-activity', 'ai:stream-done', 'ai:stream-error', 'agent:event',
+      'ai:stream-chunk', 'ai:stream-done', 'ai:stream-error', 'agent:event',
       'editor:command', 'editor:set-option', 'editor:set-language',
       'editor:set-encoding', 'editor:set-eol', 'editor:set-eol-marker',
       'ui:toggle-toolbar', 'ui:toggle-statusbar', 'ui:toggle-sidebar',

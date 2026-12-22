@@ -13,9 +13,12 @@ import { editorRegistry } from '../../utils/editorRegistry'
 import { useUIStore } from '../../store/uiStore'
 import { useConfigStore } from '../../store/configStore'
 import { useAiStore } from '../../store/aiStore'
+import { useAiPanelUsable } from '../../hooks/useAiPanelUsable'
+import { PROJECT_PROVIDER } from '../../utils/aiProjectContext'
 import { runCommand } from '../../commands/registry'
 import { bindingDisplay } from '../../utils/shortcutCatalog'
 import { Icon, type IconComponent } from '../nova/Icon'
+import { ClaudeLogo } from '../nova/icons'
 import { OnStrip } from '../nova/OnStrip'
 import { TOOL_BUTTON, TOOL_TEXT_BUTTON } from '../nova/button-classes'
 import { zoomItemsEnabled } from '../../../../shared/interfaceSize'
@@ -159,7 +162,14 @@ export function Toolbar({ onNew, onOpen, onSave, onSaveAll, onFind, onReplace, o
   const askRef = useRef<HTMLButtonElement>(null)
   const isAiPanelOpen = useAiStore((s) => s.panelOpen)
   const isAiEnabled = useConfigStore((s) => s.aiEnabled)
-  const isAskOn = isAiEnabled && isAiPanelOpen
+  const isAiUsable = useAiPanelUsable()
+  const isClaude = useConfigStore((s) => s.aiProvider === PROJECT_PROVIDER) && isAiEnabled
+  const askLabel = isClaude ? 'Ask Claude' : 'Ask AI'
+  const isAskDisabled = isAiEnabled && !isAiUsable
+  const isAskOn = isAiEnabled && isAiUsable && isAiPanelOpen
+  const askTip = isAskDisabled
+    ? isClaude ? 'Open a file or folder to ask Claude' : 'Open a file to ask AI'
+    : tipOf({ icon: Sparkles, tip: 'AI assistant', label: askLabel, command: 'view.aiAssistant', action: () => {} })
   const [fit, setFit] = useState(groups.length)
   useLayoutEffect(() => {
     const bar = barRef.current
@@ -178,6 +188,8 @@ export function Toolbar({ onNew, onOpen, onSave, onSaveAll, onFind, onReplace, o
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(bar)
+    // Its label changes with the provider.
+    if (askRef.current) ro.observe(askRef.current)
     return () => ro.disconnect()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -234,19 +246,21 @@ export function Toolbar({ onNew, onOpen, onSave, onSaveAll, onFind, onReplace, o
         </DropdownMenu>
       )}
       <div className="flex-1" />
-      {/* Always shown, even with AI off: the command sends the user to
-          Settings › AI assistant until a key is set up, so this is how they find it. */}
+      {/* Always shown. With AI off it stays clickable: the command sends the user to
+          Settings › AI assistant, so this is how they find it. With AI on but
+          nothing for the panel to work on, it's disabled and the tip says why. */}
       <button
         ref={askRef}
         type="button"
         className={TOOL_TEXT_BUTTON}
         onClick={() => runCommand('view.aiAssistant')}
-        data-tip={tipOf({ icon: Sparkles, tip: 'AI assistant', label: 'Ask AI', command: 'view.aiAssistant', action: () => {} })}
+        disabled={isAskDisabled}
+        data-tip={askTip}
         aria-pressed={isAskOn}
         data-testid="toolbar-ai"
       >
-        <Icon icon={Sparkles} size={14} />
-        Ask AI
+        <Icon icon={isClaude ? ClaudeLogo : Sparkles} size={14} className={isClaude && !isAskDisabled ? 'text-claude' : ''} />
+        {askLabel}
         {isAskOn && <OnStrip rounded="rounded-md" />}
       </button>
     </div>

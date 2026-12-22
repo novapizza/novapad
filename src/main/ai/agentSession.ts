@@ -15,7 +15,7 @@ import {
   type AgentReply
 } from '../../shared/claudeAgent'
 import { childEnv, installProblem, loadSdk, locateClaude, NOT_INSTALLED } from './claudeAgent'
-import { DENIED_FILES, describeClaudeError, MIN_AGENT_VERSION, safeClaudeModel } from './claudeAgentLogic'
+import { DENIED_FILES, describeClaudeError, safeClaudeModel } from './claudeAgentLogic'
 import { askDetail, composeMessage, describeTool, editedText, liveEvents, parseQuestions, showHidden, toCommands } from './agentMessages'
 
 /**
@@ -93,7 +93,7 @@ export class AgentSession {
 
   async start(): Promise<{ commands: AgentCommand[]; models: AgentModel[] }> {
     const install = await locateClaude()
-    const problem = installProblem(install, MIN_AGENT_VERSION)
+    const problem = installProblem(install)
     if (problem || !install.path) throw new Error(problem ?? NOT_INSTALLED)
     const { query } = await loadSdk()
     if (this.isClosed) throw new Error('The session was closed.')

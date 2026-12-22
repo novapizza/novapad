@@ -209,7 +209,7 @@ export function AiSection() {
           label="Use AI assistant"
           description={
             isClaude
-              ? "Sends your question and the file's text to Claude, through your Claude Code, when you ask."
+              ? "Lets Claude work in the open folder, through your Claude Code, when you ask."
               : "Sends your question and the file's text to Google Gemini when you ask."
           }
           checked={config.aiEnabled}
@@ -332,14 +332,7 @@ export function AiSection() {
             </button>
           </Controls>
         </Row>
-        <ToggleRow
-          label="Animate while answering"
-          description="Plays a small pixel skirmish in the chat box while an answer streams."
-          checked={config.aiComposerAnimation}
-          def={CONFIG_DEFAULTS.aiComposerAnimation}
-          onChange={(v) => set('aiComposerAnimation', v)}
-        />
-        {isClaude && (
+        {isClaude ? (
           <ToggleRow
             label="Notify when Claude needs you"
             description="Shows a system notification when Claude is done or waits for an answer while you're in another app."
@@ -347,36 +340,47 @@ export function AiSection() {
             def={CONFIG_DEFAULTS.aiClaudeNotify}
             onChange={(v) => set('aiClaudeNotify', v)}
           />
+        ) : (
+          // The rest is about the chat, which Claude doesn't use.
+          <>
+            <ToggleRow
+              label="Animate while answering"
+              description="Plays a small pixel skirmish in the chat box while an answer streams."
+              checked={config.aiComposerAnimation}
+              def={CONFIG_DEFAULTS.aiComposerAnimation}
+              onChange={(v) => set('aiComposerAnimation', v)}
+            />
+            <Row label="Send by default" description="What goes with a question unless you pick otherwise in the chat.">
+              <Controls>
+                {config.aiDefaultContext !== CONFIG_DEFAULTS.aiDefaultContext && (
+                  <ResetButton label="Send by default" onClick={() => set('aiDefaultContext', CONFIG_DEFAULTS.aiDefaultContext)} />
+                )}
+                <Select
+                  label="Send by default"
+                  value={config.aiDefaultContext}
+                  onChange={(v) => set('aiDefaultContext', v)}
+                  options={CONTEXT_OPTIONS}
+                />
+              </Controls>
+            </Row>
+            <Row label="Limit context to" description="Text past the limit is cut, and the chat says so. More costs more and takes longer.">
+              <Controls>
+                {config.aiMaxContextChars !== CONFIG_DEFAULTS.aiMaxContextChars && (
+                  <ResetButton label="Limit context to" onClick={() => set('aiMaxContextChars', CONFIG_DEFAULTS.aiMaxContextChars)} />
+                )}
+                <NumberField
+                  label="Context limit in thousands of characters"
+                  value={Math.round(config.aiMaxContextChars / 1000)}
+                  min={1}
+                  max={400}
+                  step={10}
+                  unit="thousand characters"
+                  onCommit={(v) => set('aiMaxContextChars', v * 1000)}
+                />
+              </Controls>
+            </Row>
+          </>
         )}
-        <Row label="Send by default" description="What goes with a question unless you pick otherwise in the chat.">
-          <Controls>
-            {config.aiDefaultContext !== CONFIG_DEFAULTS.aiDefaultContext && (
-              <ResetButton label="Send by default" onClick={() => set('aiDefaultContext', CONFIG_DEFAULTS.aiDefaultContext)} />
-            )}
-            <Select
-              label="Send by default"
-              value={config.aiDefaultContext}
-              onChange={(v) => set('aiDefaultContext', v)}
-              options={CONTEXT_OPTIONS}
-            />
-          </Controls>
-        </Row>
-        <Row label="Limit context to" description="Text past the limit is cut, and the chat says so. More costs more and takes longer.">
-          <Controls>
-            {config.aiMaxContextChars !== CONFIG_DEFAULTS.aiMaxContextChars && (
-              <ResetButton label="Limit context to" onClick={() => set('aiMaxContextChars', CONFIG_DEFAULTS.aiMaxContextChars)} />
-            )}
-            <NumberField
-              label="Context limit in thousands of characters"
-              value={Math.round(config.aiMaxContextChars / 1000)}
-              min={1}
-              max={400}
-              step={10}
-              unit="thousand characters"
-              onCommit={(v) => set('aiMaxContextChars', v * 1000)}
-            />
-          </Controls>
-        </Row>
       </Group>
       <MessageBox
         kind="info"
@@ -388,7 +392,7 @@ export function AiSection() {
 }
 
 const CLAUDE_PRIVACY =
-  "With a folder open, Agent runs your Claude Code in it, with your skills, MCP servers and settings. It sends Claude what it reads there, asks before it edits files or runs commands unless you or your Claude Code settings allow them, and keeps the conversation in Claude Code's session history. In Chat, your question, the text in the chat's context chip, the file name and its language go to Claude through your installed Claude Code, under the account it's signed in to. Chat can't change files or run commands. If you choose Project there, Claude can also read files in the File Explorer's folder, and what it reads is sent; .env files, keys and .git are blocked. Chats aren't saved to Claude Code's session history."
+  "Claude Agent runs your Claude Code in the open folder, with your skills, MCP servers and settings, under the account it's signed in to. It sends Claude your message, the files you attach, what the prompt box says Claude sees, and what Claude reads. It asks before it edits files or runs commands unless you or your Claude Code settings allow them, and keeps the conversation in Claude Code's session history."
 
 const GEMINI_PRIVACY =
   "Your question, the text in the chat's context chip, the file name and its language go to Google's Generative Language API; the full path doesn't. Chats stay in memory and go when NovaPad closes."

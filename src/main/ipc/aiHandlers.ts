@@ -1,11 +1,9 @@
 import { ipcMain, net, WebContents } from 'electron'
 import { randomUUID } from 'crypto'
-import fs from 'fs'
-import path from 'path'
-import { AiModelInfo, AiProject, AiRequest, AiTurn, BuiltRequest, AiProvider } from '../ai/provider'
+import { AiModelInfo, AiRequest, AiTurn, BuiltRequest, AiProvider } from '../ai/provider'
 import { getProvider, PROVIDERS } from '../ai/gemini'
 import * as credentials from '../ai/credentials'
-import { locateClaude, probeClaude, runClaude } from '../ai/claudeAgent'
+import { locateClaude, probeClaude } from '../ai/claudeAgent'
 import { CLAUDE_AGENT_ID } from '../ai/claudeAgentLogic'
 
 /**
@@ -33,8 +31,6 @@ const MAX_CONTEXT_CHARS = 400_000
 const MAX_PROMPT_CHARS = 32_000
 const MAX_HISTORY_TURNS = 40
 const MAX_MODEL_PAGES = 5
-/** Claude Code turns can think for a while before the first token. */
-const CLAUDE_TIMEOUT_MS = 300_000
 /** Suggestions before Test has read the account's real list. Aliases track the newest models. */
 const CLAUDE_DEFAULT_MODELS = ['default', 'sonnet', 'opus', 'haiku']
 
@@ -114,28 +110,6 @@ function sanitizeRequest(raw: unknown): { req: AiRequest | null; error: string |
       model: typeof r.model === 'string' ? r.model : ''
     },
     error: null
-  }
-}
-
-/**
- * The folder a project chat may read. The renderer names it (the File Explorer's
- * folder); here it must be an existing absolute directory, resolved to its real
- * path so Claude Code's "inside the cwd" check has no symlink to trip over.
- */
-async function resolveProject(raw: unknown): Promise<{ project: AiProject | null; error: string | null }> {
-  const value = (raw as { project?: unknown } | null)?.project
-  if (value === null || value === undefined) return { project: null, error: null }
-  const { root, openFile } = value as { root?: unknown; openFile?: unknown }
-  if (typeof root !== 'string' || !path.isAbsolute(root)) return { project: null, error: 'Invalid project folder.' }
-  try {
-    const real = await fs.promises.realpath(root)
-    if (!(await fs.promises.stat(real)).isDirectory()) throw new Error('not a directory')
-    return {
-      project: { root: real, openFile: typeof openFile === 'string' ? openFile.slice(0, 1000) : null },
-      error: null
-    }
-  } catch {
-    return { project: null, error: "Couldn't open the project folder. Open it again in the File Explorer." }
   }
 }
 
@@ -340,72 +314,6 @@ function startStream(
   req.end()
 }
 
-/**
- * Run one Claude Agent turn and relay it on the same ai:stream-* channels as the
- * HTTP providers, so the renderer can't tell them apart. Same guarantees:
- * sender-only, one terminal event, wall-clock timeout, byte cap, and teardown
- * when the window goes away.
- */
-function startClaudeStream(requestId: string, req: AiRequest, sender: WebContents): void {
-  const send = (channel: string, payload: object): void => {
-    if (sender.isDestroyed()) return
-    sender.send(channel, { requestId, ...payload })
-  }
-
-  const abort = new AbortController()
-  let settled = false
-  let received = 0
-  const onSenderGone = (): void => inFlight.get(requestId)?.abort()
-
-  const teardown = (): boolean => {
-    if (settled) return false
-    settled = true
-    clearTimeout(timer)
-    inFlight.delete(requestId)
-    if (!sender.isDestroyed()) sender.removeListener('destroyed', onSenderGone)
-    abort.abort()
-    return true
-  }
-
-  const finish = (payload: { error?: string; truncated?: boolean }): void => {
-    if (!teardown()) return
-    if (payload.error) send('ai:stream-error', { error: payload.error })
-    else send('ai:stream-done', { truncated: payload.truncated ?? false })
-  }
-
-  const timer = setTimeout(
-    () => finish({ error: `Claude didn't finish within ${CLAUDE_TIMEOUT_MS / 1000}s.` }),
-    CLAUDE_TIMEOUT_MS
-  )
-
-  inFlight.set(requestId, {
-    senderId: sender.id,
-    abort: () => {
-      if (!teardown()) return
-      send('ai:stream-done', { canceled: true })
-    }
-  })
-  sender.once('destroyed', onSenderGone)
-
-  void runClaude(
-    req,
-    {
-      chunk: (text) => {
-        if (settled) return
-        received += Buffer.byteLength(text, 'utf8')
-        if (received > MAX_RESPONSE_BYTES) return finish({ error: 'The response was too large.' })
-        send('ai:stream-chunk', { text })
-      },
-      activity: (activity) => {
-        if (!settled) send('ai:stream-activity', activity)
-      },
-      done: (info) => finish({ truncated: info.truncated }),
-      error: (message) => finish({ error: message })
-    },
-    abort
-  ).catch((err: unknown) => finish({ error: (err as Error)?.message || 'Claude Code failed.' }))
-}
-
 export function registerAiHandlers(): void {
   // --- Credentials ----------------------------------------------------------
   // Note: there is intentionally no "get key" channel. The plaintext key never
@@ -497,13 +405,8 @@ export function registerAiHandlers(): void {
     const { req, error } = sanitizeRequest(rawRequest)
     if (!req) return { requestId: null, error }
 
-    if (isClaude(provider)) {
-      const { project, error: projectError } = await resolveProject(rawRequest)
-      if (projectError) return { requestId: null, error: projectError }
-      const requestId = randomUUID()
-      startClaudeStream(requestId, { ...req, project }, event.sender)
-      return { requestId, error: null }
-    }
+    // Claude works through agentHandlers.ts, and must not fall through to another provider.
+    if (isClaude(provider)) return { requestId: null, error: 'Ask Claude in its own panel.' }
 
     const p = getProvider(provider)
 

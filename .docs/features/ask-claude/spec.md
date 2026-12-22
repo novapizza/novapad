@@ -1,5 +1,9 @@
 # Ask Claude (Claude Agent provider) — spec
 
+> **Superseded in part (2026-12-22).** The Claude chat, its lock-down and its Project context are gone:
+> Claude now works only through the [agent panel](../claude-agent-panel/spec.md). What still holds here is
+> the decision to drive the user's own Claude Code, how it is found, and Test (`ai:test`).
+
 ## Problem
 
 The AI assistant only speaks to Google Gemini with an API key. Many users already pay for

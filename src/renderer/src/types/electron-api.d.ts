@@ -4,7 +4,7 @@
 // source directly.
 
 import type {
-  AgentEffort, AgentEvent, AgentMessageRequest, AgentMode, AgentNotice, AgentReply, AgentSessionSummary, AgentStartRequest, AgentStartResult
+  AgentEffort, AgentEvent, AgentMessageRequest, AgentMode, AgentNotice, AgentReply, AgentSessionSummary, AgentStartRequest, AgentStartResult, GitBranch
 } from '../../../shared/claudeAgent'
 
 /** How an AI provider signs in: a stored API key, or the user's local Claude Code login. */
@@ -160,6 +160,8 @@ interface ElectronAPI {
     history: (folder: string, sessionId: string) => Promise<{ events: AgentEvent[]; error: string | null }>
     renameSession: (folder: string, id: string, title: string) => Promise<{ error: string | null }>
     archiveSession: (folder: string, id: string, isArchived: boolean) => Promise<{ error: string | null }>
+    /** Null outside a git repository. */
+    branch: (folder: string) => Promise<GitBranch | null>
     stop: () => Promise<void>
   }
 

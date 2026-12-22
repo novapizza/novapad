@@ -5,7 +5,6 @@ import { useEditorStore } from './editorStore'
 import { useConfigStore } from './configStore'
 import { useUIStore } from './uiStore'
 import { buildDocContext, contextHeader, ContextMode, DocContext } from '../utils/aiContext'
-import { AiActivity, folderName, PROJECT_PROVIDER, relativeToFolder, resolveContextMode } from '../utils/aiProjectContext'
 
 /**
  * AI assistant conversation state.
@@ -32,8 +31,6 @@ export interface ChatMessage {
   streaming?: boolean
   /** Present on assistant messages that produced a proposed edit. */
   editId?: string
-  /** Project chats: what Claude looked at, so the user sees what was sent. */
-  activity?: AiActivity[]
 }
 
 /** A proposed document rewrite awaiting the user's approval. Never auto-applied. */
@@ -71,7 +68,7 @@ interface AiState {
   /** editId -> proposal */
   pendingEdits: Record<string, PendingEdit>
   /** Context override chosen in the panel for the next send; null = use the config default. */
-  contextOverride: ContextMode | 'project' | null
+  contextOverride: ContextMode | null
   /**
    * Chat-capable models the stored key can use, newest first. Null until the
    * first fetch; shared by Settings and the chat panel so the list survives
@@ -86,7 +83,7 @@ interface AiState {
   openPanel: () => void
   closePanel: () => void
   togglePanel: () => void
-  setContextOverride: (m: ContextMode | 'project' | null) => void
+  setContextOverride: (m: ContextMode | null) => void
   messagesFor: (bufferId: string | null) => ChatMessage[]
   clearConversation: (bufferId: string) => void
   /** Fetch the live model list. Without `force`, a list already loaded (or loading) is reused. */
@@ -94,13 +91,11 @@ interface AiState {
   /** Drop the cached list, e.g. after the key is removed or replaced. */
   resetModels: () => void
 
-  /** `context` overrides the panel's choice for this turn, e.g. for file-only quick actions. */
-  send: (prompt: string, mode: SendMode, context?: ContextMode) => Promise<void>
+  send: (prompt: string, mode: SendMode) => Promise<void>
   cancel: () => Promise<void>
 
   /** Stream event sinks, wired once in App.tsx. */
   onChunk: (requestId: string, text: string) => void
-  onActivity: (requestId: string, activity: AiActivity) => void
   onDone: (requestId: string, info: { canceled?: boolean; truncated?: boolean }) => void
   onError: (requestId: string, error: string) => void
 
@@ -189,22 +184,13 @@ export const useAiStore = create<AiState>((set, get) => ({
     set({ availableModels: null, modelsLoading: false, modelsError: null, account: null })
   },
 
-  send: async (prompt, mode, context) => {
+  send: async (prompt, mode) => {
     const cfg = useConfigStore.getState()
     const bufferId = useEditorStore.getState().activeId
     if (!bufferId) return
     if (get().active) return // one turn at a time
 
-    const folder = useUIStore.getState().workspaceFolder
-    const chosen =
-      context ??
-      resolveContextMode(get().contextOverride, cfg.aiDefaultContext, !!folder && cfg.aiProvider === PROJECT_PROVIDER)
-    const project =
-      chosen === 'project' && folder
-        ? { root: folder, openFile: relativeToFolder(useEditorStore.getState().getActive()?.filePath ?? null, folder) }
-        : null
-    // In a project chat Claude reads files itself; nothing from the editor is attached.
-    const ctx: DocContext = buildDocContext(chosen === 'project' ? 'none' : chosen)
+    const ctx: DocContext = buildDocContext(get().contextOverride ?? cfg.aiDefaultContext)
 
     // Edit mode needs a concrete range to write back into.
     if (mode === 'edit' && (!ctx.range || ctx.resolved === 'none')) {
@@ -229,7 +215,7 @@ export const useAiStore = create<AiState>((set, get) => ({
       id: nextId(),
       role: 'user',
       text: prompt,
-      contextLabel: project ? `with access to ${folderName(project.root)}` : ctx.resolved === 'none' ? null : ctx.label,
+      contextLabel: ctx.resolved === 'none' ? null : ctx.label,
       notice: ctx.notice
     }
     const assistantMsg: ChatMessage = {
@@ -258,8 +244,7 @@ export const useAiStore = create<AiState>((set, get) => ({
       prompt,
       context: ctx.resolved === 'none' ? null : ctx.text,
       contextLabel: contextHeader(ctx),
-      history,
-      project
+      history
     })
 
     if (!res.requestId) {
@@ -295,19 +280,6 @@ export const useAiStore = create<AiState>((set, get) => ({
         ...s.conversations,
         [active.bufferId]: (s.conversations[active.bufferId] ?? []).map((m) =>
           m.id === active.messageId ? { ...m, text: m.text + text } : m
-        )
-      }
-    }))
-  },
-
-  onActivity: (requestId, activity) => {
-    const active = get().active
-    if (!active || active.requestId !== requestId) return
-    set((s) => ({
-      conversations: {
-        ...s.conversations,
-        [active.bufferId]: (s.conversations[active.bufferId] ?? []).map((m) =>
-          m.id === active.messageId ? { ...m, activity: [...(m.activity ?? []), activity] } : m
         )
       }
     }))

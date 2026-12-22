@@ -7,9 +7,10 @@ before it acts, and uses the user's skills, MCP servers and `CLAUDE.md`.
 
 ## Decision
 
-With provider Claude Agent and a folder open, the AI panel gets two views: **Agent** (new, default)
-and **Chat** (the existing locked-down chat with quick actions and the read-only Project context).
-Agent runs one long-lived Claude Code session per window through the Agent SDK's streaming input.
+With provider Claude Agent the AI panel is the agent, and nothing else: one long-lived Claude Code
+session per window, in the open folder, through the Agent SDK's streaming input. Without a folder it
+offers to open one. The first version also had a locked-down **Chat** view (quick actions, read-only
+Project context); it was removed on 2026-12-22. Gemini keeps the chat about the open file.
 
 | Option | Trade-off | Verdict |
 |---|---|---|
@@ -29,6 +30,7 @@ Agent runs one long-lived Claude Code session per window through the Agent SDK's
 | Skills, slash commands, MCP, hooks, CLAUDE.md | `settingSources: user, project, local`; `/` menu |
 | @-mention files | `@` menu over the folder's files |
 | Selection as context | Sent with the message; the chip shows it and can turn it off |
+| Attach files | Paperclip, drop or paste, up to 10. Pictures (5 MB), PDFs (10 MB) and UTF-8 text (256 KB) go in as blocks; anything else, and folders, by path |
 | Past conversations | `listSessions` / `getSessionMessages` / `resume`, shared with the CLI |
 | Rename, archive conversations | `renameSession`, `archiveSession`; archiving can be undone from its toast |
 | Undo Claude's edits | File checkpoints, `rewindFiles` per message |
@@ -55,13 +57,18 @@ Agent runs one long-lived Claude Code session per window through the Agent SDK's
   2026-12-22). Same as the extension; a `deny` rule in the user's own Claude Code settings is the fix.
 - **Text the user didn't type is never expanded.** Claude Code expands `@path` and `/command` in a
   message. A selection is sent as a file and line reference; if its text must be sent (unsaved
-  or untitled), the message is marked `client_composed`, which turns expansion off.
+  or untitled), the message is marked `client_composed`, which turns expansion off. The same
+  goes for the names and text of attached files. In such a message a typed `/command` doesn't run and a
+  typed `@file` isn't filled in; Claude reads both as words.
+- **Attaching is consent.** A file the user picks is sent without a question, even one `DENIED_FILES`
+  covers or one outside the folder. A file sent by path still goes through Claude Code's own rules.
 - **Answers are untrusted markdown** as before: link addresses shown, images not loaded.
 - Accepted: an approved command can do anything the user can. Same as the extension.
 
 ## Tests
 
-Unit: `agentMessages`, `agentSession`, `agentTimeline`, `agentCompletion`. E2E against a real Claude
+Unit: `agentMessages`, `agentSession`, `agentTimeline`, `agentCompletion`, `agentAttachments`. E2E with a stand-in for
+Claude Code: `tests/agentPanelUi.spec.ts`. E2E against a real Claude
 Code (opt-in): `NOVAPAD_CLAUDE_SMOKE=1 npx playwright test tests/claudeAgentPanel.spec.ts`.
 
 ## Not in scope

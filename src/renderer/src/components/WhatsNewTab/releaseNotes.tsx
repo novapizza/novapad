@@ -46,17 +46,37 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         title: 'Let Claude work in your project',
         body: (
           <>
-            With <strong>Claude Agent</strong> chosen and a folder open, <strong>Ask AI</strong> opens
-            the new <strong>Agent</strong> view, even with no file open. Claude edits files, runs commands and uses your own
+            With <strong>Claude Agent</strong> chosen and a folder open, the panel is Claude
+            Code at work in that folder, even with no file open. Claude edits files, runs commands and uses your own
             skills, MCP servers and <span className="font-mono">CLAUDE.md</span>. Edits wait for you
             as a diff and commands are shown in full, unless you or your Claude Code settings allow
             them ahead. Type <span className="font-mono">/</span> for commands and{' '}
             <span className="font-mono">@</span> for files, choose <strong>Plan only</strong> to see a
             plan first or <strong>Auto-approve</strong> to let Claude work without asking while Claude
-            Code&apos;s safety check blocks risky steps, reopen, rename or archive past conversations, and undo Claude&apos;s file edits with the arrow on
-            any message. You can also choose how hard Claude thinks, see how full the conversation is,
+            Code&apos;s safety check blocks risky steps, reopen, rename or archive past conversations, and undo Claude&apos;s file edits with the arrow that shows
+            when you point at a message. You can also choose how hard Claude thinks, see the git branch it works on and how full the conversation is,
             and get a notification when Claude is done or needs you while you&apos;re in another app.
             Needs Claude Code <span className="font-mono">2.1.327</span> or later.
+          </>
+        )
+      },
+      {
+        title: 'Attach files for Claude',
+        body: (
+          <>
+            Click the paperclip in the prompt box, drop files on the panel, or paste them, up to 10 a
+            message. Pictures, PDFs and small text files are sent with your message. For anything
+            else, a folder included, Claude gets the path and opens it itself.
+          </>
+        )
+      },
+      {
+        title: 'Smoother answers from Claude',
+        body: (
+          <>
+            Words appear at an even pace instead of in bursts, new steps fade in, and the panel glides
+            along with them. It keeps still while you read further up, and follows your system&apos;s
+            reduced motion setting.
           </>
         )
       },
@@ -68,11 +88,10 @@ export const RELEASE_NOTES: ReleaseNote[] = [
             provider</strong> to use the Claude Code installed on your computer, with the account
             it&apos;s signed in to: no API key in NovaPad. Install Claude Code, run{' '}
             <span className="font-mono">claude auth login</span>, then click <strong>Test</strong>.
-            Chat, edits and regex building work as before. To ask about a whole folder, open it in
-            the File Explorer, switch to <strong>Chat</strong> and choose <strong>Project</strong> under the prompt: Claude can then
-            read its files, never change them, and the answer lists what it looked at. Links in answers
+            Links in answers
             now show their full address. The floating AI button is gone: use <strong>Ask AI</strong> on
-            the toolbar.
+            the toolbar, called <strong>Ask Claude</strong> once Claude Agent is chosen. It&apos;s disabled
+            while there is nothing to ask about.
           </>
         )
       },

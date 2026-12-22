@@ -16,6 +16,7 @@ import { isAgentNotice, notifyAgent } from '../ai/agentNotify'
 import { AgentSession } from '../ai/agentSession'
 import { ensureTrusted } from '../ai/agentTrust'
 import { loadSdk } from '../ai/claudeAgent'
+import { readGitBranch } from '../ai/gitBranch'
 
 /**
  * IPC for the Claude agent panel: one session per window. Handlers don't throw;
@@ -225,5 +226,9 @@ export function registerAgentHandlers(): void {
   ipcMain.handle('agent:archive-session', (_event, folder: unknown, id: unknown, isArchived: unknown) =>
     changeSession(folder, id, (sdk, sessionId, dir) => (isArchived === true ? sdk.archiveSession : sdk.unarchiveSession)(sessionId, { dir }))
   )
+  ipcMain.handle('agent:branch', async (_event, rawFolder: unknown) => {
+    const folder = await realFolder(rawFolder)
+    return folder ? readGitBranch(folder) : null
+  })
   ipcMain.handle('agent:stop', (event) => stopFor(event.sender.id))
 }

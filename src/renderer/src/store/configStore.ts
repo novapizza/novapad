@@ -82,9 +82,7 @@ export interface AppConfig {
   aiModel: string
   /** Play the pixel skirmish in the chat box while an answer streams. */
   aiComposerAnimation: boolean
-  /** With Claude Agent and a folder open: the full agent, or the simple chat. */
-  aiClaudeView: 'agent' | 'chat'
-  /** How hard Claude thinks in the Agent view; '' leaves it to Claude Code. */
+  /** How hard Claude thinks; '' leaves it to Claude Code. */
   aiClaudeEffort: AgentEffort | ''
   /** Tell the user when Claude is done or needs them, while they're in another app. */
   aiClaudeNotify: boolean
@@ -133,7 +131,6 @@ export const CONFIG_DEFAULTS: AppConfig = {
   aiProvider: 'gemini',
   aiModel: 'gemini-3.5-flash',
   aiComposerAnimation: true,
-  aiClaudeView: 'agent',
   aiClaudeEffort: '',
   aiClaudeNotify: true,
   aiDefaultContext: 'auto',

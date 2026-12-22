@@ -2,6 +2,7 @@ import React, { memo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useConfigStore } from '../../store/configStore'
+import { splitMarkdown } from '../../utils/smoothText'
 import { remarkMathPlugin, REHYPE_MATH_PLUGINS } from '../../lib/markdown/math'
 import { UNTRUSTED_COMPONENTS } from './untrustedMarkdown'
 
@@ -9,6 +10,19 @@ import { UNTRUSTED_COMPONENTS } from './untrustedMarkdown'
 // KaTeX (trust off) is built for untrusted input, so model output is safe here.
 const WITH_DOLLAR_MATH = [remarkGfm, remarkMathPlugin(true)]
 const WITHOUT_DOLLAR_MATH = [remarkGfm, remarkMathPlugin(false)]
+
+/** One piece, parsed again only when its own text changes. */
+const Block = memo(function Block({ text, singleDollarMath }: { text: string; singleDollarMath: boolean }): React.ReactElement {
+  return (
+    <ReactMarkdown
+      remarkPlugins={singleDollarMath ? WITH_DOLLAR_MATH : WITHOUT_DOLLAR_MATH}
+      rehypePlugins={REHYPE_MATH_PLUGINS}
+      components={UNTRUSTED_COMPONENTS}
+    >
+      {text}
+    </ReactMarkdown>
+  )
+})
 
 /**
  * Model output as Markdown, **without `rehype-raw`**, so HTML in it is escaped
@@ -19,13 +33,9 @@ export const AiMarkdown = memo(function AiMarkdown({ text }: { text: string }): 
   const singleDollarMath = useConfigStore((s) => s.mdMathSingleDollar)
   return (
     <div className="ai-markdown min-w-0 select-text text-xs text-fg-secondary">
-      <ReactMarkdown
-        remarkPlugins={singleDollarMath ? WITH_DOLLAR_MATH : WITHOUT_DOLLAR_MATH}
-        rehypePlugins={REHYPE_MATH_PLUGINS}
-        components={UNTRUSTED_COMPONENTS}
-      >
-        {text}
-      </ReactMarkdown>
+      {splitMarkdown(text).map((block, i) => (
+        <Block key={i} text={block} singleDollarMath={singleDollarMath} />
+      ))}
     </div>
   )
 })

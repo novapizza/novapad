@@ -5,7 +5,7 @@ import {
 } from '../../src/renderer/src/utils/agentTimeline'
 
 const run = (events: AgentEvent[], from: AgentTimeline = EMPTY_TIMELINE): AgentTimeline => events.reduce(applyAgentEvent, from)
-const user: AgentEvent = { type: 'user', id: 'u1', text: 'hi', imageCount: 0 }
+const user: AgentEvent = { type: 'user', id: 'u1', text: 'hi', files: [] }
 const tool = (id: string, name = 'Bash', nested = false): AgentEvent => ({
   type: 'tool', id, tool: name, title: name, detail: '', path: null, nested
 })

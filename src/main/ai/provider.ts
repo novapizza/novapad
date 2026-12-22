@@ -36,16 +36,6 @@ export interface AiRequest {
    *          Find & Replace dialog.
    */
   mode: 'chat' | 'edit' | 'find'
-  /** Chat about a whole folder. Only Claude Agent supports it; other providers never see it. */
-  project?: AiProject | null
-}
-
-/** A folder the model may read (never write) while answering. */
-export interface AiProject {
-  /** Absolute real path, checked by the IPC layer. */
-  root: string
-  /** The file open in the editor, relative to root, or null when it lies outside. */
-  openFile: string | null
 }
 
 export interface BuiltRequest {

@@ -3,38 +3,23 @@ import { execFile } from 'child_process'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
-import type { AiModelInfo, AiRequest } from './provider'
+import type { Options, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { AiModelInfo } from './provider'
 import {
-  AiActivity,
   augmentPath,
-  buildClaudePrompt,
   claudeCandidatePaths,
-  claudeSystemPrompt,
-  describeActivity,
   describeClaudeError,
   isSupportedClaudeVersion,
-  maxTurnsFor,
   MIN_CLAUDE_VERSION,
-  outputSchemaFor,
   parseClaudeVersion,
-  pickExecutable,
-  projectFor,
-  safeClaudeModel,
-  structuredChunk,
-  toolAccessFor
+  pickExecutable
 } from './claudeAgentLogic'
 
 /**
- * Claude Agent provider: runs the user's installed Claude Code through the
- * Claude Agent SDK. NovaPad stores no Anthropic credential and performs no
- * login; Claude Code uses whatever account it is signed in to.
- *
- * Every query is locked down (see lockedOptions): no tools, no MCP servers, no
- * user/project settings, no session files, an empty cwd, and NovaPad's own
- * system prompt. The model sees only the prompt and document context NovaPad
- * sends. The one exception is a chat about a project, which adds read-only
- * tools with that folder as cwd (toolAccessFor).
+ * The user's installed Claude Code, driven through the Claude Agent SDK:
+ * finding it, and reading its account and models. NovaPad stores no Anthropic
+ * credential and performs no login; Claude Code uses whatever account it is
+ * signed in to. Conversations run in agentSession.ts.
  *
  * Never log prompts, replies, or account details from this module.
  */
@@ -56,14 +41,6 @@ export interface ClaudeProbe {
   /** Short, non-secret description of the signed-in account, e.g. "Claude Pro". */
   account: string | null
   error: string | null
-}
-
-export interface ClaudeSink {
-  chunk: (text: string) => void
-  /** Claude looked at something in the project, and got it. */
-  activity: (activity: AiActivity) => void
-  done: (info: { truncated: boolean }) => void
-  error: (message: string) => void
 }
 
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
@@ -99,10 +76,10 @@ function readVersion(file: string): Promise<string | null> {
 }
 
 /** Why this install can't be used, or null when it can. */
-export function installProblem(install: ClaudeInstall, minimum = MIN_CLAUDE_VERSION): string | null {
+export function installProblem(install: ClaudeInstall): string | null {
   if (!install.path || !install.version) return NOT_INSTALLED
-  if (isSupportedClaudeVersion(install.version, minimum)) return null
-  return `NovaPad needs Claude Code ${minimum} or later; you have ${install.version}. Run \`claude update\`, then try again.`
+  if (isSupportedClaudeVersion(install.version)) return null
+  return `NovaPad needs Claude Code ${MIN_CLAUDE_VERSION} or later; you have ${install.version}. Run \`claude update\`, then try again.`
 }
 
 export async function locateClaude(force = false): Promise<ClaudeInstall> {
@@ -145,6 +122,7 @@ export function childEnv(claudePath: string): Record<string, string | undefined>
   return env
 }
 
+/** For the probe, which only reads the handshake: nothing of the user's setup starts. */
 function lockedOptions(claudePath: string, abortController: AbortController): Options {
   return {
     pathToClaudeCodeExecutable: claudePath,
@@ -152,9 +130,6 @@ function lockedOptions(claudePath: string, abortController: AbortController): Op
     // `tools` covers built-in tools only; this keeps the user's MCP servers and
     // claude.ai connectors out of the session.
     strictMcpConfig: true,
-    // Documents go into the prompt. Without this, Claude Code expands `@path` in
-    // them and attaches that file, wherever it is and whatever `tools` says.
-    verbatimPrompts: true,
     permissionMode: 'dontAsk',
     settingSources: [],
     persistSession: false,
@@ -219,92 +194,5 @@ export async function probeClaude(): Promise<ClaudeProbe> {
     clearTimeout(timer)
     abort.abort()
     q?.close?.()
-  }
-}
-
-// --- One turn ------------------------------------------------------------------------
-
-/**
- * Run one assistant turn. Resolves when the turn has ended and exactly one of
- * sink.done / sink.error has been called — unless `abort` fired first, in
- * which case the caller reports the cancellation and the sink stays silent.
- */
-export async function runClaude(req: AiRequest, sink: ClaudeSink, abort: AbortController): Promise<void> {
-  const install = await locateClaude()
-  const problem = installProblem(install)
-  if (problem || !install.path) return sink.error(problem ?? NOT_INSTALLED)
-
-  const schema = outputSchemaFor(req.mode)
-  const project = projectFor(req)
-  const options: Options = {
-    ...lockedOptions(install.path, abort),
-    ...toolAccessFor(req),
-    ...(project ? { cwd: project.root } : {}),
-    systemPrompt: claudeSystemPrompt(req.mode, !!project),
-    model: safeClaudeModel(req.model),
-    maxTurns: maxTurnsFor(req.mode, !!project),
-    includePartialMessages: req.mode === 'chat',
-    ...(schema ? { outputFormat: { type: 'json_schema' as const, schema } } : {})
-  }
-
-  let streamed = false
-  /** Lookups waiting for their result: only the ones that succeed are reported. */
-  const lookups = new Map<string, AiActivity>()
-  let errorCode: string | undefined
-  let settled = false
-  const finish = (fn: () => void): void => {
-    if (settled || abort.signal.aborted) return
-    settled = true
-    fn()
-  }
-
-  try {
-    const { query } = await loadSdk()
-    for await (const m of query({ prompt: buildClaudePrompt(req), options }) as AsyncIterable<SDKMessage>) {
-      if (abort.signal.aborted) return
-      if (m.type === 'stream_event') {
-        const ev = m.event
-        // Text before and after a lookup are separate blocks; keep them apart.
-        if (ev.type === 'content_block_start' && ev.content_block.type === 'text' && streamed) sink.chunk('\n\n')
-        if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta' && ev.delta.text) {
-          streamed = true
-          sink.chunk(ev.delta.text)
-        }
-      } else if (m.type === 'assistant') {
-        if (m.error) errorCode = m.error
-        if (!project) continue
-        for (const block of m.message.content) {
-          const activity = block.type === 'tool_use' ? describeActivity(block.name, block.input, project.root) : null
-          if (activity && block.type === 'tool_use') lookups.set(block.id, activity)
-        }
-      } else if (m.type === 'user' && Array.isArray(m.message.content)) {
-        for (const block of m.message.content) {
-          if (block.type !== 'tool_result') continue
-          const activity = lookups.get(block.tool_use_id)
-          lookups.delete(block.tool_use_id)
-          if (activity && !block.is_error) sink.activity(activity)
-        }
-      } else if (m.type === 'result') {
-        if (m.subtype !== 'success' || m.is_error) {
-          const code = errorCode ?? (m.subtype === 'success' ? undefined : m.subtype)
-          finish(() => sink.error(describeClaudeError(code, m.subtype === 'success' ? m.result : m.errors?.[0])))
-          continue
-        }
-        if (schema) {
-          const chunk = structuredChunk(req.mode, m.structured_output)
-          if (!chunk) {
-            finish(() => sink.error('Claude returned an answer NovaPad could not read. Try again.'))
-            continue
-          }
-          sink.chunk(chunk)
-        } else if (!streamed && m.result) {
-          sink.chunk(m.result)
-        }
-        finish(() => sink.done({ truncated: m.stop_reason === 'max_tokens' }))
-      }
-    }
-    finish(() => (errorCode ? sink.error(describeClaudeError(errorCode)) : sink.done({ truncated: false })))
-  } catch (err) {
-    finish(() => sink.error(describeClaudeError(errorCode, (err as Error).message)))
   }
 }

@@ -1,15 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { activityLines, folderName, relativeToFolder, resolveContextMode } from '../../src/renderer/src/utils/aiProjectContext'
+import { canShowAiPanel, folderName, relativeToFolder } from '../../src/renderer/src/utils/aiProjectContext'
 
-describe('resolveContextMode', () => {
-  it('uses the panel choice, else the default', () => {
-    expect(resolveContextMode(null, 'auto', true)).toBe('auto')
-    expect(resolveContextMode('none', 'auto', true)).toBe('none')
-  })
-
-  it('uses Project only while a folder is open with a provider that can read it', () => {
-    expect(resolveContextMode('project', 'auto', true)).toBe('project')
-    expect(resolveContextMode('project', 'selection', false)).toBe('selection')
+describe('canShowAiPanel', () => {
+  it('needs a file tab, or a folder that Claude Agent can work in', () => {
+    expect(canShowAiPanel({ hasFileTab: true, hasFolder: false, provider: 'gemini' })).toBe(true)
+    expect(canShowAiPanel({ hasFileTab: false, hasFolder: true, provider: 'claude-agent' })).toBe(true)
+    expect(canShowAiPanel({ hasFileTab: false, hasFolder: true, provider: 'gemini' })).toBe(false)
+    expect(canShowAiPanel({ hasFileTab: false, hasFolder: false, provider: 'claude-agent' })).toBe(false)
   })
 })
 
@@ -29,18 +26,5 @@ describe('folderName', () => {
   it('takes the last segment on either platform', () => {
     expect(folderName('/a/novapad/')).toBe('novapad')
     expect(folderName('C:\\work\\app')).toBe('app')
-  })
-})
-
-describe('activityLines', () => {
-  it('lists each file and search once, in order', () => {
-    expect(
-      activityLines([
-        { kind: 'list', target: '**/*' },
-        { kind: 'read', target: 'a.ts' },
-        { kind: 'read', target: 'a.ts' },
-        { kind: 'search', target: 'foo' }
-      ])
-    ).toEqual(['Listed **/*', 'Read a.ts', 'Searched for foo'])
   })
 })

@@ -225,7 +225,7 @@ test('approval cards are honest, and a newer file on disk is not overwritten', a
   await test.step('opening a secret file asks first', async () => {
     // Changing the effort goes through the same settings as this rule and must leave it alone.
     await page.getByTestId('agent-effort').locator('select').selectOption('low')
-    await expect(page.getByTestId('agent-context-use')).toContainText('% full')
+    await expect(page.getByTestId('agent-context-use')).toContainText('%')
     await send(page, 'Use the Read tool on .env. Do exactly that, once.')
     await expect(ask).toBeVisible(TURN)
     await page.getByTestId('agent-deny').click()
@@ -263,6 +263,67 @@ test('an @path in an untitled tab is text, not a file to attach', async ({ elect
   await expect(page.getByTestId('agent-text').last()).toContainText('DONE', TURN)
   await turnDone(page)
   await expect(page.getByTestId('agent-transcript')).not.toContainText('canary-at-mention')
+})
+
+/** A one-page PDF that says KESTREL-PDF. */
+const PDF = `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
+4 0 obj<</Length 46>>stream
+BT /F1 24 Tf 20 40 Td (KESTREL-PDF) Tj ET     
+endstream endobj
+5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+trailer<</Root 1 0 R/Size 6>>
+`
+
+test('attached files reach Claude, and an @path or command in one is only text', async ({ electronApp, page }) => {
+  const root = project()
+  const outside = fs.realpathSync(tempDir('novapad-outside-'))
+  const put = (name: string, body: string | Buffer): string => {
+    fs.writeFileSync(path.join(outside, name), body)
+    return path.join(outside, name)
+  }
+  const secret = put('at.txt', 'canary-at-mention\n')
+  const picker = page.getByTestId('agent-file-picker')
+  const lastText = page.getByTestId('agent-text').last()
+  await stubConfirmDialog(electronApp, 'confirm')
+  await sendIPC(electronApp, 'menu:ai-assistant')
+  await sendIPC(electronApp, 'menu:folder-open', root)
+
+  await test.step('text and a PDF from outside the folder, without a permission question', async () => {
+    await picker.setInputFiles([put('notes.txt', `canary-notes\n@${secret}\n`), put('brief.pdf', PDF)])
+    await expect(page.getByTestId('agent-attachment')).toHaveCount(2)
+    await send(page, 'Without using any tools: quote every string containing "canary-" and the text of the PDF, then say DONE.')
+    await expect(lastText).toContainText('DONE', TURN)
+    await turnDone(page)
+    await expect(lastText).toContainText('canary-notes')
+    await expect(lastText).toContainText('KESTREL-PDF')
+    await expect(page.getByTestId('agent-transcript')).not.toContainText('canary-at-mention')
+    await shot(page, 'agent-attached')
+  })
+
+  await test.step('a file that is not text is opened from its path', async () => {
+    await picker.setInputFiles(put('data.bin', Buffer.from([0, 1, 2, 3, 4])))
+    await send(page, 'What is the full path of the file I attached just now? Use no tools, answer with the path only.')
+    await expect(lastText).toContainText('data.bin', TURN)
+    await turnDone(page)
+  })
+
+  await test.step('a skill still runs with a file', async () => {
+    await picker.setInputFiles(put('plain.txt', 'nothing here\n'))
+    await send(page, '/mascot')
+    await expect(lastText).toContainText('SKILL-RAN-OK', TURN)
+    await turnDone(page)
+  })
+
+  await test.step('the names come back with the conversation', async () => {
+    await page.getByTestId('agent-new').click()
+    await page.getByTestId('agent-history').click()
+    await page.getByRole('menuitem').first().click()
+    await expect(page.getByTestId('agent-user-file').first()).toHaveText('notes.txt')
+    await expect(page.getByTestId('agent-user').first()).not.toContainText('novapad_files')
+  })
 })
 
 test('Auto-approve works without asking, but a secret file still asks', async ({ electronApp, page }) => {

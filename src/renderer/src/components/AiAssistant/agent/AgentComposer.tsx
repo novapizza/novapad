@@ -1,18 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Eye, EyeOff, Square, X } from 'lucide-react'
-import { isAgentEffort, type AgentEditorContext, type AgentEffort, type AgentImage, type AgentMode } from '../../../../../shared/claudeAgent'
+import { Eye, EyeOff, GitBranch, Hand, ListChecks, Paperclip, Pencil, Plug, Zap } from 'lucide-react'
+import { isAgentEffort, MAX_ATTACHMENTS, type AgentEditorContext, type AgentEffort, type AgentMode } from '../../../../../shared/claudeAgent'
 import { useAgentStore } from '../../../store/agentStore'
 import { useAiStore } from '../../../store/aiStore'
 import { useConfigStore } from '../../../store/configStore'
 import { useEditorStore } from '../../../store/editorStore'
 import { useUIStore } from '../../../store/uiStore'
+import { useGitBranch } from '../../../hooks/useGitBranch'
 import { applyCompletion, completionTrigger, matchCommands, matchFiles } from '../../../utils/agentCompletion'
 import { contextLabel, readEditorContext } from '../../../utils/agentContext'
 import { relativeToFolder } from '../../../utils/aiProjectContext'
 import { editorRegistry } from '../../../utils/editorRegistry'
-import { Icon } from '../../nova/Icon'
-import { Select } from '../../nova/SettingsRows'
-import { ACCENT_ICON_BUTTON, BARE_ROW_BUTTON, ICON_BUTTON, MENU_BOX, MENU_ROW, TEXT_AREA } from '../../nova/button-classes'
+import { Icon, type IconComponent } from '../../nova/Icon'
+import { BarButton, BarSelect, COMPOSER_INPUT, ComposerBar, ComposerBox, SendButton, StopButton } from '../ComposerParts'
+import { MENU_BOX, MENU_ROW } from '../../nova/button-classes'
+import { AttachmentChips } from './AttachmentChips'
 
 const MODES: { value: AgentMode; label: string }[] = [
   { value: 'default', label: 'Ask before edits' },
@@ -20,6 +22,8 @@ const MODES: { value: AgentMode; label: string }[] = [
   { value: 'auto', label: 'Auto-approve' },
   { value: 'plan', label: 'Plan only' }
 ]
+
+const MODE_ICONS: Record<AgentMode, IconComponent> = { default: Hand, acceptEdits: Pencil, auto: Zap, plan: ListChecks }
 
 const EFFORT_LABELS: Record<AgentEffort, string> = {
   low: 'Low effort',
@@ -31,10 +35,6 @@ const EFFORT_LABELS: Record<AgentEffort, string> = {
 
 /** From here the conversation is about to be summarized. */
 const NEARLY_FULL_PERCENT = 80
-
-const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
-const MAX_IMAGE_BYTES = 5_000_000
-const MAX_IMAGES = 10
 
 interface AgentComposerProps {
   folder: string
@@ -48,23 +48,32 @@ export function AgentComposer({ folder, isDisabled }: AgentComposerProps): React
   const isStarting = useAgentStore((s) => s.isStarting)
   const mode = useAgentStore((s) => s.timeline.mode)
   const isLoadingHistory = useAgentStore((s) => s.isLoadingHistory)
-  const images = useAgentStore((s) => s.draftImages)
-  const { send, setDraftImages, stop, setMode, setModel, setEffort } = useAgentStore.getState()
+  const attachments = useAgentStore((s) => s.draftAttachments)
+  const isContextOn = useAgentStore((s) => s.isContextShared)
+  const hasStatus = useAgentStore(({ timeline: t }) => t.context !== null || t.mcpServers.length > 0 || t.skillCount > 0)
+  const { send, attach, setDraftAttachments, setContextShared, stop, setMode, setModel, setEffort } = useAgentStore.getState()
 
-  const [isContextOn, setIsContextOn] = useState(true)
   const context = useEditorContext()
+  const branch = useGitBranch(folder)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const pickerRef = useRef<HTMLInputElement>(null)
   const menu = useCompletion(folder, inputRef)
 
   useEffect(() => inputRef.current?.focus(), [])
 
-  const canSend = !isDisabled && !isStarting && !isLoadingHistory && (draft.trim() !== '' || images.length > 0)
+  const hasMessage = draft.trim() !== '' || attachments.length > 0
+  const canSend = !isDisabled && !isStarting && !isLoadingHistory && hasMessage
   const submit = (): void => {
     if (!canSend) return
+    // Messages that were given back can bring more than one takes.
+    if (attachments.length > MAX_ATTACHMENTS) {
+      useUIStore.getState().addToast(`A message takes up to ${MAX_ATTACHMENTS} files`, 'warn', { detail: 'Remove some, then send' })
+      return
+    }
     setDraft('')
-    setDraftImages([])
+    setDraftAttachments([])
     menu.close()
-    void send({ text: draft.trim(), images, context: isContextOn ? readEditorContext() : null })
+    void send({ text: draft.trim(), attachments, context: isContextOn ? readEditorContext() : null })
   }
 
   const onKeyDown = (e: React.KeyboardEvent): void => {
@@ -81,53 +90,57 @@ export function AgentComposer({ folder, isDisabled }: AgentComposerProps): React
   }
 
   const onPaste = (e: React.ClipboardEvent): void => {
-    const files = [...e.clipboardData.files].filter((f) => IMAGE_TYPES.includes(f.type))
-    if (files.length === 0) return
+    const files = [...e.clipboardData.files]
+    // Spreadsheets and documents copy their text along with a picture of it: that's a text paste.
+    const isOnDisk = files.some((f) => window.api.file.pathForFile(f))
+    if (files.length === 0 || (!isOnDisk && e.clipboardData.types.includes('text/plain'))) return
     e.preventDefault()
-    if (files.some((f) => f.size > MAX_IMAGE_BYTES)) {
-      useUIStore.getState().addToast('That image is too big', 'warn', { detail: 'Use one under 5 MB' })
-      return
-    }
-    void Promise.all(files.map(readImage)).then((added) =>
-      setDraftImages([...useAgentStore.getState().draftImages, ...added].slice(0, MAX_IMAGES))
-    )
+    void attach(files)
   }
 
   return (
-    <div className="shrink-0 p-2.5 pt-[11px] flex flex-col gap-2.5 bg-toolbar edge-t">
-      {(context || images.length > 0) && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 text-[10px] font-medium text-fg-secondary">
-          {context && (
-            <span className="flex items-center gap-1 min-w-0">
-              <button
-                type="button"
-                className={BARE_ROW_BUTTON}
-                onClick={() => setIsContextOn((on) => !on)}
-                aria-pressed={isContextOn}
-                aria-label="Tell Claude what's open in the editor"
-                data-tip={isContextOn ? 'Claude sees this' : "Claude doesn't see this"}
-                data-testid="agent-context-toggle"
-              >
-                <Icon icon={isContextOn ? Eye : EyeOff} size={14} />
-              </button>
-              <span className={`truncate ${isContextOn ? '' : 'line-through text-fg-tertiary'}`} data-testid="agent-context">
-                {contextLabel(context)}
-              </span>
-            </span>
-          )}
-          {images.map((img, i) => (
-            <span key={i} className="flex items-center gap-1" data-testid="agent-image">
-              <img src={`data:${img.mediaType};base64,${img.data}`} alt={`Pasted image ${i + 1}`} className="h-6 w-6 rounded object-cover border border-line" />
-              <button type="button" className={BARE_ROW_BUTTON} onClick={() => setDraftImages(images.filter((_, j) => j !== i))} aria-label={`Remove image ${i + 1}`}>
-                <Icon icon={X} size={14} />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-
-      <div className="relative flex items-end gap-3">
+    <div className="shrink-0 p-2.5 pt-[11px] bg-toolbar edge-t">
+      <ComposerBox>
         {menu.element}
+        {(branch || context || attachments.length > 0 || hasStatus) && (
+          <div className="flex items-start gap-2 px-1.5 pt-1.5 text-[11px] font-medium">
+            <div className="flex-1 flex flex-wrap items-center gap-1.5 min-w-0">
+              {branch && (
+                <span
+                  className="h-6 px-0.5 min-w-0 inline-flex items-center gap-1 text-fg-secondary"
+                  data-tip={branch.isDetached ? `No branch: the folder is on commit ${branch.name}` : `Git branch: ${branch.name}`}
+                  data-testid="agent-branch"
+                >
+                  <Icon icon={GitBranch} size={14} label="Git branch" />
+                  <span className="truncate">{branch.name}</span>
+                </span>
+              )}
+              {context && (
+                <button
+                  type="button"
+                  className={`h-6 px-1.5 min-w-0 inline-flex items-center gap-1.5 rounded-md border border-line hover:bg-elevated-hover ${isContextOn ? 'text-fg-secondary' : 'text-fg-tertiary'}`}
+                  onClick={() => setContextShared(!isContextOn)}
+                  aria-pressed={isContextOn}
+                  aria-label={`Tell Claude what's open in the editor: ${contextLabel(context)}`}
+                  data-tip={isContextOn ? 'Claude sees this. Click to hide it.' : "Claude doesn't see this. Click to share it."}
+                  data-testid="agent-context-toggle"
+                >
+                  <Icon icon={isContextOn ? Eye : EyeOff} size={14} />
+                  <span className={`truncate ${isContextOn ? '' : 'line-through'}`} data-testid="agent-context">
+                    {contextLabel(context)}
+                  </span>
+                </button>
+              )}
+              <AttachmentChips attachments={attachments} onRemove={(i) => setDraftAttachments(attachments.filter((_, j) => j !== i))} />
+            </div>
+            {hasStatus && (
+              <div className="h-6 pr-1 flex items-center gap-2 shrink-0" data-testid="agent-status">
+                <ToolsSummary />
+                <ContextUse />
+              </div>
+            )}
+          </div>
+        )}
         <textarea
           ref={inputRef}
           value={draft}
@@ -139,43 +152,49 @@ export function AgentComposer({ folder, isDisabled }: AgentComposerProps): React
           onKeyDown={onKeyDown}
           onBlur={menu.close}
           onPaste={onPaste}
-          rows={3}
           placeholder={isBusy ? 'Add a message for when Claude is done…' : 'Ask Claude. / for commands, @ for files'}
           aria-label="Message to Claude"
-          className={`${TEXT_AREA} block flex-1 min-w-0 max-h-[200px] min-h-[68px]`}
+          className={COMPOSER_INPUT}
           data-testid="agent-input"
         />
-        {isBusy && !draft.trim() ? (
-          <button key="stop" type="button" onClick={() => void stop()} className={ICON_BUTTON} data-tip="Stop (Esc)" aria-label="Stop Claude" data-testid="agent-stop">
-            <Icon icon={Square} size={16} />
-          </button>
-        ) : (
-          <button key="send" type="button" onClick={submit} disabled={!canSend} className={ACCENT_ICON_BUTTON} data-tip="Send (Enter)" aria-label="Send" data-testid="agent-send">
-            <Icon icon={ArrowUp} size={16} />
-          </button>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 min-w-0">
-        <div data-testid="agent-mode">
-          <Select value={mode} onChange={(m) => void setMode(m)} options={MODES} label="What Claude may do" />
-        </div>
-        <ModelSelect onChange={(m) => void setModel(m)} />
-        <EffortSelect onChange={(e) => void setEffort(e)} />
-        <ContextUse />
-        <ToolsSummary />
-      </div>
+        <ComposerBar>
+          <BarButton icon={Paperclip} onClick={() => pickerRef.current?.click()} disabled={isDisabled} label="Attach files" tip="Attach files, or drop them here" testId="agent-attach" />
+          <input
+            ref={pickerRef}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              void attach([...(e.target.files ?? [])])
+              // Or picking the same file again would do nothing.
+              e.target.value = ''
+              inputRef.current?.focus()
+            }}
+            data-testid="agent-file-picker"
+          />
+          <BarSelect
+            value={mode}
+            onChange={(m) => void setMode(m)}
+            options={MODES}
+            label="What Claude may do"
+            tip="What Claude may do"
+            icon={MODE_ICONS[mode]}
+            tone={mode === 'auto' ? 'warning' : 'plain'}
+            testId="agent-mode"
+          />
+          <ModelSelect onChange={(m) => void setModel(m)} />
+          <EffortSelect onChange={(e) => void setEffort(e)} />
+          <div className="ml-auto shrink-0">
+            {isBusy && !hasMessage ? (
+              <StopButton key="stop" onClick={() => void stop()} tip="Stop (Esc)" label="Stop Claude" testId="agent-stop" />
+            ) : (
+              <SendButton key="send" onClick={submit} disabled={!canSend} testId="agent-send" />
+            )}
+          </div>
+        </ComposerBar>
+      </ComposerBox>
     </div>
   )
-}
-
-function readImage(file: File): Promise<AgentImage> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve({ mediaType: file.type, data: String(reader.result).split(',')[1] ?? '' })
-    reader.onerror = () => reject(reader.error)
-    reader.readAsDataURL(file)
-  })
 }
 
 /** What the editor shows, kept current as the cursor and tab move. */
@@ -202,9 +221,7 @@ function ModelSelect({ onChange }: { onChange: (model: string) => void }): React
   // A model typed in Settings isn't in the list but is still the one in use.
   const options = list.some((m) => m.id === model) ? list : [{ id: model, displayName: model }, ...list]
   return (
-    <div data-testid="agent-model">
-      <Select value={model} onChange={onChange} options={options.map((m) => ({ value: m.id, label: m.displayName }))} label="Model" className="max-w-[150px]" />
-    </div>
+    <BarSelect value={model} onChange={onChange} options={options.map((m) => ({ value: m.id, label: m.displayName.replace(/ \(recommended\)$/i, '') }))} label="Model" tip="Model" testId="agent-model" />
   )
 }
 
@@ -221,9 +238,7 @@ function EffortSelect({ onChange }: { onChange: (effort: AgentEffort | '') => vo
     ...levels.map((e) => ({ value: e, label: EFFORT_LABELS[e] }))
   ]
   return (
-    <div data-testid="agent-effort">
-      <Select value={effort} onChange={onChange} options={options} label="How hard Claude thinks" />
-    </div>
+    <BarSelect value={effort} onChange={onChange} options={options} label="How hard Claude thinks" tip="How hard Claude thinks" testId="agent-effort" />
   )
 }
 
@@ -234,12 +249,22 @@ function ContextUse(): React.ReactElement | null {
   const thousands = (n: number): string => `${Math.round(n / 1000).toLocaleString()}k`
   return (
     <span
-      className={`shrink-0 text-[10px] font-medium tabular-nums ${context.percent >= NEARLY_FULL_PERCENT ? 'text-warning-text' : 'text-fg-tertiary'}`}
-      data-tip={`${thousands(context.usedTokens)} of ${thousands(context.maxTokens)} tokens. Claude summarizes the conversation when it fills up.`}
+      className={`shrink-0 inline-flex items-center gap-1 text-[10px] font-medium tabular-nums ${context.percent >= NEARLY_FULL_PERCENT ? 'text-warning-text' : 'text-fg-tertiary'}`}
+      data-tip={`Conversation ${context.percent}% full: ${thousands(context.usedTokens)} of ${thousands(context.maxTokens)} tokens. Claude summarizes it when it fills up.`}
       data-testid="agent-context-use"
     >
-      {context.percent}% full
+      <Ring percent={context.percent} />
+      {context.percent}%
     </span>
+  )
+}
+
+function Ring({ percent }: { percent: number }): React.ReactElement {
+  return (
+    <svg viewBox="0 0 14 14" className="w-3.5 h-3.5 -rotate-90" fill="none" strokeWidth={2} aria-hidden>
+      <circle cx={7} cy={7} r={5.5} className="stroke-line" />
+      <circle cx={7} cy={7} r={5.5} stroke="currentColor" pathLength={100} strokeDasharray={`${Math.min(100, percent)} 100`} />
+    </svg>
   )
 }
 
@@ -248,11 +273,17 @@ function ToolsSummary(): React.ReactElement | null {
   const servers = useAgentStore((s) => s.timeline.mcpServers)
   const skillCount = useAgentStore((s) => s.timeline.skillCount)
   if (servers.length === 0 && skillCount === 0) return null
-  const connected = servers.filter((s) => s.status === 'connected')
-  const parts = [`${skillCount} skills`, `${connected.length} MCP servers`]
+  const names = (status: string): string[] => servers.filter((s) => s.status === status).map((s) => s.name)
+  const connected = names('connected')
+  const failed = names('failed')
+  const summary = [
+    `${skillCount} ${skillCount === 1 ? 'skill' : 'skills'}`,
+    connected.length > 0 ? `MCP servers: ${connected.join(', ')}` : 'No MCP servers',
+    ...(failed.length > 0 ? [`Didn't connect: ${failed.join(', ')}`] : [])
+  ].join('. ')
   return (
-    <span className="min-w-0 truncate text-[10px] font-medium text-fg-tertiary" data-tip={connected.map((s) => s.name).join(', ') || undefined} data-testid="agent-tools">
-      {parts.join(', ')}
+    <span className={failed.length > 0 ? 'text-warning-text' : 'text-fg-tertiary'} data-tip={summary} data-testid="agent-tools">
+      <Icon icon={Plug} size={14} label={summary} />
     </span>
   )
 }
@@ -313,7 +344,7 @@ function useCompletion(folder: string, inputRef: React.RefObject<HTMLTextAreaEle
   }
 
   const element = entries.length > 0 && (
-    <div className={`${MENU_BOX} absolute bottom-full left-0 right-0 mb-2`} role="listbox" aria-label="Suggestions" data-testid="agent-menu">
+    <div className={`${MENU_BOX} absolute bottom-full -left-px -right-px mb-2 max-h-[260px] overflow-y-auto`} role="listbox" aria-label="Suggestions" data-testid="agent-menu">
       {entries.map((entry, i) => (
         <button
           key={entry.value}

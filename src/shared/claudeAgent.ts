@@ -94,7 +94,8 @@ export type AgentReply =
   | { action: 'approve-plan'; mode: Exclude<AgentMode, 'plan'> }
 
 export type AgentEvent =
-  | { type: 'user'; id: string; text: string; imageCount: number }
+  /** `files`: the names of what was attached. */
+  | { type: 'user'; id: string; text: string; files: string[] }
   | { type: 'text-delta'; text: string }
   /** The whole text block; replaces what its deltas built up. */
   | { type: 'text'; text: string }
@@ -136,11 +137,32 @@ export interface AgentStartResult {
   isDeclined?: boolean
 }
 
-export interface AgentImage {
-  mediaType: string
-  /** Base64, no data: prefix. */
-  data: string
+/** What the folder has checked out: a branch, or a commit's short hash. */
+export interface GitBranch {
+  name: string
+  isDetached: boolean
 }
+
+export const MAX_ATTACHMENTS = 10
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
+export type ImageType = (typeof IMAGE_TYPES)[number]
+
+export function isImageType(value: unknown): value is ImageType {
+  return (IMAGE_TYPES as readonly unknown[]).includes(value)
+}
+
+/** What was put in a message besides its text. `data` is base64, no data: prefix. */
+export type AgentAttachment = {
+  name: string
+  /** null when it was pasted and is not on disk. */
+  path: string | null
+} & (
+  | { kind: 'image'; mediaType: ImageType; data: string }
+  | { kind: 'pdf'; data: string }
+  | { kind: 'text'; text: string }
+  /** Named only: too big or not readable as text, or a folder. Claude opens it from its path. */
+  | { kind: 'path'; path: string }
+)
 
 /** What the editor shows, sent with a message. Lines are 1-based. */
 export interface AgentEditorContext {
@@ -154,6 +176,6 @@ export interface AgentEditorContext {
 
 export interface AgentMessageRequest {
   text: string
-  images: AgentImage[]
+  attachments: AgentAttachment[]
   context: AgentEditorContext | null
 }

@@ -3,13 +3,13 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import {
   askDetail, composeMessage, describeTool, editedText, historyEvents, liveEvents, parseQuestions, sanitizeMessage, typedText
 } from '../../src/main/ai/agentMessages'
-import type { AgentEditorContext } from '../../src/shared/claudeAgent'
+import type { AgentAttachment, AgentEditorContext } from '../../src/shared/claudeAgent'
 
 const ROOT = '/work/app'
 const ctx = (over: Partial<AgentEditorContext>): AgentEditorContext => ({
   path: null, title: 'new 1', startLine: null, endLine: null, text: null, ...over
 })
-const message = (text: string, context: AgentEditorContext | null = null) => ({ text, images: [], context })
+const message = (text: string, context: AgentEditorContext | null = null) => ({ text, attachments: [] as AgentAttachment[], context })
 
 describe('askDetail: what is approved is what is shown', () => {
   test('a long command is not cut', () => {
@@ -59,16 +59,58 @@ describe('composeMessage', () => {
   })
 })
 
+describe('attachments', () => {
+  const files: AgentAttachment[] = [
+    { kind: 'image', name: 'shot.png', path: null, mediaType: 'image/png', data: 'AAAA' },
+    { kind: 'pdf', name: 'brief.pdf', path: '/docs/brief.pdf', data: 'BBBB' },
+    { kind: 'text', name: 'notes.txt', path: '/docs/notes.txt', text: 'buy milk' },
+    { kind: 'path', name: 'sales.xlsx', path: '/docs/sales.xlsx' }
+  ]
+  const typed = (attachments: AgentAttachment[], text = 'sum up') => composeMessage({ text, attachments, context: null }, ROOT)
+
+  test('go in as blocks, and a file that is only named says where it is', () => {
+    const { content, isComposed } = typed(files)
+    expect(content.map((b) => b.type)).toEqual(['text', 'image', 'document', 'document', 'text'])
+    expect(content[0]).toMatchObject({ text: expect.stringContaining('"sales.xlsx" at "/docs/sales.xlsx" (not included') })
+    expect(content[3]).toMatchObject({ title: 'notes.txt', source: { type: 'text', data: 'buy milk' } })
+    expect(isComposed).toBe(false)
+  })
+  test('an @ in a name, path or text turns expansion off', () => {
+    expect(typed([{ kind: 'text', name: 'a', path: null, text: 'see @/etc/passwd' }]).isComposed).toBe(true)
+    expect(typed([{ kind: 'path', name: '@a', path: '/x/@a' }]).isComposed).toBe(true)
+    // Escaped in the list of files, but not in the document's title.
+    expect(typed([{ kind: 'text', name: 'a\t@/etc/passwd', path: null, text: 'hi' }]).isComposed).toBe(true)
+  })
+  test('a stored message shows what was typed and the names, however odd', () => {
+    const odd: AgentAttachment = { kind: 'path', name: 'a"\n- "fake', path: '/x/a' }
+    expect(typedText(typed([...files, odd]).content)).toEqual({
+      text: 'sum up', files: ['shot.png', 'brief.pdf', 'notes.txt', 'sales.xlsx', odd.name]
+    })
+    expect(typedText([{ type: 'image' }])).toEqual({ text: '', files: ['Image'] })
+  })
+})
+
 describe('sanitizeMessage', () => {
-  const image = { mediaType: 'image/png', data: 'AAAA' }
-  test('takes text or an image, and nothing empty', () => {
-    expect(sanitizeMessage({ text: ' hi ' })).toEqual({ text: 'hi', images: [], context: null })
-    expect(sanitizeMessage({ text: '', images: [image] })?.images).toHaveLength(1)
+  const image = { kind: 'image', name: 'a.png', path: null, mediaType: 'image/png', data: 'AAAA' }
+  test('takes text or an attachment, and nothing empty', () => {
+    expect(sanitizeMessage({ text: ' hi ' })).toEqual({ text: 'hi', attachments: [], context: null })
+    expect(sanitizeMessage({ text: '', attachments: [image] })?.attachments).toEqual([image])
     expect(sanitizeMessage({ text: ' ' })).toBeNull()
     expect(sanitizeMessage(null)).toBeNull()
   })
-  test.each([{ ...image, mediaType: 'image/svg+xml' }, { ...image, data: 'not base64!' }, { mediaType: 'image/png' }])(
-    'refuses %j', (bad) => expect(sanitizeMessage({ text: 'x', images: [bad] })).toBeNull()
+  test('refuses too many files, and more than one request can hold', () => {
+    expect(sanitizeMessage({ text: 'x', attachments: Array(11).fill(image) })).toBeNull()
+    expect(sanitizeMessage({ text: 'x', attachments: Array(3).fill({ ...image, data: 'A'.repeat(10_000_000) }) })).toBeNull()
+  })
+  test.each([
+    { ...image, mediaType: 'image/svg+xml' },
+    { ...image, data: 'not base64!' },
+    { ...image, name: '' },
+    { kind: 'path', name: 'a', path: '../a' },
+    { kind: 'text', name: 'a', path: null },
+    { kind: 'other', name: 'a', path: '/a' }
+  ])(
+    'refuses %j', (bad) => expect(sanitizeMessage({ text: 'x', attachments: [bad] })).toBeNull()
   )
   test('drops a relative path and bad lines from the context', () => {
     expect(sanitizeMessage({ text: 'x', context: { path: '../a', title: 'a', startLine: -1, endLine: 2.5 } })?.context).toEqual(ctx({ title: 'a' }))
@@ -88,7 +130,7 @@ describe('editedText', () => {
 
 describe('stored conversations', () => {
   test('keep what the user typed and drop what Claude Code added', () => {
-    expect(typedText('hello')).toEqual({ text: 'hello', imageCount: 0 })
+    expect(typedText('hello')).toEqual({ text: 'hello', files: [] })
     expect(typedText('<command-name>/hello</command-name><command-args>bob</command-args>')?.text).toBe('/hello bob')
     expect(typedText('<system-reminder>x</system-reminder>')).toBeNull()
     expect(typedText([{ type: 'text', text: '<novapad_context>x</novapad_context>' }, { type: 'text', text: 'q' }])?.text).toBe('q')

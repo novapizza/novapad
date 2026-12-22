@@ -94,6 +94,7 @@ tests**. `data-testid`s available: `toolbar-ai`, `ai-chat-panel`, `ai-close`, `a
 
 Minimum coverage:
 - `toolbar-ai` opens Settings when `aiEnabled` is false.
+- `toolbar-ai` is disabled when `aiEnabled` is true and there is no file tab (or, with Claude Agent, no folder).
 - `toolbar-ai` click opens `ai-chat-panel`; `ai-close` closes it.
 - A stubbed `edit` response renders `ai-diff-card`; `ai-apply` changes the document and a
   single `Ctrl+Z` restores it.
