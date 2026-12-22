@@ -79,6 +79,8 @@ export type AgentAsk = { id: string } & (
       /** The whole command, URL or other input, as text. */
       detail: string
       diff: AgentFileDiff | null
+      /** The diff's blocks can be taken one by one. */
+      canPick: boolean
       /** What "don't ask again" would cover; null when it can't be offered. */
       alwaysLabel: string | null
     }
@@ -87,7 +89,8 @@ export type AgentAsk = { id: string } & (
 )
 
 export type AgentReply =
-  | { action: 'allow' }
+  /** `keep`: only these blocks of the diff (changeBlocks.ts), when not all. */
+  | { action: 'allow'; keep?: number[] }
   | { action: 'always' }
   | { action: 'deny'; message?: string }
   | { action: 'answer'; answers: Record<string, string> }
@@ -113,7 +116,16 @@ export type AgentEvent =
   /** The Claude Code process ended; the next message starts it again. */
   | { type: 'closed'; error: string | null }
 
+/** Conversations open at once in a window. Each one is a running Claude Code. */
+export const MAX_CHATS = 5
+
+/** The panel names its conversations; main keeps one session for each. */
+export function isChatId(value: unknown): value is string {
+  return typeof value === 'string' && /^chat-\d{1,9}$/.test(value)
+}
+
 export interface AgentEnvelope {
+  chatId: string
   /** Which start() this belongs to, so events from a replaced session are dropped. */
   runId: string
   event: AgentEvent

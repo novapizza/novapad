@@ -21,6 +21,10 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
   back to any message. Choose how hard Claude thinks, see the git branch it works on and how full the
   conversation is, and get a notification when Claude is done or needs you while you're in another app. NovaPad asks once
   whether you trust a folder. Needs Claude Code 2.1.327 or later.
+- **Take only part of an edit.** When Claude's edit has several changes, untick the ones you don't
+  want: the diff shows what is left, and Claude is told what you left out.
+- **Several Claude conversations at once.** New conversation opens a tab next to the ones that are
+  still working, up to five. A tab shows when Claude is working, needs your answer or is done.
 - **Attach files for Claude.** Use the paperclip in the prompt box, drop files on the panel or paste
   them, up to 10 a message. Pictures, PDFs and small text files are sent with the message; for
   anything else, a folder included, Claude gets the path and opens it itself.

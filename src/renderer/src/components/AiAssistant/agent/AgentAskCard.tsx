@@ -1,14 +1,24 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
+import { useAgentChat, useAgentStore } from '../../../store/agentStore'
+import { EMPTY_ASK_DRAFT, type AskDraft } from '../../../utils/agentChat'
 import { ArrowUp, Check, TriangleAlert, X } from 'lucide-react'
 import type { AgentAsk, AgentQuestion, AgentReply } from '../../../../../shared/claudeAgent'
+import { applyBlocks, changeBlocks } from '../../../../../shared/changeBlocks'
 import { relativeToFolder } from '../../../utils/aiProjectContext'
 import { detectLanguage } from '../../../utils/languageDetect'
 import { Icon } from '../../nova/Icon'
 import { ACCENT_BUTTON, BARE_ROW_BUTTON, BUTTON, DANGER_BUTTON, TEXT_FIELD } from '../../nova/button-classes'
 import { AiMarkdown } from '../AiMarkdown'
 import { InlineDiff, type ChangeCount } from '../InlineDiff'
+import { ChangePicker } from './ChangePicker'
 
 type OnReply = (reply: AgentReply) => void
+
+/** What's filled in on a card lives with its conversation: the card goes away when another one is shown. */
+function useAskDraft(askId: string): [AskDraft, (change: Partial<AskDraft>) => void] {
+  const draft = useAgentChat((c) => c.askDrafts[askId]) ?? EMPTY_ASK_DRAFT
+  return [draft, (change) => useAgentStore.getState().setAskDraft(askId, change)]
+}
 
 /** Something Claude can't go on without: a permission, a question, or a plan. */
 export function AgentAskCard({ ask, folder, onReply }: { ask: AgentAsk; folder: string; onReply: OnReply }): React.ReactElement {
@@ -19,14 +29,15 @@ export function AgentAskCard({ ask, folder, onReply }: { ask: AgentAsk; folder: 
       data-testid={`agent-ask-${ask.kind}`}
     >
       {ask.kind === 'permission' && <PermissionBody ask={ask} folder={folder} onReply={onReply} />}
-      {ask.kind === 'question' && <QuestionBody questions={ask.questions} onReply={onReply} />}
-      {ask.kind === 'plan' && <PlanBody plan={ask.plan} onReply={onReply} />}
+      {ask.kind === 'question' && <QuestionBody askId={ask.id} questions={ask.questions} onReply={onReply} />}
+      {ask.kind === 'plan' && <PlanBody askId={ask.id} plan={ask.plan} onReply={onReply} />}
     </section>
   )
 }
 
 /** The buttons in one row, declining last, and under them a line to say what to do instead. */
-function Answers({ children, declineLabel, placeholder, onReply, hasEdge }: {
+function Answers({ askId, children, declineLabel, placeholder, onReply, hasEdge }: {
+  askId: string
   children: React.ReactNode
   declineLabel: string
   placeholder: string
@@ -34,7 +45,7 @@ function Answers({ children, declineLabel, placeholder, onReply, hasEdge }: {
   /** A line above, when what's over it isn't part of the same block. */
   hasEdge: boolean
 }): React.ReactElement {
-  const [message, setMessage] = useState('')
+  const [{ reason: message }, setDraft] = useAskDraft(askId)
   const reason = message.trim()
   const decline = (): void => onReply({ action: 'deny', message: reason || undefined })
   return (
@@ -48,7 +59,7 @@ function Answers({ children, declineLabel, placeholder, onReply, hasEdge }: {
       <div className="flex items-center pr-1 border-t border-line focus-within:bg-elevated">
         <input
           value={message}
-          onChange={(e) => setMessage(e.target.value)}
+          onChange={(e) => setDraft({ reason: e.target.value })}
           onKeyDown={(e) => {
             e.stopPropagation()
             if (e.key === 'Enter' && !e.nativeEvent.isComposing && reason) decline()
@@ -73,6 +84,10 @@ type PermissionAsk = Extract<AgentAsk, { kind: 'permission' }>
 function PermissionBody({ ask, folder, onReply }: { ask: PermissionAsk; folder: string; onReply: OnReply }): React.ReactElement {
   const { diff } = ask
   const [change, setChange] = useState<ChangeCount | null>(null)
+  const [{ skipped }, setDraft] = useAskDraft(ask.id)
+  const blocks = useMemo(() => (diff && ask.canPick ? changeBlocks(diff.before, diff.after) : []), [diff, ask.canPick])
+  const keep = blocks.map((_, i) => i).filter((i) => !skipped.includes(i))
+  const isPartial = skipped.length > 0
   return (
     <>
       <div className="px-2.5 py-2 flex flex-col gap-1.5">
@@ -97,10 +112,11 @@ function PermissionBody({ ask, folder, onReply }: { ask: PermissionAsk; folder: 
           </p>
         )}
       </div>
+      {blocks.length > 1 && <ChangePicker blocks={blocks} skipped={skipped} onSkip={(next) => setDraft({ skipped: next })} />}
       {diff && (
         <InlineDiff
           before={diff.before}
-          after={diff.after}
+          after={isPartial ? applyBlocks(diff.before, blocks, keep) : diff.after}
           language={detectLanguage(diff.path)}
           forReview
           onCount={setChange}
@@ -108,11 +124,17 @@ function PermissionBody({ ask, folder, onReply }: { ask: PermissionAsk; folder: 
           testId="agent-ask-diff"
         />
       )}
-      <Answers declineLabel="Deny" placeholder="Or tell Claude what to do instead" onReply={onReply} hasEdge={diff !== null}>
-        <button type="button" className={ACCENT_BUTTON} onClick={() => onReply({ action: 'allow' })} data-testid="agent-allow">
-          <Icon icon={Check} size={16} /> Allow
+      <Answers askId={ask.id} declineLabel="Deny" placeholder="Or tell Claude what to do instead" onReply={onReply} hasEdge={diff !== null}>
+        <button
+          type="button"
+          className={ACCENT_BUTTON}
+          disabled={isPartial && keep.length === 0}
+          onClick={() => onReply(isPartial ? { action: 'allow', keep } : { action: 'allow' })}
+          data-testid="agent-allow"
+        >
+          <Icon icon={Check} size={16} /> {isPartial ? `Allow ${keep.length} of ${blocks.length}` : 'Allow'}
         </button>
-        {ask.alwaysLabel && (
+        {ask.alwaysLabel && !isPartial && (
           <button
             type="button"
             // Wraps instead of cutting: this is what is being allowed.
@@ -128,7 +150,7 @@ function PermissionBody({ ask, folder, onReply }: { ask: PermissionAsk; folder: 
   )
 }
 
-function PlanBody({ plan, onReply }: { plan: string; onReply: OnReply }): React.ReactElement {
+function PlanBody({ askId, plan, onReply }: { askId: string; plan: string; onReply: OnReply }): React.ReactElement {
   return (
     <>
       <div className="px-2.5 py-2 flex flex-col gap-2">
@@ -137,7 +159,7 @@ function PlanBody({ plan, onReply }: { plan: string; onReply: OnReply }): React.
           <AiMarkdown text={plan || 'The plan is empty.'} />
         </div>
       </div>
-      <Answers declineLabel="Keep planning" placeholder="Or say what should change in the plan" onReply={onReply} hasEdge>
+      <Answers askId={askId} declineLabel="Keep planning" placeholder="Or say what should change in the plan" onReply={onReply} hasEdge>
         <button type="button" className={ACCENT_BUTTON} onClick={() => onReply({ action: 'approve-plan', mode: 'default' })} data-testid="agent-plan-approve">
           <Icon icon={Check} size={16} /> Start, ask before edits
         </button>
@@ -152,9 +174,8 @@ function PlanBody({ plan, onReply }: { plan: string; onReply: OnReply }): React.
   )
 }
 
-function QuestionBody({ questions, onReply }: { questions: AgentQuestion[]; onReply: OnReply }): React.ReactElement {
-  const [picked, setPicked] = useState<Record<string, string[]>>({})
-  const [other, setOther] = useState<Record<string, string>>({})
+function QuestionBody({ askId, questions, onReply }: { askId: string; questions: AgentQuestion[]; onReply: OnReply }): React.ReactElement {
+  const [{ picked, other }, setDraft] = useAskDraft(askId)
 
   const toggle = (q: AgentQuestion, label: string): void => {
     const current = picked[q.question] ?? []
@@ -162,7 +183,7 @@ function QuestionBody({ questions, onReply }: { questions: AgentQuestion[]; onRe
     const next = q.multiSelect
       ? isPicked ? current.filter((l) => l !== label) : [...current, label]
       : isPicked ? [] : [label]
-    setPicked({ ...picked, [q.question]: next })
+    setDraft({ picked: { ...picked, [q.question]: next } })
   }
   const answerTo = (q: AgentQuestion): string =>
     [...(picked[q.question] ?? []), other[q.question]?.trim() ?? ''].filter(Boolean).join(', ')
@@ -194,9 +215,12 @@ function QuestionBody({ questions, onReply }: { questions: AgentQuestion[]; onRe
             <input
               value={other[q.question] ?? ''}
               onChange={(e) => {
-                setOther({ ...other, [q.question]: e.target.value })
-                // One answer only: typing replaces the pick.
-                if (!q.multiSelect && e.target.value) setPicked({ ...picked, [q.question]: [] })
+                const isReplacing = !q.multiSelect && e.target.value !== ''
+                setDraft({
+                  other: { ...other, [q.question]: e.target.value },
+                  // One answer only: typing replaces the pick.
+                  ...(isReplacing ? { picked: { ...picked, [q.question]: [] } } : {})
+                })
               }}
               onKeyDown={(e) => e.stopPropagation()}
               placeholder="Something else"

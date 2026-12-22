@@ -10,8 +10,12 @@ test.describe('with no file open', () => {
     const ask = page.getByTestId('toolbar-ai')
     await test.step('Ask AI is disabled, with the reason, until there is something to work on', async () => {
       await expect(ask).toBeDisabled()
-      await ask.hover({ force: true })
-      await expect(page.getByRole('tooltip')).toHaveText('Open a file or folder to ask Claude')
+      // One mouse move can land while the app is still mounting, so move again until it takes.
+      await expect(async () => {
+        await page.mouse.move(0, 0)
+        await ask.hover({ force: true })
+        await expect(page.getByRole('tooltip')).toHaveText('Open a file or folder to ask Claude', { timeout: 1500 })
+      }).toPass({ timeout: 15000 })
       if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, 'ask-disabled.png') })
       // The menu and shortcut must not open it behind the scenes either.
       await sendIPC(electronApp, 'menu:ai-assistant')

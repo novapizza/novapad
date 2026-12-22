@@ -151,24 +151,24 @@ interface ElectronAPI {
     document: (html: string) => Promise<{ success: boolean; error?: string }>
   }
 
-  /** Claude agent panel: one Claude Code session per window. See src/shared/claudeAgent.ts. */
+  /** Claude agent panel: one Claude Code session per open conversation. See src/shared/claudeAgent.ts. */
   agent: {
-    start: (request: AgentStartRequest) => Promise<AgentStartResult>
-    send: (message: AgentMessageRequest) => Promise<{ id: string | null; error: string | null }>
-    reply: (askId: string, reply: AgentReply) => Promise<void>
-    interrupt: () => Promise<{ error: string | null }>
-    setMode: (mode: AgentMode) => Promise<{ error: string | null }>
-    setModel: (model: string) => Promise<{ error: string | null }>
-    setEffort: (effort: AgentEffort | null) => Promise<{ error: string | null }>
-    notify: (notice: AgentNotice) => Promise<void>
-    rewind: (messageId: string) => Promise<{ files: string[]; error: string | null }>
+    start: (chatId: string, request: AgentStartRequest) => Promise<AgentStartResult>
+    send: (chatId: string, message: AgentMessageRequest) => Promise<{ id: string | null; error: string | null }>
+    reply: (chatId: string, askId: string, reply: AgentReply) => Promise<void>
+    interrupt: (chatId: string) => Promise<{ error: string | null }>
+    setMode: (chatId: string, mode: AgentMode) => Promise<{ error: string | null }>
+    setModel: (chatId: string, model: string) => Promise<{ error: string | null }>
+    setEffort: (chatId: string, effort: AgentEffort | null) => Promise<{ error: string | null }>
+    notify: (chatId: string, notice: AgentNotice) => Promise<void>
+    rewind: (chatId: string, messageId: string) => Promise<{ files: string[]; error: string | null }>
     sessions: (folder: string) => Promise<AgentSessionSummary[]>
     history: (folder: string, sessionId: string) => Promise<{ events: AgentEvent[]; error: string | null }>
     renameSession: (folder: string, id: string, title: string) => Promise<{ error: string | null }>
     archiveSession: (folder: string, id: string, isArchived: boolean) => Promise<{ error: string | null }>
     /** Null outside a git repository. */
     branch: (folder: string) => Promise<GitBranch | null>
-    stop: () => Promise<void>
+    stop: (chatId: string) => Promise<void>
   }
 
   /**

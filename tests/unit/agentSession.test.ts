@@ -5,7 +5,7 @@ import { afterAll, describe, expect, test, vi } from 'vitest'
 import type { PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }))
-const { describeAlways, followPath, isNetworkPath, placeWarning, replyResult } = await import('../../src/main/ai/agentSession')
+const { AgentSession, describeAlways, followPath, isNetworkPath, placeWarning, previewEdit, replyResult } = await import('../../src/main/ai/agentSession')
 
 const rule: PermissionUpdate = {
   type: 'addRules', behavior: 'allow', destination: 'localSettings', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }]
@@ -107,5 +107,59 @@ describe('isNetworkPath', () => {
     expect(isNetworkPath('\\\\host\\work\\x', '\\\\host\\work', 'win32')).toBe(false)
     expect(isNetworkPath('C:\\work\\x', 'C:\\work', 'win32')).toBe(false)
     expect(isNetworkPath('//host/share', '/work', 'darwin')).toBe(false)
+  })
+})
+
+describe('taking part of an edit', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'novapad-partial-'))
+  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'a.txt')
+  const write = { file_path: file, content: 'A\nb\nC\n' }
+  const edit = { file_path: file, old_string: 'a\nb\nc', new_string: 'A\nb\nC' }
+  const canPick = async (tool: string, input: unknown, text: string | Buffer): Promise<boolean | undefined> => {
+    fs.writeFileSync(file, text)
+    return (await previewEdit(tool, input, file))?.canPick
+  }
+
+  test('is offered only where the other lines come back as they were', async () => {
+    expect(await canPick('Write', write, 'a\nb\nc\n')).toBe(true)
+    expect(await canPick('Edit', edit, 'a\r\nb\r\nc\r\n')).toBe(true)
+    expect(await canPick('Write', write, 'a\r\nb\r\nc\r\n')).toBe(false)
+    expect(await canPick('Edit', edit, Buffer.from([...Buffer.from('a\nb\nc\n'), 0xe9]))).toBe(false)
+  })
+
+  const notices: string[] = []
+  const askAndKeepFirst = async (change: () => void, after: (session: { close: () => void }, abort: AbortController) => void = () => {}): Promise<unknown> => {
+    fs.writeFileSync(file, 'a\nb\nc\n')
+    let askId = ''
+    const session = new AgentSession({
+      folder: dir, mode: 'default', model: '', effort: null, resume: null,
+      emit: (e) => {
+        if (e.type === 'ask') askId = e.ask.id
+        if (e.type === 'notice') notices.push(e.text)
+      }
+    })
+    const { askUser } = session as unknown as { askUser: (tool: string, input: unknown, options: unknown) => Promise<unknown> }
+    const abort = new AbortController()
+    const answer = askUser('Write', write, { signal: abort.signal, toolUseID: 't1' })
+    await vi.waitFor(() => expect(askId).not.toBe(''))
+    change()
+    session.reply(askId, { action: 'allow', keep: [0] })
+    after(session, abort)
+    return answer
+  }
+
+  test('writes the picked parts', async () => {
+    expect(await askAndKeepFirst(() => {})).toMatchObject({ behavior: 'allow', updatedInput: { content: 'A\nb\nc\n' } })
+  })
+  test('writes nothing when the file changed meanwhile', async () => {
+    const answer = await askAndKeepFirst(() => fs.writeFileSync(file, 'a\nb\nc\nsomeone else\n'))
+    expect(answer).toMatchObject({ behavior: 'deny', message: expect.stringContaining('changed') })
+    expect(answer).not.toHaveProperty('interrupt')
+    expect(notices).toEqual([expect.stringContaining('Nothing was written')])
+  })
+  test('writes nothing when stopped or closed right after the click', async () => {
+    expect(await askAndKeepFirst(() => {}, (_session, abort) => abort.abort())).toMatchObject({ behavior: 'deny' })
+    expect(await askAndKeepFirst(() => {}, (session) => session.close())).toMatchObject({ behavior: 'deny' })
   })
 })

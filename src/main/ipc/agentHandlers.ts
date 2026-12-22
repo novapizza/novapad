@@ -5,6 +5,8 @@ import { ipcMain, type WebContents } from 'electron'
 import {
   isAgentEffort,
   isAgentMode,
+  isChatId,
+  MAX_CHATS,
   type AgentEnvelope,
   type AgentEvent,
   type AgentReply,
@@ -19,7 +21,7 @@ import { loadSdk } from '../ai/claudeAgent'
 import { readGitBranch } from '../ai/gitBranch'
 
 /**
- * IPC for the Claude agent panel: one session per window. Handlers don't throw;
+ * IPC for the Claude agent panel: one session per open conversation. Handlers don't throw;
  * they answer with an `error` the panel can show.
  */
 
@@ -27,20 +29,31 @@ const MAX_SESSIONS = 50
 const MAX_TITLE_CHARS = 200
 const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
-const sessions = new Map<number, { runId: string; folder: string; session: AgentSession }>()
+const sessions = new Map<string, { runId: string; folder: string; session: AgentSession }>()
 
-/** The newest start per window; an older one still waiting must not finish. */
-const latestStart = new Map<number, string>()
+/** A conversation's key: its window, and the panel's name for it. */
+const keyOf = (sender: WebContents, chatId: unknown): string => `${sender.id}:${isChatId(chatId) ? chatId : ''}`
 
-function stopFor(senderId: number): void {
-  latestStart.delete(senderId)
-  const current = sessions.get(senderId)
-  sessions.delete(senderId)
+/** The newest start per conversation; an older one still waiting must not finish. */
+const latestStart = new Map<string, string>()
+
+function stopChat(key: string): void {
+  latestStart.delete(key)
+  const current = sessions.get(key)
+  sessions.delete(key)
   current?.session.close()
 }
 
+/** Running or starting; one whose Claude Code ended doesn't count. */
+const chatsOf = (senderId: number): string[] =>
+  [...latestStart.keys()].filter((key) => key.startsWith(`${senderId}:`) && !sessions.get(key)?.session.closed)
+
+function stopFor(senderId: number): void {
+  for (const key of [...latestStart.keys()]) if (key.startsWith(`${senderId}:`)) stopChat(key)
+}
+
 export function stopAllAgents(): void {
-  for (const id of [...sessions.keys()]) stopFor(id)
+  for (const key of [...latestStart.keys()]) stopChat(key)
 }
 
 async function realFolder(folder: unknown): Promise<string | null> {
@@ -55,18 +68,24 @@ async function realFolder(folder: unknown): Promise<string | null> {
 
 const failed = (error: string | null): AgentStartResult => ({ runId: null, commands: [], models: [], error })
 
-async function start(raw: unknown, sender: WebContents): Promise<AgentStartResult> {
+async function start(chatId: unknown, raw: unknown, sender: WebContents): Promise<AgentStartResult> {
+  if (!isChatId(chatId)) return failed('Unknown conversation.')
+  const key = keyOf(sender, chatId)
   const req = (raw ?? {}) as { folder?: unknown; mode?: unknown; model?: unknown; effort?: unknown; resume?: unknown }
   const folder = await realFolder(req.folder)
   if (!folder) return failed("Couldn't open the folder. Open it again in the File Explorer.")
   if (!isAgentMode(req.mode)) return failed('Unknown mode.')
 
-  stopFor(sender.id)
+  stopChat(key)
+  if (chatsOf(sender.id).length >= MAX_CHATS) return failed(`Up to ${MAX_CHATS} conversations can be open. Close one first.`)
   const runId = randomUUID()
-  latestStart.set(sender.id, runId)
-  if (!(await ensureTrusted(folder, sender))) return { ...failed(null), isDeclined: true }
+  latestStart.set(key, runId)
+  if (!(await ensureTrusted(folder, sender))) {
+    if (latestStart.get(key) === runId) stopChat(key)
+    return { ...failed(null), isDeclined: true }
+  }
   // The conversation was replaced, or the window closed, while the question was up.
-  if (sender.isDestroyed() || latestStart.get(sender.id) !== runId) return failed('Starting was cancelled.')
+  if (sender.isDestroyed() || latestStart.get(key) !== runId) return failed('Starting was cancelled.')
 
   const session = new AgentSession({
     folder,
@@ -76,22 +95,22 @@ async function start(raw: unknown, sender: WebContents): Promise<AgentStartResul
     resume: typeof req.resume === 'string' && SESSION_ID.test(req.resume) ? req.resume : null,
     emit: (event: AgentEvent) => {
       if (sender.isDestroyed()) return
-      const envelope: AgentEnvelope = { runId, event }
+      const envelope: AgentEnvelope = { chatId, runId, event }
       sender.send('agent:event', envelope)
     }
   })
-  sessions.set(sender.id, { runId, folder, session })
+  sessions.set(key, { runId, folder, session })
   try {
     return { runId, ...(await session.start()), error: null }
   } catch (err) {
-    if (sessions.get(sender.id)?.runId === runId) sessions.delete(sender.id)
+    if (latestStart.get(key) === runId) stopChat(key)
     return failed((err as Error).message)
   }
 }
 
-/** Run a control request on the window's session, turning a failure into text. */
-async function control(sender: WebContents, run: (session: AgentSession) => Promise<void>): Promise<{ error: string | null }> {
-  const session = sessions.get(sender.id)?.session
+/** Run a control request on a conversation's session, turning a failure into text. */
+async function control(key: string, run: (session: AgentSession) => Promise<void>): Promise<{ error: string | null }> {
+  const session = sessions.get(key)?.session
   // Nothing running: the next start() carries the choice.
   if (!session || session.closed) return { error: null }
   try {
@@ -103,9 +122,10 @@ async function control(sender: WebContents, run: (session: AgentSession) => Prom
 }
 
 function isReply(raw: unknown): raw is AgentReply {
-  const r = raw as { action?: unknown; message?: unknown; answers?: unknown; mode?: unknown } | null
+  const r = raw as { action?: unknown; message?: unknown; answers?: unknown; mode?: unknown; keep?: unknown } | null
   switch (r?.action) {
     case 'allow':
+      return r.keep === undefined || (Array.isArray(r.keep) && r.keep.every(Number.isInteger))
     case 'always':
       return true
     case 'deny':
@@ -156,7 +176,7 @@ export function registerAgentHandlers(): void {
   /** Windows that already have a teardown listener. */
   const watched = new Set<number>()
 
-  ipcMain.handle('agent:start', (event, raw: unknown) => {
+  ipcMain.handle('agent:start', (event, chatId: unknown, raw: unknown) => {
     const { sender } = event
     if (!watched.has(sender.id)) {
       const { id } = sender
@@ -170,38 +190,38 @@ export function registerAgentHandlers(): void {
         if (details.isMainFrame && !details.isSameDocument) stopFor(id)
       })
     }
-    return start(raw, sender).catch((err: Error) => failed(err.message))
+    return start(chatId, raw, sender).catch((err: Error) => failed(err.message))
   })
 
-  ipcMain.handle('agent:send', (event, raw: unknown) => {
-    const session = sessions.get(event.sender.id)?.session
+  ipcMain.handle('agent:send', (event, chatId: unknown, raw: unknown) => {
+    const session = sessions.get(keyOf(event.sender, chatId))?.session
     if (!session || session.closed) return { id: null, error: 'Claude is not running.' }
     const message = sanitizeMessage(raw)
     if (!message) return { id: null, error: "That message can't be sent." }
     return { id: session.send(message), error: null }
   })
 
-  ipcMain.handle('agent:reply', (event, askId: unknown, reply: unknown) => {
-    if (typeof askId === 'string' && isReply(reply)) sessions.get(event.sender.id)?.session.reply(askId, reply)
+  ipcMain.handle('agent:reply', (event, chatId: unknown, askId: unknown, reply: unknown) => {
+    if (typeof askId === 'string' && isReply(reply)) sessions.get(keyOf(event.sender, chatId))?.session.reply(askId, reply)
   })
 
-  ipcMain.handle('agent:interrupt', (event) => control(event.sender, (s) => s.interrupt()))
-  ipcMain.handle('agent:set-mode', (event, mode: unknown) =>
-    isAgentMode(mode) ? control(event.sender, (s) => s.setMode(mode)) : { error: 'Unknown mode.' }
+  ipcMain.handle('agent:interrupt', (event, chatId: unknown) => control(keyOf(event.sender, chatId), (s) => s.interrupt()))
+  ipcMain.handle('agent:set-mode', (event, chatId: unknown, mode: unknown) =>
+    isAgentMode(mode) ? control(keyOf(event.sender, chatId), (s) => s.setMode(mode)) : { error: 'Unknown mode.' }
   )
-  ipcMain.handle('agent:set-model', (event, model: unknown) =>
-    typeof model === 'string' ? control(event.sender, (s) => s.setModel(model)) : { error: 'Unknown model.' }
+  ipcMain.handle('agent:set-model', (event, chatId: unknown, model: unknown) =>
+    typeof model === 'string' ? control(keyOf(event.sender, chatId), (s) => s.setModel(model)) : { error: 'Unknown model.' }
   )
-  ipcMain.handle('agent:set-effort', (event, effort: unknown) =>
-    effort === null || isAgentEffort(effort) ? control(event.sender, (s) => s.setEffort(effort)) : { error: 'Unknown effort.' }
+  ipcMain.handle('agent:set-effort', (event, chatId: unknown, effort: unknown) =>
+    effort === null || isAgentEffort(effort) ? control(keyOf(event.sender, chatId), (s) => s.setEffort(effort)) : { error: 'Unknown effort.' }
   )
-  ipcMain.handle('agent:notify', (event, notice: unknown) => {
-    const folder = sessions.get(event.sender.id)?.folder
+  ipcMain.handle('agent:notify', (event, chatId: unknown, notice: unknown) => {
+    const folder = sessions.get(keyOf(event.sender, chatId))?.folder
     if (folder && isAgentNotice(notice)) notifyAgent(notice, folder, event.sender)
   })
 
-  ipcMain.handle('agent:rewind', async (event, messageId: unknown) => {
-    const session = sessions.get(event.sender.id)?.session
+  ipcMain.handle('agent:rewind', async (event, chatId: unknown, messageId: unknown) => {
+    const session = sessions.get(keyOf(event.sender, chatId))?.session
     if (!session || session.closed || typeof messageId !== 'string') {
       return { files: [], error: 'Claude is not running. Send a message first.' }
     }
@@ -230,5 +250,5 @@ export function registerAgentHandlers(): void {
     const folder = await realFolder(rawFolder)
     return folder ? readGitBranch(folder) : null
   })
-  ipcMain.handle('agent:stop', (event) => stopFor(event.sender.id))
+  ipcMain.handle('agent:stop', (event, chatId: unknown) => stopChat(keyOf(event.sender, chatId)))
 }

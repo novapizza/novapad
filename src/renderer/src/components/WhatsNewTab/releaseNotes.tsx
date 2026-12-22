@@ -56,6 +56,8 @@ export const RELEASE_NOTES: ReleaseNote[] = [
             Code&apos;s safety check blocks risky steps, reopen, rename or archive past conversations, and undo Claude&apos;s file edits with the arrow that shows
             when you point at a message. You can also choose how hard Claude thinks, see the git branch it works on and how full the conversation is,
             and get a notification when Claude is done or needs you while you&apos;re in another app.
+            When an edit has several changes you can untick the ones you don&apos;t want, and up to five
+            conversations can work at once, each in its own tab.
             Needs Claude Code <span className="font-mono">2.1.327</span> or later.
           </>
         )
