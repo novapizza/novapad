@@ -57,7 +57,9 @@ Project context); it was removed on 2026-12-22. Gemini keeps the chat about the 
   time with the tab's, and asks when the disk copy is newer or gone.
 - **Bypass mode is not offered.** Main accepts only the four modes above. Auto-approve is Claude Code's own
   Auto mode: its safety check blocks risky steps, `ask` rules (secret files) still ask, and a step the
-  check can't look at comes to the user. The panel starts in Ask before edits; the mode isn't saved.
+  check can't look at comes to the user. The panel starts in the mode the user last picked
+  (`aiClaudeMode` in config.json; Ask before edits at first, or when the value isn't one of the four). A change
+  Claude Code makes itself, such as an approved plan, isn't saved.
 - **Opening a secret file asks first, a shell read doesn't.** `DENIED_FILES` become `ask` rules for the
   Read tool. Claude Code still runs `cat .env` or `grep -r` by itself, as read-only commands (tested
   2026-12-22). Same as the extension; a `deny` rule in the user's own Claude Code settings is the fix.

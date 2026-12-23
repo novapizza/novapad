@@ -31,7 +31,7 @@ export async function ensureTrusted(folder: string, sender: WebContents): Promis
     defaultId: 1,
     cancelId: 1,
     message: `Do you trust the files in “${path.basename(folder) || folder}”?`,
-    detail: `Claude will work in ${folder}.\n\nIt asks before it edits files or runs commands, but this folder's own Claude settings, hooks and MCP servers can run programs without asking. Only continue if you trust where the folder came from.`
+    detail: `Claude will work in ${folder}.\n\nThe mode picked in the panel decides what it asks about first, and this folder's own Claude settings, hooks and MCP servers can run programs without asking. Only continue if you trust where the folder came from.`
   }
   const win = BrowserWindow.fromWebContents(sender)
   const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)

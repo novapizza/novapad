@@ -332,6 +332,13 @@ export function AiSection() {
             </button>
           </Controls>
         </Row>
+        <ToggleRow
+          label="Animate while answering"
+          description="Plays a small pixel skirmish in the chat box while the AI works on an answer."
+          checked={config.aiComposerAnimation}
+          def={CONFIG_DEFAULTS.aiComposerAnimation}
+          onChange={(v) => set('aiComposerAnimation', v)}
+        />
         {isClaude ? (
           <ToggleRow
             label="Notify when Claude needs you"
@@ -343,13 +350,6 @@ export function AiSection() {
         ) : (
           // The rest is about the chat, which Claude doesn't use.
           <>
-            <ToggleRow
-              label="Animate while answering"
-              description="Plays a small pixel skirmish in the chat box while an answer streams."
-              checked={config.aiComposerAnimation}
-              def={CONFIG_DEFAULTS.aiComposerAnimation}
-              onChange={(v) => set('aiComposerAnimation', v)}
-            />
             <Row label="Send by default" description="What goes with a question unless you pick otherwise in the chat.">
               <Controls>
                 {config.aiDefaultContext !== CONFIG_DEFAULTS.aiDefaultContext && (

@@ -2,7 +2,7 @@ import fs from 'fs'
 import path from 'path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import type { AgentEvent } from '../src/shared/claudeAgent'
-import { test, expect, sendIPC, tempDir, stubConfirmDialog } from './fixtures'
+import { test, expect, launchApp, makeUserDataDir, sendIPC, tempDir, stubConfirmDialog } from './fixtures'
 
 /**
  * The agent panel's look and controls against a stand-in for Claude Code: main
@@ -107,7 +107,14 @@ test('the panel shows a whole turn and its controls work', async ({ electronApp,
     result('t4', 'FAIL test/greet.test.js\nexpected "Hello Pip"', [], true)
   )
   await expect(page.getByTestId('agent-tool')).toHaveCount(4)
+  const battle = page.getByTestId('ai-composer-battle')
+  await expect(battle, 'the skirmish plays while Claude works').toHaveAttribute('data-running', 'true')
+  await expect(battle).toHaveCSS('opacity', '0.9')
   await shot(page, 'ui-working')
+  await page.getByTestId('agent-input').fill('Also')
+  await expect(battle, 'and fades back behind typed text').toHaveCSS('opacity', '0.3')
+  await shot(page, 'ui-working-typing')
+  await page.getByTestId('agent-input').fill('')
 
   await say(
     electronApp,
@@ -116,6 +123,7 @@ test('the panel shows a whole turn and its controls work', async ({ electronApp,
     { type: 'turn-end', error: null }
   )
   await expect(page.getByTestId('agent-context-use')).toBeVisible()
+  await expect(battle).toHaveAttribute('data-running', 'false')
   await test.step('the widest labels fit on one line', async () => {
     const top = async (id: string): Promise<number> => (await page.getByTestId(id).boundingBox())!.y
     await page.getByTestId('agent-mode').locator('select').selectOption('acceptEdits')
@@ -130,6 +138,7 @@ test('the panel shows a whole turn and its controls work', async ({ electronApp,
 
   await page.getByTestId('agent-input').fill('Yes, update it')
   await page.getByTestId('agent-send').click()
+  await expect(battle).toHaveAttribute('data-running', 'true')
   await say(electronApp, {
     type: 'ask',
     ask: {
@@ -138,6 +147,7 @@ test('the panel shows a whole turn and its controls work', async ({ electronApp,
     }
   })
   await expect(page.getByTestId('agent-ask-permission')).toBeVisible()
+  await expect(battle, 'it stops while Claude waits for an answer').toHaveAttribute('data-running', 'false')
   await shot(page, 'ui-ask')
   await page.getByTestId('agent-allow').click()
   await expect.poll(() => calls(electronApp, 'agent:reply')).toEqual([['chat-1', 'a1', { action: 'allow' }]])
@@ -314,6 +324,62 @@ test('the panel shows a whole turn and its controls work', async ({ electronApp,
     await expect.poll(() => page.getByTestId('agent-transcript').evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight))).toBeLessThanOrEqual(1)
     await page.emulateMedia({ reducedMotion: null })
   })
+
+  await test.step('the skirmish can be turned off in Settings with Claude chosen', async () => {
+    await expect(battle).toHaveCount(1)
+    await sendIPC(electronApp, 'menu:settings-open')
+    await page.getByTestId('settings-category-ai').click()
+    const toggle = page.getByRole('switch', { name: 'Animate while answering' })
+    await toggle.scrollIntoViewIfNeeded()
+    await shot(page, 'ui-settings')
+    await toggle.click()
+    await expect(battle).toHaveCount(0)
+  })
+})
+
+test('the mode you pick is there the next time NovaPad opens', async () => {
+  const root = fs.realpathSync(tempDir('novapad-agent-mode-'))
+  const dir = makeUserDataDir({ aiEnabled: true, aiProvider: 'claude-agent', aiModel: 'opus' })
+  const configFile = path.join(dir, 'config', 'config.json')
+  const savedMode = (): unknown => JSON.parse(fs.readFileSync(configFile, 'utf8')).aiClaudeMode
+  const inPanel = async (run: (app: ElectronApplication, page: Page) => Promise<void>): Promise<void> => {
+    const { app, page } = await launchApp(dir)
+    try {
+      await fakeClaude(app)
+      await sendIPC(app, 'menu:folder-open', root)
+      await sendIPC(app, 'menu:ai-assistant')
+      await run(app, page)
+    } finally {
+      await app.close()
+    }
+  }
+  const select = (page: Page): ReturnType<Page['locator']> => page.getByTestId('agent-mode').locator('select')
+
+  await inPanel(async (_app, page) => {
+    await expect(select(page)).toHaveValue('default')
+    await select(page).selectOption('plan')
+    await expect.poll(savedMode).toBe('plan')
+  })
+
+  await inPanel(async (app, page) => {
+    await expect(select(page)).toHaveValue('plan')
+    await page.getByTestId('agent-input').fill('Hello')
+    await page.getByTestId('agent-send').click()
+    await expect.poll(async () => (await calls(app, 'agent:start'))[0]?.[1]).toMatchObject({ mode: 'plan' })
+    await expect(page.getByTestId('agent-user')).toBeVisible()
+    // Approving a plan changes this conversation, not what the user picked.
+    await say(app, { type: 'mode', mode: 'acceptEdits' })
+    await expect(select(page)).toHaveValue('acceptEdits')
+    await page.waitForTimeout(700)
+    expect(savedMode()).toBe('plan')
+  })
+
+  const config = JSON.parse(fs.readFileSync(configFile, 'utf8'))
+  fs.writeFileSync(configFile, JSON.stringify({ ...config, aiClaudeMode: 'bypassPermissions' }))
+  await inPanel(async (_app, page) => {
+    await expect(select(page), 'a mode the panel does not offer is ignored').toHaveValue('default')
+  })
+  fs.rmSync(dir, { recursive: true, force: true })
 })
 
 test('several conversations stay open and work at the same time', async ({ electronApp, page }) => {
