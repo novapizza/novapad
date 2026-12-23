@@ -83,6 +83,25 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         )
       },
       {
+        title: 'Keep your Claude mode',
+        body: (
+          <>
+            The mode you pick in Claude&apos;s prompt box, such as <strong>Plan only</strong> or{' '}
+            <strong>Auto-approve</strong>, is still chosen the next time you open NovaPad.
+          </>
+        )
+      },
+      {
+        title: 'Watch the skirmish while Claude works',
+        body: (
+          <>
+            The pixel squads and their robot now play in Claude&apos;s prompt box too, and stop when
+            Claude needs your answer. Turn them off in{' '}
+            <strong>Settings › AI assistant › Animate while answering</strong>.
+          </>
+        )
+      },
+      {
         title: 'Ask Claude, through your own Claude Code',
         body: (
           <>

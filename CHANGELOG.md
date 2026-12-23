@@ -10,6 +10,13 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
 
 ## [Unreleased]
 
+### Added
+- **The pixel skirmish plays for Claude too.** It runs in the prompt box while Claude works and
+  stops when Claude needs your answer. Settings › AI assistant › Animate while answering turns it
+  off for both.
+- **Ask Claude remembers your mode.** Ask before edits, Edit automatically, Auto-approve or Plan
+  only: the one you picked last is chosen the next time you open NovaPad.
+
 ## [1.9.0]
 
 ### Added

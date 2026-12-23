@@ -14,6 +14,7 @@ import { editorRegistry } from '../../../utils/editorRegistry'
 import { Icon, type IconComponent } from '../../nova/Icon'
 import { BarButton, BarSelect, COMPOSER_INPUT, ComposerBar, ComposerBox, SendButton, StopButton } from '../ComposerParts'
 import { MENU_BOX, MENU_ROW } from '../../nova/button-classes'
+import { ComposerBattle } from '../ComposerBattle'
 import { AttachmentChips } from './AttachmentChips'
 
 const MODES: { value: AgentMode; label: string }[] = [
@@ -46,6 +47,9 @@ export function AgentComposer({ folder, isDisabled }: AgentComposerProps): React
   const setDraft = useAgentStore((s) => s.setDraft)
   const isBusy = useAgentChat((c) => c.timeline.isBusy)
   const isStarting = useAgentChat((c) => c.isStarting)
+  // Not while Claude waits for an answer: then it's the user's turn.
+  const isWorking = useAgentChat((c) => (c.timeline.isBusy || c.sending !== null) && c.timeline.asks.length === 0)
+  const isAnimationOn = useConfigStore((s) => s.aiComposerAnimation)
   const mode = useAgentChat((c) => c.timeline.mode)
   const isLoadingHistory = useAgentChat((c) => c.isLoadingHistory)
   const attachments = useAgentChat((c) => c.draftAttachments)
@@ -141,22 +145,26 @@ export function AgentComposer({ folder, isDisabled }: AgentComposerProps): React
             )}
           </div>
         )}
-        <textarea
-          ref={inputRef}
-          value={draft}
-          disabled={isDisabled}
-          onChange={(e) => {
-            setDraft(e.target.value)
-            menu.update(e.target.value, e.target.selectionStart)
-          }}
-          onKeyDown={onKeyDown}
-          onBlur={menu.close}
-          onPaste={onPaste}
-          placeholder={isBusy ? 'Add a message for when Claude is done…' : 'Ask Claude. / for commands, @ for files'}
-          aria-label="Message to Claude"
-          className={COMPOSER_INPUT}
-          data-testid="agent-input"
-        />
+        <div className="relative">
+          <textarea
+            ref={inputRef}
+            value={draft}
+            disabled={isDisabled}
+            onChange={(e) => {
+              setDraft(e.target.value)
+              menu.update(e.target.value, e.target.selectionStart)
+            }}
+            onKeyDown={onKeyDown}
+            onBlur={menu.close}
+            onPaste={onPaste}
+            placeholder={isBusy ? 'Add a message for when Claude is done…' : 'Ask Claude. / for commands, @ for files'}
+            aria-label="Message to Claude"
+            className={COMPOSER_INPUT}
+            data-testid="agent-input"
+          />
+          {/* The "Claude is working" signal; fades back while you type the next message. */}
+          {isAnimationOn && <ComposerBattle active={isWorking} dimmed={draft.length > 0} />}
+        </div>
         <ComposerBar>
           <BarButton icon={Paperclip} onClick={() => pickerRef.current?.click()} disabled={isDisabled} label="Attach files" tip="Attach files, or drop them here" testId="agent-attach" />
           <input

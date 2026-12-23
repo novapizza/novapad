@@ -84,7 +84,12 @@ let saveBeforeSend: SaveBeforeSend = () => Promise.resolve(true)
 
 let chatCount = 0
 /** An id is never used twice, so anything late for a closed conversation finds none. */
-const newChat = (change: Partial<AgentChat> = {}): AgentChat => ({ ...EMPTY_CHAT, ...change, id: `chat-${++chatCount}` })
+const newChat = (change: Partial<AgentChat> = {}): AgentChat => ({
+  ...EMPTY_CHAT,
+  timeline: { ...EMPTY_TIMELINE, mode: useConfigStore.getState().aiClaudeMode },
+  ...change,
+  id: `chat-${++chatCount}`
+})
 
 export const useAgentStore = create<AgentState>((set, get) => {
   const chatOf = (id: string): AgentChat | undefined => get().chats.find((c) => c.id === id)
@@ -260,10 +265,12 @@ export const useAgentStore = create<AgentState>((set, get) => {
     setMode: async (mode) => {
       const { id, runId, timeline } = active()
       update(id, (c) => ({ timeline: { ...c.timeline, mode } }))
+      // Only what the user picks is kept for next time, not a change Claude Code makes.
+      const remember = (): void => useConfigStore.getState().setProp('aiClaudeMode', mode)
       // Not running yet: start() carries the choice.
-      if (!runId) return
+      if (!runId) return remember()
       const { error } = await window.api.agent.setMode(id, mode)
-      if (!error) return
+      if (!error) return remember()
       update(id, (c) => ({ timeline: { ...c.timeline, mode: timeline.mode } }))
       toast("Couldn't change the mode", 'error', { detail: error })
     },
@@ -440,6 +447,13 @@ export const useAgentChat = <T>(select: (chat: AgentChat) => T): T => useAgentSt
 useUIStore.subscribe(({ workspaceFolder }) => {
   const { folder, useFolder: showFolder } = useAgentStore.getState()
   if (folder !== null && workspaceFolder !== folder) showFolder(workspaceFolder)
+})
+/** The first conversation is made before the settings are read. */
+useConfigStore.subscribe(({ loaded, aiClaudeMode: mode }, previous) => {
+  if (!loaded || previous.loaded) return
+  useAgentStore.setState(({ chats }) => ({
+    chats: chats.map((c) => (isBlankChat(c) && !c.runId && !c.isStarting ? { ...c, timeline: { ...c.timeline, mode } } : c))
+  }))
 })
 useConfigStore.subscribe(({ aiEnabled, aiProvider }) => {
   const { chats, closeAllChats } = useAgentStore.getState()

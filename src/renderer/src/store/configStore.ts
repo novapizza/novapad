@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { AgentEffort } from '../../../shared/claudeAgent'
+import { isAgentMode, type AgentEffort, type AgentMode } from '../../../shared/claudeAgent'
 import {
   EDITOR_COLOURS_DEFAULT, VSCODE_COLOURS_DEFAULT, cleanEditorColours, cleanVscodeColours, migrateTheme,
   type EditorColours, type ThemeSource
@@ -93,6 +93,8 @@ export interface AppConfig {
   aiComposerAnimation: boolean
   /** How hard Claude thinks; '' leaves it to Claude Code. */
   aiClaudeEffort: AgentEffort | ''
+  /** What Claude may do without asking, as last picked in the panel. */
+  aiClaudeMode: AgentMode
   /** Tell the user when Claude is done or needs them, while they're in another app. */
   aiClaudeNotify: boolean
   /** What document context accompanies a prompt by default.
@@ -143,6 +145,7 @@ export const CONFIG_DEFAULTS: AppConfig = {
   aiModel: 'gemini-3.5-flash',
   aiComposerAnimation: true,
   aiClaudeEffort: '',
+  aiClaudeMode: 'default',
   aiClaudeNotify: true,
   aiDefaultContext: 'auto',
   aiMaxContextChars: 200000
@@ -178,7 +181,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         delete (parsed as Record<string, unknown>).windowZoomLevel
         const vscodeColours = cleanVscodeColours(parsed.vscodeColours)
         const themeSource: ThemeSource = parsed.themeSource === 'vscode' ? 'vscode' : 'novapad'
-        set({ ...CONFIG_DEFAULTS, ...parsed, theme, editorColours, vscodeColours, themeSource, loaded: true })
+        // A damaged or hand-edited value must not reach Claude Code: ask before edits.
+        const aiClaudeMode = isAgentMode(parsed.aiClaudeMode) ? parsed.aiClaudeMode : CONFIG_DEFAULTS.aiClaudeMode
+        set({ ...CONFIG_DEFAULTS, ...parsed, theme, editorColours, vscodeColours, themeSource, aiClaudeMode, loaded: true })
         if (migrated || legacyZoom) void get().save()
       } else {
         set({ loaded: true })
