@@ -16,6 +16,10 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
   off for both.
 - **Ask Claude remembers your mode.** Ask before edits, Edit automatically, Auto-approve or Plan
   only: the one you picked last is chosen the next time you open NovaPad.
+- **Workspaces.** The File browser holds several folders at once (Add folder to workspace, in its
+  header or the File menu), each with its own tree. Save the set as a named workspace, then
+  rename, load or delete it from the workspace menu. Go to file and Find in files search every
+  folder; the terminal and Claude start in the first one.
 
 ## [1.9.0]
 
