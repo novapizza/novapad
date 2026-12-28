@@ -139,6 +139,7 @@ export function MenuBar({
 
   const [recentFiles, setRecentFiles] = useState<string[]>([])
   const workspaceFolder = useUIStore((s) => s.workspaceFolder)
+  const workspaceRootCount = useUIStore((s) => s.workspaceFolders.length)
   const zoomEnabled = zoomItemsEnabled(useInterfaceSizeStore((s) => s.size))
   const {
     showToolbar, showStatusBar, showSidebar,
@@ -192,7 +193,8 @@ export function MenuBar({
       { label: '&New file', keyId: 'file.new', action: onNew },
       { label: '&Open file…', keyId: 'file.open', action: onOpen },
       { label: 'Open &folder…', keyId: 'file.openFolder', action: onOpenFolder },
-      { label: 'Close folder', disabled: !workspaceFolder, action: cmd('file.closeFolder') },
+      { label: 'Add folder to &workspace…', keyId: 'file.addFolderToWorkspace', disabled: !workspaceFolder, action: cmd('file.addFolderToWorkspace') },
+      { label: workspaceRootCount > 1 ? 'Close workspace' : 'Close folder', disabled: !workspaceFolder, action: cmd('file.closeFolder') },
       { label: '&Save', keyId: 'file.save', action: onSave },
       { label: 'Save &as…', keyId: 'file.saveAs', action: onSaveAs },
       { label: 'Sa&ve all', keyId: 'file.saveAll', action: onSaveAll },
