@@ -12,6 +12,7 @@ import { EmptyState, Wait } from '../nova/Feedback'
 import { SearchField } from '../QuickPick/SearchField'
 import { KeyCaps, bindingKeys } from './KeyCaps'
 import { rootLabels } from '../../utils/workspaces'
+import { isWindows } from '../../utils/platform'
 
 /**
  * One overlay, two modes. A leading `>` searches commands; anything else
@@ -134,7 +135,14 @@ export function CommandPalette(): React.ReactElement | null {
     )
       .then((results) => {
         if (cancelled) return
-        const files = results.flatMap((r) => r.files)
+        // Nested roots list the same file twice: keep the first.
+        const seen = new Set<string>()
+        const files = results.flatMap((r) => r.files).filter((f) => {
+          const key = isWindows() ? norm(f.path).toLowerCase() : norm(f.path)
+          if (seen.has(key)) return false
+          seen.add(key)
+          return true
+        })
         setAllFiles(files.slice(0, MAX_FILES))
         setTruncated(files.length > MAX_FILES || results.some((r) => r.truncated))
       })

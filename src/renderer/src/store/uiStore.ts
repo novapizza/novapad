@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { SchemaModel } from '../utils/schemaParse/types'
 import type { ReactNode } from 'react'
 import { toast } from '../lib/toast'
-import { addFolder, removeFolder, samePath } from '../utils/workspaces'
+import { addFolder, ownerRoot, removeFolder, samePath } from '../utils/workspaces'
 import { isWindows } from '../utils/platform'
 import type { PanelBounds, TerminalPanelState, TerminalPlacement } from '../../../shared/terminal'
 
@@ -399,12 +399,16 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
   setWorkspaceFolder: (path) =>
     set({ workspaceFolder: path, workspaceFolders: path ? [path] : [], activeWorkspaceId: null }),
-  setWorkspaceFolders: (folders, activeId) =>
+  setWorkspaceFolders: (folders, activeId) => {
+    // Deduped the same way Add folder is, so a hand-edited list can't repeat a root.
+    const ci = isWindows()
+    const unique = folders.reduce<string[]>((acc, f) => addFolder(acc, f, ci).folders, [])
     set((s) => ({
-      workspaceFolders: [...folders],
-      workspaceFolder: folders[0] ?? null,
+      workspaceFolders: unique,
+      workspaceFolder: unique[0] ?? null,
       activeWorkspaceId: activeId === undefined ? s.activeWorkspaceId : activeId
-    })),
+    }))
+  },
   addWorkspaceFolder: (path) => {
     const { folders, added } = addFolder(get().workspaceFolders, path, isWindows())
     if (added) set({ workspaceFolders: folders, workspaceFolder: folders[0] ?? null })
@@ -412,16 +416,14 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
   removeWorkspaceFolder: (path) => {
     const ci = isWindows()
-    const folders = removeFolder(get().workspaceFolders, path, ci)
-    const root = path.replace(/\\/g, '/').replace(/\/+$/, '') + '/'
-    const under = (p: string): boolean => {
-      const n = p.replace(/\\/g, '/')
-      return samePath(n, path, ci) || (ci ? n.toLowerCase().startsWith(root.toLowerCase()) : n.startsWith(root))
-    }
+    const before = get().workspaceFolders
+    const removed = before.find((r) => samePath(r, path, ci)) ?? path
+    const folders = removeFolder(before, path, ci)
+    // Only paths this root owned: with nested roots, the inner root keeps its own.
     set((s) => ({
       workspaceFolders: folders,
       workspaceFolder: folders[0] ?? null,
-      expandedFolders: s.expandedFolders.filter((p) => !under(p))
+      expandedFolders: s.expandedFolders.filter((p) => ownerRoot(before, p, ci) !== removed)
     }))
   },
   refreshFolder: () => set((s) => ({ folderRevision: s.folderRevision + 1 })),

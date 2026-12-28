@@ -45,15 +45,15 @@ async function goToFile(page: Page, query: string): Promise<void> {
   await expect(palette).toHaveCount(0)
 }
 
-test('workspace: several roots, save, rename, close, load, missing root, restore', async ({ electronApp, page, userDataDir }) => {
+test('workspace: several roots, save, rename, search, close, load, missing root, restore', async ({ electronApp, page, userDataDir }) => {
   const base = tempDir('e2e-workspace-')
   // Same basename under different parents: labels must tell them apart.
   const a = path.join(base, 'alpha', 'src')
   const b = path.join(base, 'beta', 'src')
   fs.mkdirSync(a, { recursive: true })
   fs.mkdirSync(b, { recursive: true })
-  fs.writeFileSync(path.join(a, 'apple.txt'), 'a')
-  fs.writeFileSync(path.join(b, 'banana.txt'), 'b')
+  fs.writeFileSync(path.join(a, 'apple.txt'), 'needle in apple\n')
+  fs.writeFileSync(path.join(b, 'banana.txt'), 'needle in banana\n')
   const sidebar = sidebarOf(page)
 
   try {
@@ -108,6 +108,22 @@ test('workspace: several roots, save, rename, close, load, missing root, restore
       await expect(sidebar.getByTestId('workspace-dirty')).toHaveCount(0)
     })
 
+    await test.step('Find in files with "All workspace folders" finds hits in both roots', async () => {
+      await sendIPC(electronApp, 'menu:find-in-files')
+      const dialog = page.getByRole('dialog', { name: 'Find' })
+      const input = dialog.getByPlaceholder('Find', { exact: true })
+      await input.waitFor({ timeout: 5_000 })
+      await expect(dialog.getByTestId('fif-all-roots')).toBeChecked()
+      await expect(dialog.getByRole('textbox', { name: 'Folder' })).toBeDisabled()
+      await input.fill('needle')
+      await input.press('Enter')
+      const headers = page.getByTestId('find-result-header')
+      await expect(headers).toHaveCount(2, { timeout: 10_000 })
+      await expect(headers.filter({ hasText: 'apple.txt' })).toHaveCount(1)
+      await expect(headers.filter({ hasText: 'banana.txt' })).toHaveCount(1)
+      await page.keyboard.press('Escape')
+    })
+
     await test.step('Close workspace, then load "Proj 2" from the empty state', async () => {
       await menuTrigger(page).click()
       await menuItem(page, 'Close workspace').click()
@@ -128,32 +144,60 @@ test('workspace: several roots, save, rename, close, load, missing root, restore
       await expect(sidebar.getByText('banana.txt')).toBeVisible()
     })
 
-    await test.step('a second launch restores the roots and the active workspace', async () => {
+    await test.step('a real relaunch restores the roots and the active workspace', async () => {
       const saved = JSON.parse(fs.readFileSync(path.join(userDataDir, 'config', 'workspaces.json'), 'utf8'))
       expect(saved.version).toBe(1)
-      const proj = saved.workspaces.find((w: { name: string }) => w.name === 'Proj 2')
-      expect(proj.folders).toEqual([a, b])
+      expect(saved.workspaces.find((w: { name: string }) => w.name === 'Proj 2').folders).toEqual([a, b])
 
       fs.mkdirSync(a, { recursive: true })
-      const second = makeUserDataDir()
-      fs.writeFileSync(path.join(second, 'config', 'workspaces.json'), JSON.stringify(saved), 'utf8')
+      // restoreSession drops E2E_TEST, so closing the window saves the session as it does for users.
+      const profile = makeUserDataDir()
+      try {
+        const first = await launchApp(profile, { restoreSession: true })
+        try {
+          await sendIPC(first.app, 'ui:toggle-sidebar', true)
+          await sendIPC(first.app, 'menu:folder-open', a)
+          await sendIPC(first.app, 'menu:folder-add', b)
+          await expect(rootLabels(first.page)).toHaveText(['src — alpha', 'src — beta'])
+          await nameWorkspace(first.page, 'Save as…', 'Relaunch')
+          await expect(sidebarOf(first.page).getByTestId('workspace-name')).toHaveText('Relaunch')
+        } finally {
+          await first.app.close()
+        }
+        const session = JSON.parse(fs.readFileSync(path.join(profile, 'config', 'session.json'), 'utf8'))
+        expect(session.workspaceFolders).toEqual([a, b])
+
+        const second = await launchApp(profile, { restoreSession: true })
+        try {
+          await expect(rootLabels(second.page)).toHaveText(['src — alpha', 'src — beta'], { timeout: 10_000 })
+          await expect(sidebarOf(second.page).getByTestId('workspace-name')).toHaveText('Relaunch')
+          await expect(sidebarOf(second.page).getByTestId('workspace-dirty')).toHaveCount(0)
+        } finally {
+          await second.app.close()
+        }
+      } finally {
+        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 })
+      }
+    })
+
+    await test.step('an old session with only workspaceFolder restores as one root', async () => {
+      const profile = makeUserDataDir()
       fs.writeFileSync(
-        path.join(second, 'config', 'session.json'),
+        path.join(profile, 'config', 'session.json'),
         JSON.stringify({
           version: 4, files: [], virtualTabs: [], activeIndex: 0,
-          workspaceFolder: a, workspaceFolders: [a, b], activeWorkspaceId: proj.id,
-          sidebarVisible: true, sidebarPanel: 'files'
+          workspaceFolder: b, sidebarVisible: true, sidebarPanel: 'files'
         }),
         'utf8'
       )
-      const { app, page: page2 } = await launchApp(second, { restoreSession: true })
+      const { app, page: old } = await launchApp(profile, { restoreSession: true })
       try {
-        await expect(rootLabels(page2)).toHaveText(['src — alpha', 'src — beta'], { timeout: 10_000 })
-        await expect(sidebarOf(page2).getByTestId('workspace-name')).toHaveText('Proj 2')
-        await expect(sidebarOf(page2).getByTestId('workspace-dirty')).toHaveCount(0)
+        await expect(rootLabels(old)).toHaveText(['src'], { timeout: 10_000 })
+        await expect(sidebarOf(old).getByText('banana.txt')).toBeVisible()
+        await expect(sidebarOf(old).getByTestId('workspace-name')).toHaveText('Workspace')
       } finally {
         await app.close()
-        fs.rmSync(second, { recursive: true, force: true, maxRetries: 3 })
+        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 })
       }
     })
   } finally {

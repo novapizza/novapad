@@ -636,6 +636,9 @@ export function useSearchEngine() {
       const newSearchId = (): string => `s_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
       let searchId = newSearchId()
       let dirIndex = 0
+      // Files scanned in the folders already done, so the count keeps rising across folders.
+      let scannedBase = 0
+      let lastScanned = 0
       const api = (window.api as any)
 
       // Cleanup any previous search listeners + cancel in-flight worker
@@ -694,7 +697,8 @@ export function useSearchEngine() {
       api.on('search:progress', (payload: { searchId: string; scanned: number }) => {
         if (payload.searchId !== searchId) return
         console.log(`[Renderer][${searchId}] progress: scanned=${payload.scanned} elapsed=${Math.round(performance.now()-t0)}ms`)
-        useSearchStore.getState().setSearchProgress({ scanned: payload.scanned })
+        lastScanned = payload.scanned
+        useSearchStore.getState().setSearchProgress({ scanned: scannedBase + payload.scanned })
       })
 
       api.on('search:done', (payload: { searchId: string; totalHits?: number; durationMs?: number; error?: string }) => {
@@ -704,6 +708,8 @@ export function useSearchEngine() {
         // listeners and the result set. (Cancel removes these listeners.)
         if (!payload.error && dirIndex + 1 < dirs.length) {
           dirIndex++
+          scannedBase += lastScanned
+          lastScanned = 0
           searchId = newSearchId()
           useSearchStore.getState().setCurrentSearchId(searchId)
           startSearch(dirs[dirIndex])
@@ -749,34 +755,38 @@ export function useSearchEngine() {
       })
 
       // Fire search — returns immediately with { searchId } or { error }
-      const startSearch = (dir: string): void => { api.search.start({
-        searchId,
-        pattern: built.pattern,
-        isRegex: built.isRegex,
-        isCaseSensitive: opts.isCaseSensitive,
-        isWholeWord: opts.isWholeWord,
-        directory: dir,
-        fileFilter,
-        isRecursive
-      }).then((result: { error?: string }) => {
-        if (result?.error) {
-          api.off('search:chunk')
-          api.off('search:progress')
-          api.off('search:done')
-          useSearchStore.getState().setCurrentSearchId(null)
-          useSearchStore.getState().setSearchProgress(null)
-          setIsSearching(false)
-          addToast("Couldn't search files", 'error', { detail: result.error })
-        }
-      }).catch((err: Error) => {
+      // A failed start ends the whole run, unless a newer search (or the next
+      // folder of this one) has taken over by the time the error arrives.
+      const failStart = (id: string, detail: string): void => {
+        if (useSearchStore.getState().currentSearchId !== id) return
         api.off('search:chunk')
         api.off('search:progress')
         api.off('search:done')
+        if (flushTimerRef.current) {
+          clearInterval(flushTimerRef.current)
+          flushTimerRef.current = null
+        }
+        flushBuffer()
         useSearchStore.getState().setCurrentSearchId(null)
         useSearchStore.getState().setSearchProgress(null)
         setIsSearching(false)
-        addToast("Couldn't search files", 'error', { detail: err.message })
-      }) }
+        addToast("Couldn't search files", 'error', { detail })
+      }
+      const startSearch = (dir: string): void => {
+        const id = searchId
+        api.search.start({
+          searchId: id,
+          pattern: built.pattern,
+          isRegex: built.isRegex,
+          isCaseSensitive: opts.isCaseSensitive,
+          isWholeWord: opts.isWholeWord,
+          directory: dir,
+          fileFilter,
+          isRecursive
+        }).then((result: { error?: string }) => {
+          if (result?.error) failStart(id, result.error)
+        }).catch((err: Error) => failStart(id, err.message))
+      }
       startSearch(dirs[0])
     },
     [pushPatternHistory, setIsSearching, addToast]

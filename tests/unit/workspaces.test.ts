@@ -3,6 +3,8 @@ import {
   addFolder,
   deleteWorkspace,
   isWorkspaceDirty,
+  needsBackup,
+  ownerRoot,
   parseWorkspaces,
   removeFolder,
   renameWorkspace,
@@ -134,5 +136,29 @@ describe('isWorkspaceDirty', () => {
   it('is dirty when reordered or changed', () => {
     expect(isWorkspaceDirty(saved, ['/b', '/a'], false)).toBe(true)
     expect(isWorkspaceDirty(saved, ['/a'], false)).toBe(true)
+  })
+})
+
+describe('needsBackup', () => {
+  it('is false for a missing file or a fully valid one', () => {
+    expect(needsBackup(null)).toBe(false)
+    expect(needsBackup(serializeWorkspaces([{ id: 'a', name: 'A', folders: ['/a'] }]))).toBe(false)
+  })
+  it('is true when parsing would lose data', () => {
+    expect(needsBackup('')).toBe(true)
+    expect(needsBackup('{bad')).toBe(true)
+    expect(needsBackup('[]')).toBe(true)
+    expect(needsBackup('{"version":2,"workspaces":[]}')).toBe(true)
+    expect(needsBackup('{"version":1,"workspaces":[{"id":"a","name":"A","folders":["/a"]},{"name":1}]}')).toBe(true)
+  })
+})
+
+describe('ownerRoot', () => {
+  it('picks the deepest root holding the path', () => {
+    const roots = ['C:\\w', 'C:\\w\\inner', 'D:/other']
+    expect(ownerRoot(roots, 'c:/w/inner/x/y.txt', true)).toBe('C:\\w\\inner')
+    expect(ownerRoot(roots, 'C:\\w\\a', true)).toBe('C:\\w')
+    expect(ownerRoot(roots, 'C:\\w', true)).toBe('C:\\w')
+    expect(ownerRoot(roots, 'C:\\wx\\a', true)).toBeNull()
   })
 })

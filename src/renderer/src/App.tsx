@@ -408,7 +408,10 @@ export default function App() {
     window.api.on('menu:folder-add', (...args) => {
       const folder = args[0]
       if (typeof folder !== 'string' || !folder) return
-      useUIStore.getState().addWorkspaceFolder(folder)
+      if (!useUIStore.getState().addWorkspaceFolder(folder)) {
+        useUIStore.getState().addToast('Already in workspace', 'info')
+        return
+      }
       useUIStore.getState().setShowSidebar(true)
       useUIStore.getState().setSidebarPanel('files')
     })

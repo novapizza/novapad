@@ -48,6 +48,26 @@ export function parseWorkspaces(raw: string | null): SavedWorkspace[] {
     .map((w) => ({ id: w.id, name: w.name, folders: [...w.folders] }))
 }
 
+/**
+ * True when `raw` holds something parseWorkspaces would lose: bad JSON, an
+ * unknown version, or entries it drops. The first save must then keep a copy
+ * (workspaces.json.bak) instead of silently writing over it. A missing file
+ * (null) loses nothing.
+ */
+export function needsBackup(raw: string | null): boolean {
+  if (raw === null) return false
+  let data: unknown
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return true
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return true
+  const o = data as { version?: unknown; workspaces?: unknown }
+  if (o.version !== 1 || !Array.isArray(o.workspaces)) return true
+  return o.workspaces.filter(isWorkspace).length < o.workspaces.length
+}
+
 export function serializeWorkspaces(list: SavedWorkspace[]): string {
   return JSON.stringify({ version: 1, workspaces: list }, null, 2)
 }
@@ -59,6 +79,20 @@ export function addFolder(
 ): { folders: string[]; added: boolean } {
   if (folders.some((f) => samePath(f, path, ci))) return { folders, added: false }
   return { folders: [...folders, path], added: true }
+}
+
+/** The root that holds `path` (itself or an ancestor); the deepest when roots nest. */
+export function ownerRoot(roots: string[], path: string, ci: boolean): string | null {
+  const n = normPath(path)
+  const key = (x: string): string => (ci ? x.toLowerCase() : x)
+  let best: string | null = null
+  for (const r of roots) {
+    const rn = normPath(r)
+    if (key(n) === key(rn) || key(n).startsWith(key(rn) + '/')) {
+      if (!best || rn.length > normPath(best).length) best = r
+    }
+  }
+  return best
 }
 
 export function removeFolder(folders: string[], path: string, ci: boolean): string[] {

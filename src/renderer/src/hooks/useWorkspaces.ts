@@ -7,6 +7,7 @@ import {
   WORKSPACES_FILE,
   deleteWorkspace,
   isWorkspaceDirty,
+  needsBackup,
   parseWorkspaces,
   renameWorkspace,
   saveWorkspace,
@@ -23,29 +24,70 @@ interface WorkspacesState {
 const useWorkspacesStore = create<WorkspacesState>(() => ({ saved: [], loaded: false }))
 
 let loading: Promise<void> | null = null
+/** The file's text when parsing it would lose data: copied to .bak before the first write. */
+let pendingBackup: string | null = null
+/** The file exists but couldn't be read: never write over it. */
+let unreadable = false
 
-/** Reads workspaces.json once. A missing or corrupt file reads as an empty
- *  list and is left alone until the user saves a workspace. */
+/** Reads workspaces.json once. A missing file reads as an empty list. A file
+ *  that parses with losses is kept as workspaces.json.bak before the first
+ *  save; one that exists but can't be read is never written over. */
 export function loadSavedWorkspaces(): Promise<void> {
   if (!loading) {
-    loading = window.api.config
-      .readRaw(WORKSPACES_FILE)
-      .then((raw: string | null) => parseWorkspaces(raw))
-      .catch(() => [] as SavedWorkspace[])
-      .then((saved) => useWorkspacesStore.setState({ saved, loaded: true }))
+    loading = (async () => {
+      let raw: string | null = null
+      try {
+        raw = await window.api.config.readRaw(WORKSPACES_FILE)
+      } catch {
+        raw = null
+      }
+      if (raw === null) {
+        // readRaw also answers null when the read fails: tell that from "no file".
+        try {
+          const dir: string = await window.api.config.getDir()
+          const st = await window.api.file.stat(`${dir}/${WORKSPACES_FILE}`)
+          unreadable = !!st?.exists
+        } catch {
+          unreadable = false
+        }
+      }
+      if (needsBackup(raw)) pendingBackup = raw
+      useWorkspacesStore.setState({ saved: parseWorkspaces(raw), loaded: true })
+    })()
   }
   return loading
 }
 
-async function persist(next: SavedWorkspace[]): Promise<boolean> {
-  try {
-    await window.api.config.writeRaw(WORKSPACES_FILE, serializeWorkspaces(next))
-  } catch (err) {
-    toastError("Couldn't save workspaces", err)
-    return false
+/** One write at a time, in order, so overlapping changes can't overwrite each other. */
+let writeQueue: Promise<unknown> = Promise.resolve()
+
+/** Writes the list; resolves to an error message, or null once saved. */
+function persist(next: () => SavedWorkspace[] | null): Promise<string | null> {
+  const run = async (): Promise<string | null> => {
+    await loadSavedWorkspaces()
+    if (unreadable) {
+      const msg = "Couldn't read workspaces.json, so it was left as it is"
+      toastError("Couldn't save workspaces", msg)
+      return msg
+    }
+    const list = next()
+    if (!list) return null
+    try {
+      if (pendingBackup !== null) {
+        await window.api.config.writeRaw(`${WORKSPACES_FILE}.bak`, pendingBackup)
+        pendingBackup = null
+      }
+      await window.api.config.writeRaw(WORKSPACES_FILE, serializeWorkspaces(list))
+    } catch (err) {
+      toastError("Couldn't save workspaces", err)
+      return "Couldn't save workspaces"
+    }
+    useWorkspacesStore.setState({ saved: list })
+    return null
   }
-  useWorkspacesStore.setState({ saved: next })
-  return true
+  const p = writeQueue.then(run, run)
+  writeQueue = p
+  return p
 }
 
 const newId = (): string => crypto.randomUUID()
@@ -54,7 +96,7 @@ export function useWorkspaces(): {
   saved: SavedWorkspace[]
   active: SavedWorkspace | undefined
   dirty: boolean
-  save(): Promise<void>
+  save(): Promise<string | null>
   saveAs(name: string): Promise<string | null>
   rename(id: string, name: string): Promise<string | null>
   remove(id: string): Promise<void>
@@ -62,49 +104,60 @@ export function useWorkspaces(): {
   close(): void
 } {
   const saved = useWorkspacesStore((s) => s.saved)
+  const loaded = useWorkspacesStore((s) => s.loaded)
   const folders = useUIStore((s) => s.workspaceFolders)
   const activeId = useUIStore((s) => s.activeWorkspaceId)
   useEffect(() => { void loadSavedWorkspaces() }, [])
 
   const active = activeId ? saved.find((w) => w.id === activeId) : undefined
-  const dirty = folders.length > 0 && isWorkspaceDirty(active, folders, isWindows())
+  // Until the file is read there is nothing to compare against.
+  const dirty = loaded && folders.length > 0 && isWorkspaceDirty(active, folders, isWindows())
 
-  const current = (): { saved: SavedWorkspace[]; folders: string[]; activeId: string | null } => ({
-    saved: useWorkspacesStore.getState().saved,
-    folders: useUIStore.getState().workspaceFolders,
-    activeId: useUIStore.getState().activeWorkspaceId
-  })
+  const uiFolders = (): string[] => useUIStore.getState().workspaceFolders
 
   const saveAs = async (name: string): Promise<string | null> => {
-    await loadSavedWorkspaces()
-    const c = current()
-    const r = saveWorkspace(c.saved, { name, folders: c.folders }, newId)
-    if ('error' in r) return r.error
-    if (await persist(r.list)) useUIStore.getState().setWorkspaceFolders(c.folders, r.id)
+    let error: string | null = null
+    let id: string | null = null
+    const folders = uiFolders()
+    const failed = await persist(() => {
+      const r = saveWorkspace(useWorkspacesStore.getState().saved, { name, folders }, newId)
+      if ('error' in r) { error = r.error; return null }
+      id = r.id
+      return r.list
+    })
+    if (error || failed) return error ?? failed
+    if (id) useUIStore.getState().setWorkspaceFolders(folders, id)
     return null
   }
 
-  const save = async (): Promise<void> => {
-    await loadSavedWorkspaces()
-    const c = current()
-    const ws = c.activeId ? c.saved.find((w) => w.id === c.activeId) : undefined
-    if (!ws) return
-    const r = saveWorkspace(c.saved, { id: ws.id, name: ws.name, folders: c.folders }, newId)
-    if ('error' in r) { toastError("Couldn't save workspace", r.error); return }
-    await persist(r.list)
+  const save = async (): Promise<string | null> => {
+    let error: string | null = null
+    const failed = await persist(() => {
+      const list = useWorkspacesStore.getState().saved
+      const activeId = useUIStore.getState().activeWorkspaceId
+      const ws = activeId ? list.find((w) => w.id === activeId) : undefined
+      if (!ws) return null
+      const r = saveWorkspace(list, { id: ws.id, name: ws.name, folders: uiFolders() }, newId)
+      if ('error' in r) { error = r.error; return null }
+      return r.list
+    })
+    if (error) toastError("Couldn't save workspace", error)
+    return error ?? failed
   }
 
   const rename = async (id: string, name: string): Promise<string | null> => {
-    await loadSavedWorkspaces()
-    const r = renameWorkspace(current().saved, id, name)
-    if ('error' in r) return r.error
-    await persist(r.list)
-    return null
+    let error: string | null = null
+    const failed = await persist(() => {
+      const r = renameWorkspace(useWorkspacesStore.getState().saved, id, name)
+      if ('error' in r) { error = r.error; return null }
+      return r.list
+    })
+    return error ?? failed
   }
 
   const remove = async (id: string): Promise<void> => {
     await loadSavedWorkspaces()
-    const ws = current().saved.find((w) => w.id === id)
+    const ws = useWorkspacesStore.getState().saved.find((w) => w.id === id)
     if (!ws) return
     const ok = await window.api.dialog.confirm(
       `Delete workspace ${ws.name}?`,
@@ -112,8 +165,9 @@ export function useWorkspaces(): {
       'Delete'
     )
     if (!ok) return
-    if (await persist(deleteWorkspace(current().saved, id)) && useUIStore.getState().activeWorkspaceId === id) {
-      useUIStore.getState().setWorkspaceFolders(useUIStore.getState().workspaceFolders, null)
+    const failed = await persist(() => deleteWorkspace(useWorkspacesStore.getState().saved, id))
+    if (!failed && useUIStore.getState().activeWorkspaceId === id) {
+      useUIStore.getState().setWorkspaceFolders(uiFolders(), null)
     }
   }
 

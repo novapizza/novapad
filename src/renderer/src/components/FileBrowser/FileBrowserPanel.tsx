@@ -15,7 +15,7 @@ import { useEditorStore } from '../../store/editorStore'
 import { useFileOps } from '../../hooks/useFileOps'
 import { cn } from '../../lib/utils'
 import { fileManagerName, isWindows } from '../../utils/platform'
-import { rootLabels, samePath as samePathCi } from '../../utils/workspaces'
+import { ownerRoot, rootLabels, samePath as samePathCi } from '../../utils/workspaces'
 import { addFolderToWorkspace, useWorkspaces } from '../../hooks/useWorkspaces'
 import { WorkspaceMenu } from './WorkspaceMenu'
 import { sortTreeEntries } from '../../utils/sortTreeEntries'
@@ -89,7 +89,7 @@ const ROW = 'w-full h-7 pr-2.5 flex items-center gap-1.5 rounded-md text-left te
 const ROW_REST = 'text-fg-secondary hover:bg-toolbar-hover hover:text-fg'
 const ROW_CURRENT = 'bg-accent text-on-accent'
 
-const samePath = (a: string | null | undefined, b: string | null | undefined): boolean =>
+const sameNormPath = (a: string | null | undefined, b: string | null | undefined): boolean =>
   !!a && !!b && a.replace(/\\/g, '/') === b.replace(/\\/g, '/')
 
 /**
@@ -183,7 +183,7 @@ function TreeNodeRow(props: TreeNodeRowProps) {
   const { node, depth, expanded, edit, activePath, onToggle, onOpen, handleNewFile, handleNewFolder, handleRename, handleDelete, handleCopyPath, handleReveal } = props
   const isRenaming = edit.renamingPath === node.path
   const isOpen = node.isDir && expanded.has(node.path)
-  const isCurrent = !node.isDir && samePath(node.path, activePath)
+  const isCurrent = !node.isDir && sameNormPath(node.path, activePath)
   const showCreateRow = isOpen && edit.creating?.dir === node.path
   // New file / New folder open a name field: the menu mustn't hand focus
   // back to this row when it closes, or the field loses it at once.
@@ -263,20 +263,38 @@ function TreeNodeRow(props: TreeNodeRowProps) {
   )
 }
 
-/** Root of the workspace that holds `p` (the deepest, if roots nest). */
-function ownerRoot(roots: string[], p: string, ci: boolean): string | null {
-  const n = norm(p)
-  let best: string | null = null
-  for (const r of roots) {
-    const rn = norm(r).replace(/\/+$/, '')
-    const hit = samePathCi(r, p, ci) || (ci ? n.toLowerCase().startsWith(rn.toLowerCase() + '/') : n.startsWith(rn + '/'))
-    if (hit && (!best || norm(r).length > norm(best).length)) best = r
-  }
-  return best
-}
-
 /** Per root: its tree, or null when the folder couldn't be read. */
 type Trees = Record<string, TreeNode[] | null>
+
+/**
+ * One root's tree with its expanded folders (restored from a saved session,
+ * or open before a refresh) loaded back in. Throws when the root is gone.
+ * `isCancelled` stops early when a newer load has started.
+ */
+async function buildRootTree(
+  root: string,
+  roots: string[],
+  expandedPaths: string[],
+  ci: boolean,
+  isCancelled: () => boolean = () => false
+): Promise<TreeNode[] | undefined> {
+  const toExpand = expandedPaths
+    .filter((p) => ownerRoot(roots, p, ci) === root && !samePathCi(p, root, ci))
+    // Shallow → deep so each parent is in the tree before we merge its child.
+    .sort((a, b) => norm(a).split('/').length - norm(b).split('/').length)
+  let nodes = await loadRoot(root)
+  if (isCancelled()) return undefined
+  for (const p of toExpand) {
+    try {
+      const children = await loadChildren(p)
+      if (isCancelled()) return undefined
+      nodes = updateNodeChildren(nodes, p, children)
+    } catch {
+      // Folder may have been deleted/renamed since: skip it.
+    }
+  }
+  return nodes
+}
 
 /** The File browser (design/STYLEGUIDE.md › Sidebar): its header carries the
  *  workspace switcher, Add folder and Open folder; each workspace root is a
@@ -325,30 +343,14 @@ export function FileBrowserPanel({ onClose }: { onClose: () => void }) {
     ;(async () => {
       const next: Trees = {}
       for (const root of workspaceFolders) {
-        const rootNorm = norm(root).replace(/\/+$/, '')
-        const toExpand = all
-          .filter((p) => ownerRoot(workspaceFolders, p, ci) === root && !samePathCi(p, rootNorm, ci))
-          // Shallow → deep so each parent is in the tree before we merge its child.
-          .sort((a, b) => norm(a).split('/').length - norm(b).split('/').length)
-        let nodes: TreeNode[]
         try {
-          nodes = await loadRoot(root)
+          const nodes = await buildRootTree(root, workspaceFolders, all, ci, () => cancelled)
+          if (nodes === undefined) return
+          next[root] = nodes
         } catch {
           // Gone or unreadable since it was added: shown as "Folder not found".
           next[root] = null
-          continue
         }
-        if (cancelled) return
-        for (const p of toExpand) {
-          try {
-            const children = await loadChildren(p)
-            if (cancelled) return
-            nodes = updateNodeChildren(nodes, p, children)
-          } catch {
-            // Folder may have been deleted/renamed since save: skip it.
-          }
-        }
-        next[root] = nodes
       }
       if (!cancelled) setTrees(next)
     })()
@@ -373,15 +375,17 @@ export function FileBrowserPanel({ onClose }: { onClose: () => void }) {
     openFiles([node.path])
   }, [openFiles])
 
+  // Rebuilds the root with its expanded folders, so they don't show open and empty.
   const reloadRoot = useCallback(async (root: string) => {
+    const { workspaceFolders: roots, expandedFolders: open } = useUIStore.getState()
     let nodes: TreeNode[] | null
     try {
-      nodes = await loadRoot(root)
+      nodes = (await buildRootTree(root, roots, open, ci)) ?? null
     } catch {
       nodes = null
     }
     setTrees((prev) => ({ ...prev, [root]: nodes }))
-  }, [])
+  }, [ci])
 
   const refreshParent = useCallback(async (nodePath: string) => {
     const dir = isRoot(nodePath) ? nodePath : parentDir(nodePath)
