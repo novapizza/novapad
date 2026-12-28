@@ -623,14 +623,22 @@ export function useSearchEngine() {
   const flushTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const findInFilesStreaming = useCallback(
-    (directory: string, fileFilter: string, isRecursive: boolean, overrideOpts?: Partial<SearchOptions>) => {
+    (directory: string | string[], fileFilter: string, isRecursive: boolean, overrideOpts?: Partial<SearchOptions>) => {
       const opts = { ...useSearchStore.getState().options, ...overrideOpts }
-      if (!opts.pattern || !directory) return
+      // Several folders (every workspace root) are searched one after another
+      // into one result set.
+      const dirs = (Array.isArray(directory) ? directory : [directory]).filter(Boolean)
+      if (!opts.pattern || dirs.length === 0) return
 
       const built = buildSearchPattern(opts)
       if (!built) return
 
-      const searchId = `s_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+      const newSearchId = (): string => `s_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+      let searchId = newSearchId()
+      let dirIndex = 0
+      // Files scanned in the folders already done, so the count keeps rising across folders.
+      let scannedBase = 0
+      let lastScanned = 0
       const api = (window.api as any)
 
       // Cleanup any previous search listeners + cancel in-flight worker
@@ -651,7 +659,7 @@ export function useSearchEngine() {
 
       // Init store immediately (sync) — UI reacts right away
       pushPatternHistory(opts.pattern)
-      useSearchStore.getState().initSearch(opts.pattern, `directory:${directory}`)
+      useSearchStore.getState().initSearch(opts.pattern, `directory:${dirs.join(', ')}`)
       useSearchStore.getState().setCurrentSearchId(searchId)
 
       // Open results panel immediately
@@ -662,7 +670,7 @@ export function useSearchEngine() {
       let chunkCount = 0
       let flushCount = 0
 
-      console.log(`[Renderer][${searchId}] START pattern="${opts.pattern}" dir="${directory}"`)
+      console.log(`[Renderer][${searchId}] START pattern="${opts.pattern}" dir="${dirs.join('", "')}"`)
 
       // Flush buffered chunks to the store in one batch update
       const flushBuffer = () => {
@@ -689,11 +697,24 @@ export function useSearchEngine() {
       api.on('search:progress', (payload: { searchId: string; scanned: number }) => {
         if (payload.searchId !== searchId) return
         console.log(`[Renderer][${searchId}] progress: scanned=${payload.scanned} elapsed=${Math.round(performance.now()-t0)}ms`)
-        useSearchStore.getState().setSearchProgress({ scanned: payload.scanned })
+        lastScanned = payload.scanned
+        useSearchStore.getState().setSearchProgress({ scanned: scannedBase + payload.scanned })
       })
 
       api.on('search:done', (payload: { searchId: string; totalHits?: number; durationMs?: number; error?: string }) => {
         if (payload.searchId !== searchId) return
+
+        // More folders to go: start the next one under a fresh id, keeping the
+        // listeners and the result set. (Cancel removes these listeners.)
+        if (!payload.error && dirIndex + 1 < dirs.length) {
+          dirIndex++
+          scannedBase += lastScanned
+          lastScanned = 0
+          searchId = newSearchId()
+          useSearchStore.getState().setCurrentSearchId(searchId)
+          startSearch(dirs[dirIndex])
+          return
+        }
 
         api.off('search:chunk')
         api.off('search:progress')
@@ -734,34 +755,39 @@ export function useSearchEngine() {
       })
 
       // Fire search — returns immediately with { searchId } or { error }
-      api.search.start({
-        searchId,
-        pattern: built.pattern,
-        isRegex: built.isRegex,
-        isCaseSensitive: opts.isCaseSensitive,
-        isWholeWord: opts.isWholeWord,
-        directory,
-        fileFilter,
-        isRecursive
-      }).then((result: { error?: string }) => {
-        if (result?.error) {
-          api.off('search:chunk')
-          api.off('search:progress')
-          api.off('search:done')
-          useSearchStore.getState().setCurrentSearchId(null)
-          useSearchStore.getState().setSearchProgress(null)
-          setIsSearching(false)
-          addToast("Couldn't search files", 'error', { detail: result.error })
-        }
-      }).catch((err: Error) => {
+      // A failed start ends the whole run, unless a newer search (or the next
+      // folder of this one) has taken over by the time the error arrives.
+      const failStart = (id: string, detail: string): void => {
+        if (useSearchStore.getState().currentSearchId !== id) return
         api.off('search:chunk')
         api.off('search:progress')
         api.off('search:done')
+        if (flushTimerRef.current) {
+          clearInterval(flushTimerRef.current)
+          flushTimerRef.current = null
+        }
+        flushBuffer()
         useSearchStore.getState().setCurrentSearchId(null)
         useSearchStore.getState().setSearchProgress(null)
         setIsSearching(false)
-        addToast("Couldn't search files", 'error', { detail: err.message })
-      })
+        addToast("Couldn't search files", 'error', { detail })
+      }
+      const startSearch = (dir: string): void => {
+        const id = searchId
+        api.search.start({
+          searchId: id,
+          pattern: built.pattern,
+          isRegex: built.isRegex,
+          isCaseSensitive: opts.isCaseSensitive,
+          isWholeWord: opts.isWholeWord,
+          directory: dir,
+          fileFilter,
+          isRecursive
+        }).then((result: { error?: string }) => {
+          if (result?.error) failStart(id, result.error)
+        }).catch((err: Error) => failStart(id, err.message))
+      }
+      startSearch(dirs[0])
     },
     [pushPatternHistory, setIsSearching, addToast]
   )

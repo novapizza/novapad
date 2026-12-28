@@ -195,6 +195,12 @@ export function FindReplaceDialog() {
 
   const [status, setStatus] = useState<Status>({ msg: '', type: 'none' })
   const [fifDir, setFifDir] = useState('')
+  // Several workspace roots: search them all unless the user turns it off.
+  // Unset, it follows the Folder field (on while that is empty).
+  const workspaceFolders = useUIStore((s) => s.workspaceFolders)
+  const multiRoot = workspaceFolders.length > 1
+  const [fifAllRootsChoice, setFifAllRootsChoice] = useState<boolean | null>(null)
+  const fifAllRoots = multiRoot && (fifAllRootsChoice ?? !fifDir)
   // A result line belongs to the mode that made it: clear it on a switch.
   useEffect(() => { setStatus({ msg: '', type: 'none' }) }, [activeTab])
   const [fifFilter, setFifFilter] = useState('*.*')
@@ -300,8 +306,8 @@ export function FindReplaceDialog() {
   const handleClearAllMarks = () => { engine.clearMarks(); setStatus({ msg: 'Marks cleared', type: 'info' }) }
   const handleBookmark = () => { engine.bookmarkLines() }
   const handleFindInFiles = () => {
-    if (!fifDir) { setStatus({ msg: 'Choose a folder first', type: 'none-found' }); return }
-    engine.findInFilesStreaming(fifDir, fifFilter, fifRecursive)
+    if (!fifAllRoots && !fifDir) { setStatus({ msg: 'Choose a folder first', type: 'none-found' }); return }
+    engine.findInFilesStreaming(fifAllRoots ? workspaceFolders : fifDir, fifFilter, fifRecursive)
     setStatus({ msg: 'Results appear in Find results', type: 'info' })
   }
   const handleCancelSearch = () => { engine.cancelFindInFiles(); setStatus({ msg: '', type: 'none' }) }
@@ -458,12 +464,25 @@ export function FindReplaceDialog() {
               className={`${TEXT_FIELD} flex-1 min-w-0`}
               value={fifDir}
               onChange={(e) => setFifDir(e.target.value)}
-              placeholder="Folder"
+              placeholder={fifAllRoots ? 'All workspace folders' : 'Folder'}
               aria-label="Folder"
               spellCheck={false}
+              disabled={fifAllRoots}
             />
-            <button type="button" className={BUTTON} onClick={handleBrowseDir}>{label('&Browse…')}</button>
+            <button type="button" className={BUTTON} onClick={handleBrowseDir} disabled={fifAllRoots}>{label('&Browse…')}</button>
           </div>
+          {multiRoot && (
+            <label className="flex items-center gap-2 text-xs font-medium text-fg-secondary">
+              <input
+                type="checkbox"
+                className="accent-accent"
+                checked={fifAllRoots}
+                onChange={(e) => setFifAllRootsChoice(e.target.checked)}
+                data-testid="fif-all-roots"
+              />
+              All workspace folders
+            </label>
+          )}
           <input
             className={`${TEXT_FIELD} w-full`}
             value={fifFilter}

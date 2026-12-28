@@ -102,6 +102,18 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         )
       },
       {
+        title: 'Workspaces',
+        body: (
+          <>
+            The File browser holds several folders at once: use <strong>Add folder to workspace</strong>{' '}
+            in its header or the File menu, and each folder gets its own tree. Save the set as a named
+            workspace from the workspace menu, then rename, load or delete it there.{' '}
+            <strong>Go to file</strong> and <strong>Find in files</strong> search every folder in the
+            workspace; the terminal and Claude start in the first one.
+          </>
+        )
+      },
+      {
         title: 'Ask Claude, through your own Claude Code',
         body: (
           <>

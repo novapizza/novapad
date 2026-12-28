@@ -7,6 +7,7 @@ import { useUpdateStore } from '../store/updateStore'
 import { ENCODINGS, EOLS } from '../constants/registries'
 import { isMacOS } from '../utils/platform'
 import { isAiPanelUsable } from '../hooks/useAiPanelUsable'
+import { addFolderToWorkspace } from '../hooks/useWorkspaces'
 import type { CommandContext, CommandDef } from './types'
 
 /**
@@ -275,6 +276,14 @@ export const COMMANDS: CommandDef[] = [
       ui().setShowSidebar(true)
       ui().setSidebarPanel('files')
     }
+  },
+  {
+    id: 'file.addFolderToWorkspace',
+    label: 'Add folder to workspace…',
+    section: 'File',
+    keywords: 'workspace directory project root multi',
+    when: hasWorkspace,
+    run: () => addFolderToWorkspace()
   },
   {
     id: 'file.closeFolder',

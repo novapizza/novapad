@@ -166,15 +166,9 @@ function dispatchOpenItems(items: OpenItem[]): void {
   const folders = items.filter((i) => i.kind === 'folder').map((i) => i.path)
   if (files.length) mainWindow.webContents.send('menu:file-open', files)
   if (folders.length) {
-    // Single-folder workspace model — open the first, warn about extras.
+    // Multi-root workspace: the first folder replaces the workspace, the rest are added to it.
     mainWindow.webContents.send('menu:folder-open', folders[0])
-    if (folders.length > 1) {
-      mainWindow.webContents.send(
-        'ui:show-toast',
-        'Only one folder can be opened at a time. Opened the first.',
-        'warn'
-      )
-    }
+    for (const folder of folders.slice(1)) mainWindow.webContents.send('menu:folder-add', folder)
   }
 }
 

@@ -105,6 +105,17 @@ export function buildMenu(win: BrowserWindow, recentFiles: string[] = []): void 
           }
         },
         {
+          label: 'Add Folder to Workspace…',
+          click: async () => {
+            const result = await dialog.showOpenDialog(win, {
+              properties: ['openDirectory', 'showHiddenFiles']
+            })
+            if (!result.canceled && result.filePaths[0]) {
+              win.webContents.send('menu:folder-add', result.filePaths[0])
+            }
+          }
+        },
+        {
           label: 'Close Folder',
           click: () => win.webContents.send('menu:folder-close')
         },

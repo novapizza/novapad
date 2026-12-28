@@ -405,6 +405,16 @@ export default function App() {
       useUIStore.getState().setShowSidebar(true)
       useUIStore.getState().setSidebarPanel('files')
     })
+    window.api.on('menu:folder-add', (...args) => {
+      const folder = args[0]
+      if (typeof folder !== 'string' || !folder) return
+      if (!useUIStore.getState().addWorkspaceFolder(folder)) {
+        useUIStore.getState().addToast('Already in workspace', 'info')
+        return
+      }
+      useUIStore.getState().setShowSidebar(true)
+      useUIStore.getState().setSidebarPanel('files')
+    })
     // Harmless when no folder is open: it just sets the folder to null again.
     window.api.on('menu:folder-close', () => runCommand('file.closeFolder'))
     window.api.on('menu:goto-file', () => useUIStore.getState().setCommandPalette('files'))
@@ -545,8 +555,12 @@ export default function App() {
       if (Array.isArray(session?.expandedFolders)) {
         useUIStore.getState().setExpandedFolders(session.expandedFolders)
       }
-      if (session?.workspaceFolder) {
-        useUIStore.getState().setWorkspaceFolder(session.workspaceFolder)
+      // Prefer the multi-root list; older sessions only carry workspaceFolder.
+      const roots = Array.isArray(session?.workspaceFolders) && session.workspaceFolders.length
+        ? session.workspaceFolders
+        : session?.workspaceFolder ? [session.workspaceFolder] : []
+      if (roots.length) {
+        useUIStore.getState().setWorkspaceFolders(roots, session?.activeWorkspaceId ?? null)
       }
       if (session?.sidebarPanel) {
         useUIStore.getState().setSidebarPanel(session.sidebarPanel)
@@ -686,6 +700,8 @@ export default function App() {
           return i >= 0 ? { subActiveIndex: i, focusedView: freshState.focusedView } : {}
         })(),
         workspaceFolder: uiState.workspaceFolder,
+        workspaceFolders: uiState.workspaceFolders,
+        activeWorkspaceId: uiState.activeWorkspaceId ?? undefined,
         sidebarVisible: uiState.showSidebar,
         sidebarPanel: uiState.sidebarPanel,
         notesVisible: uiState.showNotes,
@@ -734,6 +750,7 @@ export default function App() {
       window.api.off('session:restore')
       window.api.off('app:before-close')
       window.api.off('menu:folder-open')
+      window.api.off('menu:folder-add')
       window.api.off('menu:folder-close')
       window.api.off('menu:goto-file')
       window.api.off('menu:command-palette')

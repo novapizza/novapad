@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import type { SchemaModel } from '../utils/schemaParse/types'
 import type { ReactNode } from 'react'
 import { toast } from '../lib/toast'
+import { addFolder, ownerRoot, removeFolder, samePath } from '../utils/workspaces'
+import { isWindows } from '../utils/platform'
 import type { PanelBounds, TerminalPanelState, TerminalPlacement } from '../../../shared/terminal'
 
 export type ToastLevel = 'success' | 'info' | 'warn' | 'error' | 'progress'
@@ -67,7 +69,12 @@ interface UIState {
    *  collapsing Notes should hide it again rather than leaving behind a panel the
    *  user never asked for. Cleared whenever the sidebar is hidden by other means. */
   notesOpenedSidebar: boolean
+  /** First workspace root (alias of workspaceFolders[0]); cwd for terminal and Claude panel. */
   workspaceFolder: string | null
+  /** Ordered root folders shown in the File browser. */
+  workspaceFolders: string[]
+  /** Saved workspace (workspaces.json id) the roots came from, if any. */
+  activeWorkspaceId: string | null
   /** Bumped when files in the folder may have changed; the File browser reloads. */
   folderRevision: number
   /** Paths of folders currently expanded in the File Browser tree (persisted across sessions). */
@@ -181,7 +188,12 @@ interface UIState {
    *  it's already showing — the panel above it is left alone either way. Lives
    *  here so the keyboard, both menus, and the toolbar share one implementation. */
   toggleNotesPanel: () => void
+  /** Replaces the workspace with one folder (or none); clears the active saved workspace. */
   setWorkspaceFolder: (path: string | null) => void
+  setWorkspaceFolders: (folders: string[], activeId?: string | null) => void
+  /** False when the folder is already a root. */
+  addWorkspaceFolder: (path: string) => boolean
+  removeWorkspaceFolder: (path: string) => void
   refreshFolder: () => void
   setExpandedFolders: (paths: string[]) => void
   openFind: (mode?: 'find' | 'replace' | 'findInFiles' | 'mark', initialTerm?: string) => void
@@ -277,6 +289,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   showNotes: false,
   notesOpenedSidebar: false,
   workspaceFolder: null,
+  workspaceFolders: [],
+  activeWorkspaceId: null,
   folderRevision: 0,
   expandedFolders: [],
   showFindReplace: false,
@@ -383,7 +397,35 @@ export const useUIStore = create<UIState>((set, get) => ({
     if (s.showNotes && s.showSidebar) s.hideNotes()
     else s.revealNotes()
   },
-  setWorkspaceFolder: (path) => set({ workspaceFolder: path }),
+  setWorkspaceFolder: (path) =>
+    set({ workspaceFolder: path, workspaceFolders: path ? [path] : [], activeWorkspaceId: null }),
+  setWorkspaceFolders: (folders, activeId) => {
+    // Deduped the same way Add folder is, so a hand-edited list can't repeat a root.
+    const ci = isWindows()
+    const unique = folders.reduce<string[]>((acc, f) => addFolder(acc, f, ci).folders, [])
+    set((s) => ({
+      workspaceFolders: unique,
+      workspaceFolder: unique[0] ?? null,
+      activeWorkspaceId: activeId === undefined ? s.activeWorkspaceId : activeId
+    }))
+  },
+  addWorkspaceFolder: (path) => {
+    const { folders, added } = addFolder(get().workspaceFolders, path, isWindows())
+    if (added) set({ workspaceFolders: folders, workspaceFolder: folders[0] ?? null })
+    return added
+  },
+  removeWorkspaceFolder: (path) => {
+    const ci = isWindows()
+    const before = get().workspaceFolders
+    const removed = before.find((r) => samePath(r, path, ci)) ?? path
+    const folders = removeFolder(before, path, ci)
+    // Only paths this root owned: with nested roots, the inner root keeps its own.
+    set((s) => ({
+      workspaceFolders: folders,
+      workspaceFolder: folders[0] ?? null,
+      expandedFolders: s.expandedFolders.filter((p) => ownerRoot(before, p, ci) !== removed)
+    }))
+  },
   refreshFolder: () => set((s) => ({ folderRevision: s.folderRevision + 1 })),
   setExpandedFolders: (paths) => set({ expandedFolders: paths }),
   openFind: (mode = 'find', initialTerm = '') =>
