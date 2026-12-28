@@ -11,6 +11,7 @@ import { BUTTON } from '../nova/button-classes'
 import { EmptyState, Wait } from '../nova/Feedback'
 import { SearchField } from '../QuickPick/SearchField'
 import { KeyCaps, bindingKeys } from './KeyCaps'
+import { rootLabels } from '../../utils/workspaces'
 
 /**
  * One overlay, two modes. A leading `>` searches commands; anything else
@@ -36,6 +37,8 @@ const COMMAND_PREFIX = '>'
 
 const norm = (p: string): string => p.replace(/\\/g, '/')
 const folderName = (p: string): string => norm(p).replace(/\/+$/, '').split('/').pop() || p
+/** Matches file:list-files-recursive's own cap; across roots it caps the total. */
+const MAX_FILES = 20000
 
 /** `fuzzyFilter` scores `{ name, path }`; commands adapt rather than widening it. */
 interface CommandSearchItem {
@@ -79,6 +82,8 @@ export function CommandPalette(): React.ReactElement | null {
   const mode0 = useUIStore((s) => s.commandPaletteMode)
   const setCommandPalette = useUIStore((s) => s.setCommandPalette)
   const workspaceFolder = useUIStore((s) => s.workspaceFolder)
+  const workspaceFolders = useUIStore((s) => s.workspaceFolders)
+  const rootsKey = workspaceFolders.join('\n')
   const overrides = useConfigStore((s) => s.shortcuts)
   const { openFiles } = useFileOps()
 
@@ -111,22 +116,27 @@ export function CommandPalette(): React.ReactElement | null {
     [open]
   )
 
-  // Load the file list each time the palette opens (the folder may have changed).
+  // Load the file list each time the palette opens (the roots may have changed):
+  // every workspace root in parallel, concatenated in root order.
   useEffect(() => {
     if (!open) return
     setTruncated(false)
-    if (!workspaceFolder) {
+    if (workspaceFolders.length === 0) {
       setAllFiles([])
       return
     }
     let cancelled = false
     setLoading(true)
-    window.api.file
-      .listFilesRecursive(workspaceFolder)
-      .then((res) => {
+    Promise.all(
+      workspaceFolders.map((root) =>
+        window.api.file.listFilesRecursive(root).catch(() => ({ files: [] as FileEntry[], truncated: false }))
+      )
+    )
+      .then((results) => {
         if (cancelled) return
-        setAllFiles(res.files)
-        setTruncated(res.truncated)
+        const files = results.flatMap((r) => r.files)
+        setAllFiles(files.slice(0, MAX_FILES))
+        setTruncated(files.length > MAX_FILES || results.some((r) => r.truncated))
       })
       .catch(() => {
         if (!cancelled) setAllFiles([])
@@ -137,7 +147,7 @@ export function CommandPalette(): React.ReactElement | null {
     return () => {
       cancelled = true
     }
-  }, [open, workspaceFolder])
+  }, [open, rootsKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Focus the input when opened.
   useEffect(() => {
@@ -238,13 +248,24 @@ export function CommandPalette(): React.ReactElement | null {
 
   if (!open) return null
 
-  const rootPrefix = workspaceFolder ? norm(workspaceFolder) + '/' : ''
+  // Each file's folder, relative to its own root; with several roots it
+  // starts with that root's label so same-named folders stay apart.
+  const multiRoot = workspaceFolders.length > 1
+  const labels = rootLabels(workspaceFolders)
+  const roots = workspaceFolders.map((r, i) => ({ prefix: norm(r).replace(/\/+$/, '') + '/', label: labels[i] }))
   const relDir = (full: string): string => {
     const n = norm(full)
-    const rel = n.startsWith(rootPrefix) ? n.slice(rootPrefix.length) : n
+    let root: { prefix: string; label: string } | undefined
+    for (const r of roots) {
+      if (n.startsWith(r.prefix) && (!root || r.prefix.length > root.prefix.length)) root = r
+    }
+    const rel = root ? n.slice(root.prefix.length) : n
     const slash = rel.lastIndexOf('/')
-    return slash >= 0 ? rel.slice(0, slash) : ''
+    const dir = slash >= 0 ? rel.slice(0, slash) : ''
+    if (!multiRoot || !root) return dir
+    return dir ? `${root.label}/${dir}` : root.label
   }
+  const scopeName = multiRoot ? 'the workspace' : workspaceFolder ? folderName(workspaceFolder) : ''
 
   const placeholder = mode === 'commands' ? 'Search commands' : 'Search files, > for commands'
 
@@ -353,10 +374,10 @@ export function CommandPalette(): React.ReactElement | null {
             so always say where results come from and offer a way out. */}
         {mode === 'files' && workspaceFolder && (
           <div data-testid="command-palette-scope" className="shrink-0 flex items-center gap-3">
-            <p className="flex-1 min-w-0 truncate text-[10px] font-medium text-fg-secondary" data-tip={workspaceFolder}>
+            <p className="flex-1 min-w-0 truncate text-[10px] font-medium text-fg-secondary" data-tip={workspaceFolders.join('\n')}>
               {truncated
-                ? `First ${allFiles.length.toLocaleString()} files in ${folderName(workspaceFolder)}. Type more to find the rest.`
-                : <>In <span className="text-fg">{folderName(workspaceFolder)}</span></>}
+                ? `First ${allFiles.length.toLocaleString()} files in ${scopeName}. Type more to find the rest.`
+                : <>In <span className="text-fg">{scopeName}</span></>}
             </p>
             <button
               type="button"
@@ -372,7 +393,7 @@ export function CommandPalette(): React.ReactElement | null {
               onClick={() => runCommand('file.closeFolder')}
               className={BUTTON}
             >
-              Close folder
+              {multiRoot ? 'Close workspace' : 'Close folder'}
             </button>
           </div>
         )}
