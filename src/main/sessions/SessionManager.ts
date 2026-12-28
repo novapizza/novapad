@@ -44,6 +44,10 @@ interface Session {
   virtualTabs: SessionVirtualTab[]
   activeIndex: number
   workspaceFolder?: string
+  /** All workspace roots in order (workspaceFolder is the first). */
+  workspaceFolders?: string[]
+  /** Id of the saved workspace (workspaces.json) the roots came from. */
+  activeWorkspaceId?: string
   /** Whether the sidebar was visible at save time. */
   sidebarVisible?: boolean
   /** Which sidebar panel was active at save time. */
@@ -148,6 +152,10 @@ export class SessionManager {
     const subActiveIndex = typeof obj.subActiveIndex === 'number' ? obj.subActiveIndex : undefined
     const focusedView = obj.focusedView === 'sub' ? 'sub' as const : undefined
     const workspaceFolder = typeof obj.workspaceFolder === 'string' ? obj.workspaceFolder : undefined
+    const workspaceFolders = Array.isArray(obj.workspaceFolders)
+      ? (obj.workspaceFolders as unknown[]).filter((p): p is string => typeof p === 'string')
+      : undefined
+    const activeWorkspaceId = typeof obj.activeWorkspaceId === 'string' ? obj.activeWorkspaceId : undefined
     const sidebarVisible = typeof obj.sidebarVisible === 'boolean' ? obj.sidebarVisible : undefined
     const notesVisible = typeof obj.notesVisible === 'boolean' ? obj.notesVisible : undefined
     const sidebarPanel = typeof obj.sidebarPanel === 'string' && KNOWN_SIDEBAR_PANELS.has(obj.sidebarPanel as SidebarPanel)
@@ -188,6 +196,8 @@ export class SessionManager {
       subActiveIndex,
       focusedView,
       workspaceFolder,
+      workspaceFolders,
+      activeWorkspaceId,
       sidebarVisible,
       sidebarPanel,
       notesVisible,

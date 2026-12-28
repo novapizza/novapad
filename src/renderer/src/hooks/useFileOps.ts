@@ -54,6 +54,9 @@ export interface SessionData {
   /** Split View: which view had focus. */
   focusedView?: 'main' | 'sub'
   workspaceFolder?: string
+  /** All workspace roots in order; workspaceFolder is the first. */
+  workspaceFolders?: string[]
+  activeWorkspaceId?: string
   sidebarVisible?: boolean
   /** Must match UIState['sidebarPanel'] in store/uiStore.ts and SidebarPanel in
    *  main/sessions/SessionManager.ts — main only ever sends values from that set. */
