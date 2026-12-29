@@ -13,6 +13,7 @@ import { useAltHeld } from '../../hooks/useAltHeld'
 import { useAltMnemonics, type MnemonicHandlers } from '../../hooks/useAltMnemonics'
 import { MnemonicLabel, parseMnemonic, stripMnemonic } from '../../utils/mnemonic'
 import { usesAltMnemonics } from '../../utils/platform'
+import { DIAGRAM_LOOK_OPTIONS } from '../../utils/diagramLook'
 import { ShortcutsSection } from './ShortcutsSection'
 import { AiSection } from './AiSection'
 import { AppearanceSection } from './AppearanceSection'
@@ -295,6 +296,7 @@ function GeneralSection() {
 
 function EditorSection() {
   const fontFamily = useConfigStore((s) => s.fontFamily)
+  const diagramLook = useConfigStore((s) => s.mdDiagramLook)
   const set = useSet()
   const fonts = MONO_FONTS.includes(fontFamily) ? MONO_FONTS : [fontFamily, ...MONO_FONTS]
   return (
@@ -320,6 +322,12 @@ function EditorSection() {
       <Group title="Markdown">
         <ConfigToggle k="mdPreviewEdit" label="Edit in preview" description="Double-click a block in the preview to edit its source." />
         <ConfigToggle k="mdMathSingleDollar" label="Read $…$ as math" description="Shows LaTeX between single dollar signs as a formula. Type \$ for a dollar sign." />
+        <Row label="Choose diagram style" description="For Mermaid diagrams in the preview. A diagram that sets its own look keeps it.">
+          <Controls>
+            {diagramLook !== CONFIG_DEFAULTS.mdDiagramLook && <ResetButton label="Choose diagram style" onClick={() => set('mdDiagramLook', CONFIG_DEFAULTS.mdDiagramLook)} />}
+            <Select label="Diagram style" value={diagramLook} onChange={(v) => set('mdDiagramLook', v)} options={DIAGRAM_LOOK_OPTIONS} />
+          </Controls>
+        </Row>
       </Group>
     </div>
   )

@@ -114,6 +114,18 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         )
       },
       {
+        title: 'Choose how Mermaid diagrams look',
+        body: (
+          <>
+            Diagrams in the Markdown preview now use the <strong>Modern</strong> style: pastel fills,
+            strong outlines and bold labels. Pick Classic, Sketch, Technical or Presentation instead in{' '}
+            <strong>Settings › Editor › Choose diagram style</strong>. A diagram that sets its own{' '}
+            <span className="font-mono">look</span> keeps it. Diagrams now turn dark in dark mode too, and stay
+            light in exported HTML and PDF.
+          </>
+        )
+      },
+      {
         title: 'Ask Claude, through your own Claude Code',
         body: (
           <>

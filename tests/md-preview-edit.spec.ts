@@ -67,6 +67,73 @@ test.describe('Edit Markdown in preview', () => {
     })
   })
 
+  test('Mermaid diagrams use the style from Settings, unless the source names one', async ({ electronApp, page }) => {
+    const content =
+      '# Heading\n\n```mermaid\nflowchart LR\nA[One] --> B[Two]\n```\n\n' +
+      '```mermaid\n%%{init: {"look": "technical"}}%%\nflowchart LR\nC[Three] --> D[Four]\n```\n'
+    await sendIPC(electronApp, 'deeplink:new', { title: 'diagrams.md', content, language: 'markdown' })
+    await page.locator('[data-testid="preview-toggle-side"]').click()
+    const label = (text: string) => preview(page).locator('svg text', { hasText: text })
+    let technical: string | null = null
+
+    await test.step('Modern by default: bold labels', async () => {
+      await expect(label('One')).toHaveAttribute('font-weight', '700', { timeout: 10_000 })
+      await expect(label('Three')).toHaveAttribute('font-weight', '500')
+      technical = await label('Three').getAttribute('fill')
+    })
+
+    await test.step('Settings › Choose diagram style redraws them', async () => {
+      await page.getByTestId('settings-menu-trigger').click()
+      const select = page.getByLabel('Diagram style', { exact: true })
+      await expect(select).toHaveValue('modern')
+      await select.selectOption({ label: 'Classic' })
+      await page.getByTestId('settings-menu-trigger').click()
+      await expect(label('One')).toHaveAttribute('font-weight', '500')
+      await expect(label('One')).not.toHaveAttribute('fill', technical!)
+      await expect(label('Three')).toHaveAttribute('fill', technical!)
+    })
+
+    await test.step('dark in dark mode, light in the exported HTML, and light after switching', async () => {
+      const card = preview(page).locator('.flowchart-renderer').first()
+      const darkFill = await label('One').getAttribute('fill')
+      const darkCard = await card.evaluate((el) => el.style.background)
+      const exported = await page.evaluate(async () => {
+        const original = URL.createObjectURL
+        const blob = new Promise<Blob>((resolve) => {
+          URL.createObjectURL = (b) => { resolve(b as Blob); return 'blob:none' }
+        })
+        document.querySelector<HTMLElement>('[aria-label="Export as HTML"]')!.click()
+        const html = await (await blob).text()
+        URL.createObjectURL = original
+        const doc = new DOMParser().parseFromString(html, 'text/html')
+        const one = [...doc.querySelectorAll('svg text')].find((t) => t.textContent?.includes('One'))
+        return {
+          fill: one?.getAttribute('fill'),
+          card: doc.querySelector<HTMLElement>('.flowchart-renderer')?.style.background,
+          diagrams: doc.querySelectorAll('.flowchart-renderer svg').length,
+          leaked: html.includes('data-diagram-'),
+        }
+      })
+      // The export left the preview dark.
+      await expect(label('One')).toHaveAttribute('fill', darkFill!)
+      await page.evaluate(() => document.documentElement.classList.remove('dark'))
+      await expect(label('One')).not.toHaveAttribute('fill', darkFill!)
+      const lightCard = await card.evaluate((el) => el.style.background)
+      expect(lightCard).not.toBe(darkCard)
+      expect(exported).toEqual({ fill: await label('One').getAttribute('fill'), card: lightCard, diagrams: 2, leaked: false })
+    })
+  })
+
+  test.describe('with a style merslim does not know in config.json', () => {
+    test.use({ app: { seedBuffer: false, config: { mdDiagramLook: 'fancy' } } })
+
+    test('falls back to Modern', async ({ electronApp, page }) => {
+      await sendIPC(electronApp, 'deeplink:new', { title: 'd.md', content: '```mermaid\nflowchart LR\nA[One] --> B[Two]\n```\n', language: 'markdown' })
+      await page.locator('[data-testid="preview-toggle-side"]').click()
+      await expect(preview(page).locator('svg text', { hasText: 'One' })).toHaveAttribute('font-weight', '700', { timeout: 10_000 })
+    })
+  })
+
   test.describe('with the setting off', () => {
     // Seeded into this test's own config.json — no toggling (and restoring) the real setting.
     test.use({ app: { seedBuffer: false, config: { mdPreviewEdit: false } } })

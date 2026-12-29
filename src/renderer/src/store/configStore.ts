@@ -1,9 +1,11 @@
 import { create } from 'zustand'
+import type { DiagramLook } from 'merslim'
 import { isAgentMode, type AgentEffort, type AgentMode } from '../../../shared/claudeAgent'
 import {
   EDITOR_COLOURS_DEFAULT, VSCODE_COLOURS_DEFAULT, cleanEditorColours, cleanVscodeColours, migrateTheme,
   type EditorColours, type ThemeSource
 } from '../utils/themes'
+import { isDiagramLook } from '../utils/diagramLook'
 
 export interface AppConfig {
   // General
@@ -43,6 +45,9 @@ export interface AppConfig {
   /** `$…$` is inline LaTeX math (Markdown preview + AI chat). Off = only
    *  `$$…$$` / ```math, so prices like "$5 and $10" stay plain text. */
   mdMathSingleDollar: boolean
+  /** The style Mermaid diagrams are drawn in (merslim's `look`), unless the
+   *  diagram's own source names one. */
+  mdDiagramLook: DiagramLook
 
   // Auto-Completion
   autoCompleteEnabled: boolean
@@ -124,6 +129,7 @@ export const CONFIG_DEFAULTS: AppConfig = {
   showMinimap: false,
   mdPreviewEdit: true,
   mdMathSingleDollar: true,
+  mdDiagramLook: 'modern',
   autoCompleteEnabled: true,
   autoCloseBrackets: true,
   autoCloseQuotes: true,
@@ -183,7 +189,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         const themeSource: ThemeSource = parsed.themeSource === 'vscode' ? 'vscode' : 'novapad'
         // A damaged or hand-edited value must not reach Claude Code: ask before edits.
         const aiClaudeMode = isAgentMode(parsed.aiClaudeMode) ? parsed.aiClaudeMode : CONFIG_DEFAULTS.aiClaudeMode
-        set({ ...CONFIG_DEFAULTS, ...parsed, theme, editorColours, vscodeColours, themeSource, aiClaudeMode, loaded: true })
+        // merslim throws on a look it doesn't know.
+        const mdDiagramLook = isDiagramLook(parsed.mdDiagramLook) ? parsed.mdDiagramLook : CONFIG_DEFAULTS.mdDiagramLook
+        set({ ...CONFIG_DEFAULTS, ...parsed, theme, editorColours, vscodeColours, themeSource, aiClaudeMode, mdDiagramLook, loaded: true })
         if (migrated || legacyZoom) void get().save()
       } else {
         set({ loaded: true })

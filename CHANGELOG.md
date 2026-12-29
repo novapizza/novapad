@@ -20,6 +20,15 @@ per-version notes in `src/renderer/src/components/WhatsNewTab/releaseNotes.tsx`.
   header or the File menu), each with its own tree. Save the set as a named workspace, then
   rename, load or delete it from the workspace menu. Go to file and Find in files search every
   folder; the terminal and Claude start in the first one.
+- **Choose how Mermaid diagrams look.** Settings › Editor › Choose diagram style draws the Markdown
+  preview's diagrams as Modern, Classic, Sketch, Technical or Presentation. A diagram that sets its
+  own `look` keeps it.
+
+### Changed
+- **Mermaid diagrams use the Modern style**: pastel fills, strong outlines and bold labels. Pick
+  Classic for the softer look they had before.
+- **Mermaid diagrams follow dark mode** in the Markdown preview. Exported HTML and PDF keep light
+  diagrams.
 
 ## [1.9.0]
 

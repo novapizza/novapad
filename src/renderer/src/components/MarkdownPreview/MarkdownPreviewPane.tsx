@@ -7,7 +7,10 @@ import { ChevronDown, ChevronUp, Search, X, FileCode, FileDown } from 'lucide-re
 import {
   DiagramRenderer,
   bootstrapDiagramRenderers,
+  isDarkMode,
+  parseToIR,
   watchDarkMode,
+  type DiagramLook,
   type RendererHandle,
 } from 'merslim'
 import { editorRegistry } from '../../utils/editorRegistry'
@@ -23,6 +26,7 @@ import { BARE_ICON_BUTTON, ICON_BUTTON, TEXT_FIELD } from '../nova/button-classe
 import { downloadText, buildStandaloneHtml } from '../../utils/exportDoc'
 import { cn } from '../../lib/utils'
 import { MarkdownBlockEditor } from './MarkdownBlockEditor'
+import { DIAGRAM_LOOK_ATTR, DIAGRAM_SOURCE_ATTR, htmlWithLightDiagrams } from './lightDiagrams'
 import { remarkMathPlugin, REHYPE_MATH_PLUGINS, MATH_HIDDEN_SELECTOR, MATH_BLOCK_CLASS } from '../../lib/markdown/math'
 import {
   SOURCE_ATTR,
@@ -38,24 +42,36 @@ import {
 
 // ── Mermaid block: ported from exifmaster-pro's MarkdownPreview, trimmed to
 //    the essentials (no zoom modal / export toolbar for v1). merslim's
-//    <DiagramRenderer/> handles parsing + rendering; we just remount it when
-//    dark mode flips so the palette updates.
+//    <DiagramRenderer/> handles parsing + rendering, and redraws when the
+//    look or dark mode changes. Exports redraw in light (lightDiagrams.ts).
 const MermaidBlock = React.memo(function MermaidBlock({ code }: { code: string }) {
   const [error, setError] = useState('')
-  const [themeNonce, setThemeNonce] = useState(0)
+  const [dark, setDark] = useState(isDarkMode)
   const handleRef = useRef<RendererHandle | null>(null)
-  useEffect(() => watchDarkMode(() => setThemeNonce((n) => n + 1)), [])
+  const look = useConfigStore((s) => s.mdDiagramLook)
+  // The `look` prop beats the source's own `config: look:`, so read that first.
+  const [sourceLook, setSourceLook] = useState<DiagramLook | undefined>()
+  useEffect(() => {
+    let cancelled = false
+    void parseToIR(code).then((r) => {
+      if (!cancelled) setSourceLook(r.ok ? r.look : undefined)
+    })
+    return () => { cancelled = true }
+  }, [code])
+  useEffect(() => watchDarkMode(setDark), [])
 
   if (error) {
     return (
       <MessageBox kind="error" title="Couldn't draw diagram" detail={error} className="my-3" />
     )
   }
+  const drawnLook = sourceLook ?? look
   return (
-    <div className="my-3 flex justify-center overflow-x-auto p-2">
-      <React.Fragment key={themeNonce}>
-        <DiagramRenderer source={code} handleRef={handleRef} onError={(msg) => setError(msg)} />
-      </React.Fragment>
+    <div
+      className="my-3 flex justify-center overflow-x-auto p-2"
+      {...{ [DIAGRAM_SOURCE_ATTR]: code, [DIAGRAM_LOOK_ATTR]: drawnLook }}
+    >
+      <DiagramRenderer source={code} dark={dark} look={drawnLook} handleRef={handleRef} onError={setError} />
     </div>
   )
 })
@@ -277,11 +293,14 @@ export const MarkdownPreviewPane: React.FC = () => {
   // Export the rendered preview. innerHTML is markup produced by our own
   // ReactMarkdown render, wrapped in a self-contained, styled document.
   const baseName = title.replace(/\.[^.]+$/, '') || 'document'
-  const renderedHtml = () => buildStandaloneHtml(title, stripSourceRanges(mdRef.current?.innerHTML ?? ''))
-  const exportHtml = () =>
-    downloadText(`${baseName}.html`, renderedHtml(), 'text/html;charset=utf-8')
+  const renderedHtml = async () => {
+    const body = mdRef.current ? await htmlWithLightDiagrams(mdRef.current, isDarkMode()) : ''
+    return buildStandaloneHtml(title, stripSourceRanges(body))
+  }
+  const exportHtml = async () =>
+    downloadText(`${baseName}.html`, await renderedHtml(), 'text/html;charset=utf-8')
   const exportPdf = async () => {
-    const res = await window.api.print.toPdf(renderedHtml(), `${baseName}.pdf`)
+    const res = await window.api.print.toPdf(await renderedHtml(), `${baseName}.pdf`)
     if (res?.error) useUIStore.getState().addToast("Couldn't export PDF", 'error', { detail: res.error })
     else if (!res?.canceled) useUIStore.getState().addToast('Exported to PDF', 'success')
   }
