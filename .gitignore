@@ -97,6 +97,7 @@ playwright-report/
 .stylelintcache
 .vite/
 *.tgz
+!vendor/*.tgz
 
 # ── Misc ─────────────────────────────────────────────────────────────────────────
 *.local

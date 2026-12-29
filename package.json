@@ -55,7 +55,7 @@
     "katex": "0.16.22",
     "lucide-react": "^1.7.0",
     "magika": "^1.0.0",
-    "merslim": "^0.2.3",
+    "merslim": "file:vendor/merslim-0.4.1.tgz",
     "monaco-editor": "^0.52.2",
     "node-pty": "1.1.0",
     "papaparse": "^5.5.3",
@@ -70,6 +70,11 @@
     "sql-formatter": "^15.7.4",
     "tailwind-merge": "^2.6.1",
     "zustand": "^5.0.3"
+  },
+  "pnpm": {
+    "ignoredOptionalDependencies": [
+      "@resvg/resvg-js"
+    ]
   },
   "overrides": {
     "tar": "^7.5.13"
